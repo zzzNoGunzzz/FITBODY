@@ -64,7 +64,7 @@ function App() {
   const [selectedId, setSelectedId] = useState('chest');
   const [side, setSide] = useState('front');
   const [query, setQuery] = useState('');
-  const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('repwise-workout') || '[]'));
+  const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('fitbody-workout') || '[]'));
   const [toast, setToast] = useState('');
   const [activeNav, setActiveNav] = useState('Chọn bài tập');
   const [filter, setFilter] = useState('Tất cả');
@@ -75,7 +75,7 @@ function App() {
     return matchesText && matchesLevel;
   }), [selectedGroup, query, filter]);
 
-  useEffect(() => { localStorage.setItem('repwise-workout', JSON.stringify(saved)); }, [saved]);
+  useEffect(() => { localStorage.setItem('fitbody-workout', JSON.stringify(saved)); }, [saved]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
 
   function toggleSave(exercise) {
@@ -86,7 +86,7 @@ function App() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Dumbbell size={21} strokeWidth={2.8} /></div><span>REPWISE</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
+      <div className="brand"><div className="brand-mark"><Dumbbell size={21} strokeWidth={2.8} /></div><span>FITBODY</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
       <div className="side-caption">KHÔNG GIAN TẬP LUYỆN</div>
       <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => { setActiveNav(label); if (label !== 'Chọn bài tập') setToast(label === 'Tổng quan' ? 'Bảng tổng quan sẽ sớm có mặt' : `Bạn có ${saved.length} bài tập đã lưu`); }} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
       <div className="sidebar-spacer" />
@@ -115,7 +115,7 @@ function App() {
         </section>
 
         <section className="bottom-row"><div className="saved-panel panel"><div className="saved-title"><div className="saved-icon"><Dumbbell size={16} /></div><div><h3>Danh sách tập của bạn</h3><p>Các bài tập bạn đã chọn cho buổi tập</p></div><span className="saved-count">{saved.length}</span></div>{saved.length ? <div className="saved-chips">{saved.slice(0, 4).map((item) => <span key={item.name}>{item.name}<button onClick={() => toggleSave(item)} aria-label={`Xóa ${item.name}`}><X size={12} /></button></span>)}{saved.length > 4 && <span className="more-chip">+{saved.length - 4} bài khác</span>}</div> : <div className="saved-empty">Nhấn <span className="plus-inline"><Plus size={12} /></span> ở bài tập gợi ý để thêm vào danh sách.</div>}</div><div className="session-card"><div className="session-symbol"><Timer size={19} /></div><div className="session-copy"><strong>Sẵn sàng bắt đầu?</strong><span>{saved.length ? `${saved.length} bài tập đã được chọn` : 'Chọn bài tập để lên kế hoạch buổi tập'}</span></div><button onClick={() => setToast(saved.length ? 'Bộ đếm giờ buổi tập sẽ sớm có mặt!' : 'Hãy thêm ít nhất một bài tập trước nhé')}>Tạo buổi tập <ArrowRight size={15} /></button></div></section>
-        <footer className="page-footer"><span>REPWISE <span className="footer-separator">·</span> Tập luyện theo cách của bạn</span><span><span className="footer-dot" /> Lưu tự động trên thiết bị</span></footer>
+        <footer className="page-footer"><span>FITBODY <span className="footer-separator">·</span> Tập luyện theo cách của bạn</span><span><span className="footer-dot" /> Lưu tự động trên thiết bị</span></footer>
       </div>
     </main>
     {toast && <div className="toast"><Check size={16} />{toast}</div>}

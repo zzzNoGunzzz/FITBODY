@@ -1,4 +1,4 @@
-# Repwise — theo dõi tập luyện tại nhà
+# FITBODY — theo dõi tập luyện tại nhà
 
 Giao diện desktop-first được xây dựng với React + Vite. Màn hình đầu tiên cho phép chọn nhóm cơ trên bản đồ cơ thể hoặc từ danh sách để xem các bài tập gợi ý tại nhà.
 
