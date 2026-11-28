@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, Clock3, Dumbbell, Flame, Play, RotateCcw, Target } from 'lucide-react';
+import { ArrowRight, Clock3, Dumbbell, Flame, Play, RotateCcw, Target } from 'lucide-react';
 
 function formatDuration(minutes = 0) {
   if (minutes < 60) return `${minutes} phút`;
@@ -12,7 +12,7 @@ function formatSessionDate(value) {
   return new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(value));
 }
 
-function Dashboard({ saved, stats, activeSession, onStartWorkout, onCompleteWorkout, onCancelWorkout, onChooseExercises }) {
+function Dashboard({ saved, stats, activeSession, onStartWorkout, onResumeWorkout, onCancelWorkout, onChooseExercises }) {
   const [now, setNow] = useState(Date.now());
   const recentSession = stats.lastSession;
   const savedGroups = [...new Set(saved.map((exercise) => exercise.group).filter(Boolean))];
@@ -31,7 +31,7 @@ function Dashboard({ saved, stats, activeSession, onStartWorkout, onCompleteWork
 
   function handlePrimaryAction() {
     if (activeSession) {
-      onCompleteWorkout();
+      onResumeWorkout();
     } else if (resumeItems.length) {
       onStartWorkout(resumeItems);
     } else {
@@ -40,7 +40,7 @@ function Dashboard({ saved, stats, activeSession, onStartWorkout, onCompleteWork
   }
 
   const primaryLabel = activeSession
-    ? 'Hoàn thành buổi tập'
+    ? 'Tiếp tục buổi tập'
     : saved.length
       ? 'Bắt đầu buổi tập hôm nay'
       : recentSession?.exercises?.length
@@ -74,7 +74,7 @@ function Dashboard({ saved, stats, activeSession, onStartWorkout, onCompleteWork
         </div>
         <div className="dashboard-hero-actions">
           <button className="dashboard-primary-button" onClick={handlePrimaryAction}>
-            {activeSession ? <CheckCircle2 size={17} /> : saved.length ? <Play size={17} fill="currentColor" /> : recentSession?.exercises?.length ? <RotateCcw size={17} /> : <Dumbbell size={17} />}
+            {activeSession ? <Play size={17} fill="currentColor" /> : saved.length ? <Play size={17} fill="currentColor" /> : recentSession?.exercises?.length ? <RotateCcw size={17} /> : <Dumbbell size={17} />}
             {primaryLabel}
             {!activeSession && <ArrowRight size={16} />}
           </button>
@@ -132,7 +132,7 @@ function Dashboard({ saved, stats, activeSession, onStartWorkout, onCompleteWork
             </div>)}
             {resumeItems.length > 4 && <div className="dashboard-list-more">Còn {resumeItems.length - 4} bài trong danh sách</div>}
           </div>
-          <button className="dashboard-panel-action" onClick={handlePrimaryAction}>{activeSession ? 'Hoàn thành buổi tập' : saved.length ? 'Bắt đầu danh sách này' : 'Tập lại buổi này'}<ArrowRight size={15} /></button>
+          <button className="dashboard-panel-action" onClick={handlePrimaryAction}>{activeSession ? 'Tiếp tục buổi tập' : saved.length ? 'Bắt đầu danh sách này' : 'Tập lại buổi này'}<ArrowRight size={15} /></button>
         </> : <div className="dashboard-empty">
           <Dumbbell size={22} />
           <p>Chưa có bài tập lưu hoặc buổi tập mẫu.</p>

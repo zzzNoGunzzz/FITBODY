@@ -165,13 +165,23 @@ function createModel(outfit) {
   return model;
 }
 
-function HumanModel3D({ selected, onSelect, outfit, selectable = true }) {
+function HumanModel3D({
+  selected,
+  onSelect,
+  outfit,
+  selectable = true,
+  animationExercise = '',
+  animationProgress = 0,
+  animationPlaying = false,
+}) {
   const containerRef = useRef(null);
   const modelRef = useRef(null);
   const controlsRef = useRef(null);
   const onSelectRef = useRef(onSelect);
+  const animationRef = useRef({ animationExercise, animationProgress, animationPlaying });
   const [renderError, setRenderError] = useState('');
   onSelectRef.current = onSelect;
+  animationRef.current = { animationExercise, animationProgress, animationPlaying };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -212,6 +222,11 @@ function HumanModel3D({ selected, onSelect, outfit, selectable = true }) {
     scene.add(rimLight);
 
     const model = createModel(outfit);
+    model.traverse((object) => {
+      if (!object.isMesh || !['arms', 'shoulders', 'legs'].includes(object.userData.muscleGroup)) return;
+      object.userData.demoBaseRotation = object.rotation.clone();
+      object.userData.demoSide = object.position.x < 0 ? -1 : 1;
+    });
     scene.add(model);
     modelRef.current = model;
 
@@ -238,6 +253,24 @@ function HumanModel3D({ selected, onSelect, outfit, selectable = true }) {
 
     let frameId = 0;
     const renderFrame = () => {
+      const animation = animationRef.current;
+      const exerciseName = animation.animationExercise.toLowerCase();
+      const cycle = Math.sin(animation.animationProgress * Math.PI);
+      const movement = animation.animationPlaying ? cycle : 0;
+      const isLegExercise = /squat|lunge|nhón gót|bước lên|đứng lên/.test(exerciseName);
+      const isCoreExercise = /plank|gập bụng|dead bug|nâng gối|nâng chân/.test(exerciseName);
+      model.position.y = isLegExercise ? Math.max(0, -movement) * 0.16 : Math.max(0, movement) * 0.045;
+      model.rotation.z = isCoreExercise ? movement * 0.045 : 0;
+      model.traverse((object) => {
+        if (!object.isMesh || !object.userData.demoBaseRotation) return;
+        object.rotation.copy(object.userData.demoBaseRotation);
+        if (!animation.animationPlaying) return;
+        const group = object.userData.muscleGroup;
+        const side = object.userData.demoSide;
+        const armMovement = isLegExercise ? 0.12 : isCoreExercise ? 0.08 : 0.3;
+        const legMovement = isLegExercise ? 0.2 : 0.035;
+        object.rotation.z += side * movement * (group === 'legs' ? legMovement : armMovement);
+      });
       controls.update();
       renderer.render(scene, camera);
       frameId = window.requestAnimationFrame(renderFrame);

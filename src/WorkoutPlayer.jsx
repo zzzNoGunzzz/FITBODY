@@ -1,0 +1,162 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, Pause, Play, SkipForward, X } from 'lucide-react';
+import HumanModel3D from './HumanModel3D.jsx';
+
+function getExercisePlan(exercise) {
+  const setsMatch = exercise.sets?.match(/(\d+)\s*hiệp/i);
+  const repsMatch = exercise.sets?.match(/[x×]\s*(\d+)/i);
+  const holdMatch = exercise.sets?.match(/[x×]\s*\d+\s*(?:-|–|to)?\s*\d*\s*giây/i);
+  return {
+    sets: Number(setsMatch?.[1]) || 1,
+    count: Number(repsMatch?.[1]) || 10,
+    unit: holdMatch ? 'giây' : 'lần',
+    secondsPerCount: holdMatch ? 1 : 2,
+  };
+}
+
+function createInitialProgress() {
+  return {
+    exerciseIndex: 0,
+    setIndex: 1,
+    count: 0,
+    elapsedInRep: 0,
+    phase: 'exercise',
+    restSeconds: 0,
+    pendingExerciseIndex: null,
+    pendingSetIndex: null,
+  };
+}
+
+function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMinimize }) {
+  const [progress, setProgress] = useState(() => session.progress || createInitialProgress());
+  const [paused, setPaused] = useState(false);
+  const completionHandled = useRef(false);
+  const exercise = session.exercises[progress.exerciseIndex];
+  const plan = getExercisePlan(exercise);
+  const plans = useMemo(() => session.exercises.map(getExercisePlan), [session.exercises]);
+  const totalCounts = plans.reduce((total, item) => total + item.count * item.sets, 0);
+  const completedCounts = plans.reduce((total, item, index) => {
+    if (index < progress.exerciseIndex) return total + item.count * item.sets;
+    if (index > progress.exerciseIndex) return total;
+    return total + item.count * (progress.setIndex - 1) + progress.count;
+  }, 0);
+  const progressPercent = Math.min(100, (completedCounts / totalCounts) * 100);
+
+  useEffect(() => {
+    onProgress(progress);
+  }, [onProgress, progress]);
+
+  useEffect(() => {
+    if (paused || progress.phase === 'done') return undefined;
+    const timer = window.setInterval(() => {
+      setProgress((current) => {
+        if (current.phase === 'rest') {
+          if (current.restSeconds > 1) return { ...current, restSeconds: current.restSeconds - 1 };
+          return {
+            ...current,
+            exerciseIndex: current.pendingExerciseIndex ?? current.exerciseIndex,
+            setIndex: current.pendingSetIndex ?? current.setIndex,
+            count: 0,
+            elapsedInRep: 0,
+            phase: 'exercise',
+            restSeconds: 0,
+            pendingExerciseIndex: null,
+            pendingSetIndex: null,
+          };
+        }
+
+        const currentPlan = plans[current.exerciseIndex];
+        const elapsedInRep = current.elapsedInRep + 1;
+        if (elapsedInRep < currentPlan.secondsPerCount) return { ...current, elapsedInRep };
+
+        const count = current.count + 1;
+        if (count < currentPlan.count) return { ...current, count, elapsedInRep: 0 };
+
+        if (current.setIndex < currentPlan.sets) {
+          return { ...current, elapsedInRep: 0, phase: 'rest', restSeconds: 5, pendingSetIndex: current.setIndex + 1 };
+        }
+        if (current.exerciseIndex < session.exercises.length - 1) {
+          return { ...current, elapsedInRep: 0, phase: 'rest', restSeconds: 5, pendingExerciseIndex: current.exerciseIndex + 1, pendingSetIndex: 1 };
+        }
+        return { ...current, count, elapsedInRep: 0, phase: 'done' };
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [paused, plans, progress.phase, session.exercises]);
+
+  useEffect(() => {
+    if (progress.phase === 'done' && !completionHandled.current) {
+      completionHandled.current = true;
+      onComplete();
+    }
+  }, [onComplete, progress.phase]);
+
+  function skipExercise() {
+    if (progress.exerciseIndex >= session.exercises.length - 1) {
+      setProgress((current) => ({ ...current, phase: 'done' }));
+      return;
+    }
+    setProgress((current) => ({
+      ...current,
+      phase: 'rest',
+      restSeconds: 3,
+      pendingExerciseIndex: current.exerciseIndex + 1,
+      pendingSetIndex: 1,
+      count: 0,
+      elapsedInRep: 0,
+    }));
+  }
+
+  const nextExercise = progress.pendingExerciseIndex === null
+    ? null
+    : session.exercises[progress.pendingExerciseIndex];
+
+  return <div className="workout-player-backdrop">
+    <section className="workout-player" role="dialog" aria-modal="true" aria-labelledby="workout-player-title">
+      <header className="workout-player-header">
+        <div><span className="section-kicker">BUỔI TẬP CỦA BẠN</span><h2 id="workout-player-title">Nhân vật làm mẫu</h2></div>
+        <button type="button" className="workout-player-icon-button" onClick={onMinimize} aria-label="Thu nhỏ trình tập" title="Thu nhỏ"><X size={18} /></button>
+      </header>
+      <div className="workout-player-progress"><span style={{ width: `${progressPercent}%` }} /></div>
+      <div className="workout-player-content">
+        <div className="workout-player-model">
+          <HumanModel3D
+            selected={null}
+            outfit={outfit}
+            selectable={false}
+            animationExercise={exercise.name}
+            animationProgress={progress.count + progress.elapsedInRep / plan.secondsPerCount}
+            animationPlaying={!paused && progress.phase === 'exercise'}
+          />
+          <span className={`workout-model-status ${progress.phase === 'rest' ? 'is-resting' : ''}`}>
+            {progress.phase === 'rest' ? `Nghỉ ${progress.restSeconds} giây` : paused ? 'Đang tạm dừng' : 'Đang làm mẫu'}
+          </span>
+        </div>
+        <div className="workout-player-details">
+          <div className="workout-player-step">BÀI {String(progress.exerciseIndex + 1).padStart(2, '0')} / {String(session.exercises.length).padStart(2, '0')}</div>
+          <h3>{exercise.name}</h3>
+          <p>{exercise.detail || exercise.group || 'Thực hiện theo nhịp mẫu'}</p>
+          <div className="workout-player-count">
+            <strong>{String(progress.phase === 'rest' ? 0 : progress.count).padStart(2, '0')}</strong>
+            <span>{plan.unit} <i>·</i> {plan.count} mỗi hiệp</span>
+          </div>
+          <div className="workout-player-set">Hiệp <strong>{progress.setIndex}</strong> / {plan.sets}</div>
+          {progress.phase === 'rest' && <div className="workout-player-next">
+            {nextExercise ? <>Tiếp theo <strong>{nextExercise.name}</strong></> : <>Chuẩn bị cho hiệp tiếp theo</>}
+          </div>}
+          <div className="workout-player-actions">
+            <button type="button" className="workout-player-main-action" onClick={() => setPaused((value) => !value)}>
+              {paused ? <Play size={16} fill="currentColor" /> : <Pause size={16} />}
+              {paused ? 'Tiếp tục' : 'Tạm dừng'}
+            </button>
+            <button type="button" className="workout-player-skip" onClick={skipExercise} aria-label="Bỏ qua bài tập" title="Bỏ qua bài tập"><SkipForward size={17} /> Bỏ qua</button>
+          </div>
+          <button type="button" className="workout-player-cancel" onClick={onCancel}>Hủy buổi tập</button>
+        </div>
+      </div>
+      <footer className="workout-player-footer"><CheckCircle2 size={15} /> Tự động chuyển bài khi hoàn thành số lần tập</footer>
+    </section>
+  </div>;
+}
+
+export default WorkoutPlayer;

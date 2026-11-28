@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Home, Lock, LogOut, Mail, Monitor, Move, Phone, Plus, Search, Settings, Shield, Shirt, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 import Dashboard from './Dashboard.jsx';
 import HumanModel3D from './HumanModel3D.jsx';
 import WorkoutHistory from './WorkoutHistory.jsx';
+import WorkoutPlayer from './WorkoutPlayer.jsx';
 
 const GROUPS = [
   { id: 'chest', label: 'Ngực', en: 'CHEST', x: 50, y: 28, side: 'front', icon: '◉', exercises: [
@@ -240,6 +241,7 @@ function App() {
   const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('fitbody-workout') || '[]'));
   const [history, setHistory] = useState(() => JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]'));
   const [activeSession, setActiveSession] = useState(() => JSON.parse(localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY) || 'null'));
+  const [showWorkoutPlayer, setShowWorkoutPlayer] = useState(false);
   const [toast, setToast] = useState('');
   const [selectedExercise, setSelectedExercise] = useState(null);
   const [showOutfitModal, setShowOutfitModal] = useState(false);
@@ -294,8 +296,8 @@ function App() {
 
   function startWorkout(exercises = saved) {
     if (activeSession) {
+      setShowWorkoutPlayer(true);
       setActiveNav('Tổng quan');
-      setToast('Bạn đang có một buổi tập dở. Hãy hoàn thành hoặc hủy buổi đó trước nhé.');
       return;
     }
     if (!exercises.length) {
@@ -311,6 +313,16 @@ function App() {
       startedAt,
       exercises: exerciseList,
       groups: sessionGroups,
+      progress: {
+        exerciseIndex: 0,
+        setIndex: 1,
+        count: 0,
+        elapsedInRep: 0,
+        phase: 'exercise',
+        restSeconds: 0,
+        pendingExerciseIndex: null,
+        pendingSetIndex: null,
+      },
     });
     setHistory((previous) => [{
       id: sessionId,
@@ -323,7 +335,12 @@ function App() {
       groups: sessionGroups,
     }, ...previous]);
     setActiveNav('Tổng quan');
+    setShowWorkoutPlayer(true);
   }
+
+  const updateWorkoutProgress = useCallback((progress) => {
+    setActiveSession((previous) => previous ? { ...previous, progress } : previous);
+  }, []);
 
   function completeWorkout() {
     if (!activeSession) return;
@@ -333,6 +350,7 @@ function App() {
       ? { ...session, status: 'completed', completedAt, durationMinutes }
       : session));
     setActiveSession(null);
+    setShowWorkoutPlayer(false);
   }
 
   function cancelWorkout() {
@@ -343,6 +361,7 @@ function App() {
       ? { ...session, status: 'incomplete', endedAt, durationMinutes }
       : session));
     setActiveSession(null);
+    setShowWorkoutPlayer(false);
   }
 
   function openAuth(mode = 'login') {
@@ -451,7 +470,7 @@ function App() {
           stats={weeklyStats}
           activeSession={activeSession}
           onStartWorkout={startWorkout}
-          onCompleteWorkout={completeWorkout}
+          onResumeWorkout={() => setShowWorkoutPlayer(true)}
           onCancelWorkout={cancelWorkout}
           onChooseExercises={() => setActiveNav('Chọn bài tập')}
         /> : activeNav === 'Lịch sử tập' ? <WorkoutHistory
@@ -527,7 +546,7 @@ function App() {
           </section>
         </section>
 
-        <section className="bottom-row"><div className="saved-panel panel"><div className="saved-title"><div className="saved-icon"><Dumbbell size={16} /></div><div><h3>Danh sách tập của bạn</h3><p>Các bài tập bạn đã chọn cho buổi tập</p></div><span className="saved-count">{saved.length}</span></div>{saved.length ? <div className="saved-chips">{saved.slice(0, 4).map((item) => <span key={item.name}>{item.name}<button onClick={() => toggleSave(item)} aria-label={`Xóa ${item.name}`}><X size={12} /></button></span>)}{saved.length > 4 && <span className="more-chip">+{saved.length - 4} bài khác</span>}</div> : <div className="saved-empty">Nhấn <span className="plus-inline"><Plus size={12} /></span> ở bài tập gợi ý để thêm vào danh sách.</div>}</div><div className="session-card"><div className="session-symbol"><Timer size={19} /></div><div className="session-copy"><strong>{activeSession ? 'Buổi tập đang diễn ra' : 'Sẵn sàng bắt đầu?'}</strong><span>{activeSession ? `${activeSession.exercises.length} bài tập đang thực hiện` : saved.length ? `${saved.length} bài tập đã được chọn` : 'Chọn bài tập để lên kế hoạch buổi tập'}</span></div><button onClick={() => activeSession ? setActiveNav('Tổng quan') : saved.length ? startWorkout(saved) : setToast('Hãy thêm ít nhất một bài tập trước nhé')}>{activeSession ? 'Tiếp tục' : saved.length ? 'Bắt đầu tập' : 'Tạo buổi tập'} <ArrowRight size={15} /></button></div></section>
+        <section className="bottom-row"><div className="saved-panel panel"><div className="saved-title"><div className="saved-icon"><Dumbbell size={16} /></div><div><h3>Danh sách tập của bạn</h3><p>Các bài tập bạn đã chọn cho buổi tập</p></div><span className="saved-count">{saved.length}</span></div>{saved.length ? <div className="saved-chips">{saved.slice(0, 4).map((item) => <span key={item.name}>{item.name}<button onClick={() => toggleSave(item)} aria-label={`Xóa ${item.name}`}><X size={12} /></button></span>)}{saved.length > 4 && <span className="more-chip">+{saved.length - 4} bài khác</span>}</div> : <div className="saved-empty">Nhấn <span className="plus-inline"><Plus size={12} /></span> ở bài tập gợi ý để thêm vào danh sách.</div>}</div><div className="session-card"><div className="session-symbol"><Timer size={19} /></div><div className="session-copy"><strong>{activeSession ? 'Buổi tập đang diễn ra' : 'Sẵn sàng bắt đầu?'}</strong><span>{activeSession ? `${activeSession.exercises.length} bài tập đang thực hiện` : saved.length ? `${saved.length} bài tập đã được chọn` : 'Chọn bài tập để lên kế hoạch buổi tập'}</span></div><button onClick={() => activeSession ? setShowWorkoutPlayer(true) : saved.length ? startWorkout(saved) : setToast('Hãy thêm ít nhất một bài tập trước nhé')}>{activeSession ? 'Tiếp tục' : saved.length ? 'Bắt đầu tập' : 'Tạo buổi tập'} <ArrowRight size={15} /></button></div></section>
         <footer className="page-footer"><span>FITBODY <span className="footer-separator">·</span> Tập luyện theo cách của bạn</span><span><span className="footer-dot" /> Lưu tự động trên thiết bị</span></footer>
         </>}
       </div>
@@ -588,6 +607,14 @@ function App() {
         <button className="modal-save-button" onClick={() => toggleSave(selectedExercise)}>{saved.some((item) => item.name === selectedExercise.name) ? <Check size={16} /> : <Plus size={16} />}{saved.some((item) => item.name === selectedExercise.name) ? 'Đã thêm vào danh sách tập' : 'Thêm vào danh sách tập'}</button>
       </section>
     </div>}
+    {showWorkoutPlayer && activeSession && <WorkoutPlayer
+      session={activeSession}
+      outfit={outfit}
+      onProgress={updateWorkoutProgress}
+      onComplete={completeWorkout}
+      onCancel={cancelWorkout}
+      onMinimize={() => setShowWorkoutPlayer(false)}
+    />}
     {toast && <div className="toast"><Check size={16} />{toast}</div>}
   </div>;
 }
