@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, Dumbbell, Flame, Home, Plus, Search, Settings, Sparkles, Target, Timer, X } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, Dumbbell, ExternalLink, Flame, Home, Plus, Search, Settings, Sparkles, Target, Timer, X, Youtube } from 'lucide-react';
 
 const GROUPS = [
   { id: 'chest', label: 'Ngực', en: 'CHEST', x: 50, y: 28, side: 'front', icon: '◉', exercises: [
@@ -40,6 +40,27 @@ const NAV = [
   { label: 'Lịch sử tập', icon: BarChart3 },
 ];
 
+const EXERCISE_DESCRIPTIONS = {
+  'Chống đẩy cơ bản': 'Hạ thân người bằng cách gập khuỷu tay, sau đó đẩy lên trở lại. Giữ cơ thể thành một đường thẳng và siết bụng trong suốt động tác.',
+  'Chống đẩy rộng tay': 'Thực hiện chống đẩy với hai tay đặt rộng hơn vai. Hạ ngực có kiểm soát và tránh để khuỷu tay mở quá rộng.',
+  'Chống đẩy dốc lên': 'Đặt hai tay lên ghế hoặc bục chắc chắn, giữ thân người thẳng rồi hạ ngực về phía điểm tựa trước khi đẩy lên.',
+  'Pike push-up': 'Bắt đầu ở tư thế chữ V ngược, gập khuỷu tay để đưa đầu về gần sàn rồi đẩy người trở lại. Giữ hông cao và chuyển động có kiểm soát.',
+  'Nâng tay ngang': 'Đứng thẳng, nâng hai tay sang ngang đến ngang vai rồi từ từ hạ xuống. Có thể dùng chai nước nhẹ và tránh nhún vai.',
+  'Chạm vai plank': 'Ở tư thế plank cao, lần lượt chạm tay vào vai đối diện. Siết bụng và hạn chế xoay hông khi đổi bên.',
+  'Dip với ghế': 'Chống tay lên ghế chắc chắn phía sau, gập khuỷu tay để hạ người rồi đẩy lên. Giữ vai ổn định và không hạ quá sâu.',
+  'Curl tay với chai nước': 'Giữ khuỷu tay sát thân, cuốn chai nước về phía vai rồi hạ xuống chậm rãi mà không đung đưa người.',
+  'Chống đẩy kim cương': 'Đặt hai tay gần nhau dưới ngực, tạo hình kim cương bằng ngón cái và ngón trỏ. Hạ người có kiểm soát rồi đẩy lên.',
+  'Plank cơ bản': 'Chống cẳng tay và mũi chân, giữ thân người thẳng, siết bụng và mông. Dừng lại nếu lưng dưới bị võng hoặc đau.',
+  'Gập bụng': 'Nằm ngửa, gập gối và nâng nhẹ vai khỏi sàn bằng cơ bụng. Không kéo cổ và hạ người xuống từ từ.',
+  'Dead bug': 'Nằm ngửa, giữ lưng dưới áp nhẹ xuống sàn rồi duỗi tay và chân đối diện. Trở về tư thế ban đầu và đổi bên.',
+  'Squat cơ bản': 'Đứng rộng bằng vai, đẩy hông ra sau và gập gối để hạ người. Giữ ngực mở, đầu gối hướng cùng chiều mũi chân rồi đứng lên.',
+  'Lunge tại chỗ': 'Bước một chân lên trước, hạ hông đến khi hai gối gập thoải mái rồi đẩy về vị trí ban đầu. Giữ thân người vững và đổi bên.',
+  'Glute bridge': 'Nằm ngửa co gối, siết mông để nâng hông đến khi thân người thẳng từ vai đến gối, sau đó hạ xuống có kiểm soát.',
+  'Superman hold': 'Nằm sấp, siết cơ lưng và mông để nâng nhẹ tay cùng chân khỏi sàn. Giữ cổ trung lập, không cố ưỡn quá mức.',
+  'Bird dog': 'Ở tư thế bốn điểm, duỗi tay và chân đối diện trong khi giữ lưng và hông ổn định. Trở về chậm rồi đổi bên.',
+  'Reverse snow angel': 'Nằm sấp, nâng nhẹ tay khỏi sàn và quét tay từ cạnh hông lên qua đầu rồi trở lại. Giữ vai thư giãn và chuyển động chậm.',
+};
+
 function BodyFigure({ side, selected, onSelect }) {
   const visible = GROUPS.filter((group) => group.side === side || group.id === 'arms' && side === 'back');
   return <div className={`body-figure ${side}`}>
@@ -66,6 +87,7 @@ function App() {
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('fitbody-workout') || '[]'));
   const [toast, setToast] = useState('');
+  const [selectedExercise, setSelectedExercise] = useState(null);
   const [activeNav, setActiveNav] = useState('Chọn bài tập');
   const [filter, setFilter] = useState('Tất cả');
   const selectedGroup = GROUPS.find((group) => group.id === selectedId) || GROUPS[0];
@@ -77,6 +99,14 @@ function App() {
 
   useEffect(() => { localStorage.setItem('fitbody-workout', JSON.stringify(saved)); }, [saved]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
+  useEffect(() => {
+    if (!selectedExercise) return undefined;
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') setSelectedExercise(null);
+    }
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [selectedExercise]);
 
   function toggleSave(exercise) {
     const exists = saved.some((item) => item.name === exercise.name);
@@ -109,7 +139,7 @@ function App() {
 
           <section className="suggestions-panel panel"><div className="suggestion-head"><div><div className="section-kicker">GỢI Ý CHO BẠN</div><h2>{selectedGroup.label}<span className="exercise-count">{exercises.length} bài</span></h2></div><div className="target-icon"><Target size={19} /></div></div><p className="suggestion-subtitle">Bài tập tại nhà · Không cần phòng gym</p>
             <div className="suggestion-controls"><label className="search-box"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm bài tập..." /><kbd>⌘ K</kbd></label><select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Lọc theo độ khó"><option>Tất cả</option><option>Cơ bản</option><option>Dễ</option><option>Trung bình</option></select></div>
-            <div className="exercise-list">{exercises.length ? exercises.map((exercise, index) => { const isSaved = saved.some((item) => item.name === exercise.name); return <article className="exercise-card" key={exercise.name}><div className="exercise-index">0{index + 1}</div><div className="exercise-body"><div className="exercise-title-row"><h3>{exercise.name}</h3><span className={`level level-${exercise.level === 'Trung bình' ? 'mid' : 'easy'}`}>{exercise.level}</span></div><p>{exercise.detail}</p><div className="exercise-meta"><span><Dumbbell size={13} />{exercise.sets}</span><span><Clock3 size={13} />{exercise.time}</span></div><div className="equipment-label">{exercise.equipment}</div></div><button className={`add-exercise ${isSaved ? 'added' : ''}`} onClick={() => toggleSave(exercise)} aria-label={isSaved ? 'Xóa khỏi danh sách tập' : 'Thêm vào danh sách tập'}>{isSaved ? <Check size={17} /> : <Plus size={18} />}</button></article>; }) : <div className="empty-state"><Search size={23} /><strong>Chưa tìm thấy bài tập</strong><span>Thử từ khóa khác hoặc đổi bộ lọc nhé.</span></div>}</div>
+            <div className="exercise-list">{exercises.length ? exercises.map((exercise, index) => { const isSaved = saved.some((item) => item.name === exercise.name); return <article className="exercise-card" key={exercise.name}><div className="exercise-index">0{index + 1}</div><button className="exercise-details-button" onClick={() => setSelectedExercise({ ...exercise, group: selectedGroup.label })} aria-label={`Xem chi tiết bài ${exercise.name}`}><div className="exercise-body"><div className="exercise-title-row"><h3>{exercise.name}</h3><span className={`level level-${exercise.level === 'Trung bình' ? 'mid' : 'easy'}`}>{exercise.level}</span></div><p>{exercise.detail}</p><div className="exercise-meta"><span><Dumbbell size={13} />{exercise.sets}</span><span><Clock3 size={13} />{exercise.time}</span></div><div className="equipment-label">{exercise.equipment}</div></div></button><button className={`add-exercise ${isSaved ? 'added' : ''}`} onClick={() => toggleSave(exercise)} aria-label={isSaved ? 'Xóa khỏi danh sách tập' : 'Thêm vào danh sách tập'}>{isSaved ? <Check size={17} /> : <Plus size={18} />}</button></article>; }) : <div className="empty-state"><Search size={23} /><strong>Chưa tìm thấy bài tập</strong><span>Thử từ khóa khác hoặc đổi bộ lọc nhé.</span></div>}</div>
             <button className="see-all" onClick={() => setToast(`Đang hiển thị gợi ý cho nhóm cơ ${selectedGroup.label}`)}>Khám phá nhóm cơ {selectedGroup.label}<ArrowRight size={16} /></button>
           </section>
         </section>
@@ -118,6 +148,21 @@ function App() {
         <footer className="page-footer"><span>FITBODY <span className="footer-separator">·</span> Tập luyện theo cách của bạn</span><span><span className="footer-dot" /> Lưu tự động trên thiết bị</span></footer>
       </div>
     </main>
+    {selectedExercise && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedExercise(null); }}>
+      <section className="exercise-modal" role="dialog" aria-modal="true" aria-labelledby="exercise-modal-title">
+        <button className="exercise-modal-close" onClick={() => setSelectedExercise(null)} aria-label="Đóng chi tiết bài tập"><X size={19} /></button>
+        <div className="section-kicker">CHI TIẾT BÀI TẬP · {selectedExercise.group.toUpperCase()}</div>
+        <h2 id="exercise-modal-title">{selectedExercise.name}</h2>
+        <div className="exercise-modal-meta"><span><Dumbbell size={14} />{selectedExercise.sets}</span><span><Clock3 size={14} />{selectedExercise.time}</span><span>{selectedExercise.level}</span></div>
+        <div className="exercise-modal-section"><h3>Mô tả bài tập</h3><p>{EXERCISE_DESCRIPTIONS[selectedExercise.name]}</p></div>
+        <div className="exercise-modal-section"><h3>Nhóm cơ tác động</h3><div className="muscle-tags">{selectedExercise.detail.split(' · ').map((muscle) => <span key={muscle}>{muscle}</span>)}</div></div>
+        <div className="exercise-modal-section"><h3>Dụng cụ</h3><p>{selectedExercise.equipment}</p></div>
+        <div className="exercise-modal-section video-guides"><h3><Youtube size={17} /> Video hướng dẫn trên YouTube</h3><div className="video-guide-links">
+          {[{ label: 'Hướng dẫn tiếng Việt', query: `${selectedExercise.name} hướng dẫn tập đúng kỹ thuật` }, { label: 'Video hướng dẫn kỹ thuật', query: `${selectedExercise.name} exercise tutorial proper form` }].map(({ label, query: videoQuery }) => <a key={label} href={`https://www.youtube.com/results?search_query=${encodeURIComponent(videoQuery)}`} target="_blank" rel="noreferrer"><span className="video-play">▶</span><span>{label}<small>Mở kết quả video trên YouTube</small></span><ExternalLink size={15} /></a>)}
+        </div></div>
+        <button className="modal-save-button" onClick={() => toggleSave(selectedExercise)}>{saved.some((item) => item.name === selectedExercise.name) ? <Check size={16} /> : <Plus size={16} />}{saved.some((item) => item.name === selectedExercise.name) ? 'Đã thêm vào danh sách tập' : 'Thêm vào danh sách tập'}</button>
+      </section>
+    </div>}
     {toast && <div className="toast"><Check size={16} />{toast}</div>}
   </div>;
 }

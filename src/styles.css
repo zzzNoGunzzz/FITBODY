@@ -5,3 +5,30 @@
 .body-figure{width:166px;height:287px}
 @media(min-width:1500px){.body-figure{width:177px;height:306px}}
 @media(max-width:1120px){.body-figure{width:166px}}
+.exercise-details-button{display:flex;flex:1;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left}
+.exercise-details-button:hover .exercise-title-row h3{color:#ffd04b}
+.exercise-modal-backdrop{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:#000b;backdrop-filter:blur(4px)}
+.exercise-modal{position:relative;width:min(100%,560px);max-height:min(90vh,760px);overflow-y:auto;padding:28px;background:#1d1d1c;border:1px solid #444139;border-radius:16px;box-shadow:0 24px 80px #000a}
+.exercise-modal-close{position:absolute;right:17px;top:17px;width:34px;height:34px;display:grid;place-items:center;border:1px solid #393939;border-radius:9px;background:#252525;color:#aaa}
+.exercise-modal-close:hover{color:#fff;background:#303030}
+.exercise-modal>.section-kicker{padding-right:43px}
+.exercise-modal>h2{font-family:Manrope,sans-serif;font-size:25px;letter-spacing:-.7px;margin:9px 45px 12px 0}
+.exercise-modal-meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.exercise-modal-meta span{display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid #35342f;border-radius:8px;background:#242421;color:#c5c2b9;font-size:10px}
+.exercise-modal-meta svg{color:#d7ad37}
+.exercise-modal-section{padding:15px 0;border-top:1px solid #30302d}
+.exercise-modal-section h3{display:flex;align-items:center;gap:7px;margin:0 0 8px;color:#eee;font-size:12px}
+.exercise-modal-section p{margin:0;color:#a6a49e;font-size:11px;line-height:1.75}
+.muscle-tags{display:flex;flex-wrap:wrap;gap:7px}
+.muscle-tags span{padding:6px 9px;border:1px solid #55451e;border-radius:20px;background:#302818;color:#f0cc5f;font-size:10px}
+.video-guides h3 svg{color:#ff625d}
+.video-guide-links{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.video-guide-links a{display:flex;align-items:center;gap:9px;min-width:0;padding:11px;border:1px solid #383733;border-radius:10px;background:#242423;color:#f1f0eb;text-decoration:none}
+.video-guide-links a:hover{border-color:#8e302d;background:#2c2423}
+.video-guide-links a>span:nth-child(2){display:grid;gap:4px;flex:1;font-size:10px;font-weight:600}
+.video-guide-links small{color:#96948f;font-size:8px;font-weight:400}
+.video-guide-links a>svg{flex-shrink:0;color:#8f8d86}
+.video-play{display:grid;place-items:center;width:30px;height:30px;flex-shrink:0;border-radius:8px;background:#b92722;color:white;font-size:11px}
+.modal-save-button{width:100%;height:40px;margin-top:12px;display:flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:9px;background:#ffc522;color:#191610;font-size:11px;font-weight:700}
+.modal-save-button:hover{background:#ffda64}
+@media(max-width:600px){.exercise-modal-backdrop{padding:12px}.exercise-modal{padding:22px 18px}.exercise-modal>h2{font-size:21px}.video-guide-links{grid-template-columns:1fr}}
