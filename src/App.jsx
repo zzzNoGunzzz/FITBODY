@@ -46,7 +46,7 @@ function BodyFigure({ side, selected, onSelect }) {
     <svg viewBox="0 0 220 380" role="img" aria-label={side === 'front' ? 'Hình cơ thể nhìn từ trước' : 'Hình cơ thể nhìn từ sau'}>
       <g className="body-shape">
         <circle cx="110" cy="30" r="23" />
-        <path d="M91 56 Q79 58 67 69 L46 116 Q42 126 51 130 Q59 133 65 124 L82 91 L77 151 Q76 162 82 174 L69 230 Q66 241 76 244 Q86 247 90 236 L105 183 L111 183 L126 236 Q130 247 140 244 Q150 241 147 230 L135 174 Q142 162 141 151 L136 91 L153 124 Q159 133 167 130 Q176 126 172 116 L153 69 Q141 58 129 56 Q120 64 110 64 Q100 64 91 56Z" />
+        <path d="M91 56 Q79 58 67 69 L46 116 Q42 126 51 130 Q59 133 65 124 L82 91 L77 151 Q76 163 82 174 L80 183 Q110 190 138 183 L135 174 Q142 162 141 151 L136 91 L153 124 Q159 133 167 130 Q176 126 172 116 L153 69 Q141 58 129 56 Q120 64 110 64 Q100 64 91 56Z" />
         <path d="M106 183 L97 245 L91 316 Q90 328 101 329 Q112 330 113 318 L119 257 L126 318 Q127 330 138 329 Q149 328 148 316 L139 245 L130 183Z" />
       </g>
       {visible.map((group) => <g key={group.id} onClick={() => onSelect(group.id)} className={`muscle-zone ${selected === group.id ? 'active' : ''}`} role="button" tabIndex="0" aria-label={`Chọn nhóm cơ ${group.label}`} onKeyDown={(event) => event.key === 'Enter' && onSelect(group.id)}>
