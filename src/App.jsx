@@ -2,27 +2,27 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, Dumbbell, Flame, Home, Plus, Search, Settings, Sparkles, Target, Timer, X } from 'lucide-react';
 
 const GROUPS = [
-  { id: 'chest', label: 'Ngực', en: 'CHEST', x: 50, y: 29, side: 'front', icon: '◉', exercises: [
+  { id: 'chest', label: 'Ngực', en: 'CHEST', x: 50, y: 28, side: 'front', icon: '◉', exercises: [
     { name: 'Chống đẩy cơ bản', detail: 'Ngực · Vai · Tay sau', level: 'Cơ bản', sets: '3 hiệp × 10–15 lần', equipment: 'Không cần dụng cụ', time: '8 phút' },
     { name: 'Chống đẩy rộng tay', detail: 'Ngực ngoài · Vai', level: 'Cơ bản', sets: '3 hiệp × 8–12 lần', equipment: 'Không cần dụng cụ', time: '7 phút' },
     { name: 'Chống đẩy dốc lên', detail: 'Ngực dưới · Tay sau', level: 'Dễ', sets: '3 hiệp × 12 lần', equipment: 'Ghế hoặc bục thấp', time: '6 phút' },
   ] },
-  { id: 'shoulders', label: 'Vai', en: 'SHOULDERS', x: 50, y: 19, side: 'front', icon: '✳', exercises: [
+  { id: 'shoulders', label: 'Vai', en: 'SHOULDERS', x: 38, y: 18, side: 'front', icon: '✳', exercises: [
     { name: 'Pike push-up', detail: 'Vai · Tay sau', level: 'Trung bình', sets: '3 hiệp × 6–10 lần', equipment: 'Không cần dụng cụ', time: '8 phút' },
     { name: 'Nâng tay ngang', detail: 'Vai giữa', level: 'Cơ bản', sets: '3 hiệp × 12–15 lần', equipment: 'Chai nước (tùy chọn)', time: '6 phút' },
     { name: 'Chạm vai plank', detail: 'Vai · Core', level: 'Cơ bản', sets: '3 hiệp × 20 lần', equipment: 'Không cần dụng cụ', time: '5 phút' },
   ] },
-  { id: 'arms', label: 'Tay', en: 'ARMS', x: 24, y: 33, side: 'front', icon: '↗', exercises: [
+  { id: 'arms', label: 'Tay', en: 'ARMS', x: 31, y: 29, side: 'front', icon: '↗', exercises: [
     { name: 'Dip với ghế', detail: 'Tay sau · Vai', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần', equipment: 'Ghế chắc chắn', time: '7 phút' },
     { name: 'Curl tay với chai nước', detail: 'Tay trước', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Chai nước', time: '6 phút' },
     { name: 'Chống đẩy kim cương', detail: 'Tay sau · Ngực', level: 'Trung bình', sets: '3 hiệp × 6–10 lần', equipment: 'Không cần dụng cụ', time: '8 phút' },
   ] },
-  { id: 'core', label: 'Bụng & Core', en: 'CORE', x: 50, y: 44, side: 'front', icon: '▦', exercises: [
+  { id: 'core', label: 'Bụng & Core', en: 'CORE', x: 50, y: 35, side: 'front', icon: '▦', exercises: [
     { name: 'Plank cơ bản', detail: 'Bụng · Core toàn thân', level: 'Cơ bản', sets: '3 hiệp × 30–45 giây', equipment: 'Không cần dụng cụ', time: '5 phút' },
     { name: 'Gập bụng', detail: 'Cơ bụng trên', level: 'Cơ bản', sets: '3 hiệp × 15 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút' },
     { name: 'Dead bug', detail: 'Core sâu · Lưng dưới', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút' },
   ] },
-  { id: 'legs', label: 'Chân', en: 'LEGS', x: 50, y: 68, side: 'front', icon: '⌁', exercises: [
+  { id: 'legs', label: 'Chân', en: 'LEGS', x: 43, y: 61, side: 'front', icon: '⌁', exercises: [
     { name: 'Squat cơ bản', detail: 'Đùi trước · Mông', level: 'Cơ bản', sets: '3 hiệp × 12–15 lần', equipment: 'Không cần dụng cụ', time: '8 phút' },
     { name: 'Lunge tại chỗ', detail: 'Đùi · Mông · Thăng bằng', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '8 phút' },
     { name: 'Glute bridge', detail: 'Mông · Đùi sau', level: 'Cơ bản', sets: '3 hiệp × 15 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút' },
@@ -45,15 +45,18 @@ function BodyFigure({ side, selected, onSelect }) {
   return <div className={`body-figure ${side}`}>
     <svg viewBox="0 0 220 380" role="img" aria-label={side === 'front' ? 'Hình cơ thể nhìn từ trước' : 'Hình cơ thể nhìn từ sau'}>
       <g className="body-shape">
-        <circle cx="110" cy="30" r="23" />
-        <path d="M91 56 Q79 58 67 69 L46 116 Q42 126 51 130 Q59 133 65 124 L82 91 L77 151 Q76 163 82 174 L80 183 Q110 190 138 183 L135 174 Q142 162 141 151 L136 91 L153 124 Q159 133 167 130 Q176 126 172 116 L153 69 Q141 58 129 56 Q120 64 110 64 Q100 64 91 56Z" />
-        <path d="M106 183 L97 245 L91 316 Q90 328 101 329 Q112 330 113 318 L119 257 L126 318 Q127 330 138 329 Q149 328 148 316 L139 245 L130 183Z" />
+        <circle cx="110" cy="29" r="21" />
+        <path d="M98 45 L98 59 Q91 59 82 64 Q77 67 80 76 L84 91 L81 127 Q81 138 89 146 L85 176 Q84 184 93 186 Q102 188 105 179 L110 151 L115 179 Q118 188 127 186 Q136 184 135 176 L131 146 Q139 138 139 127 L136 91 L140 76 Q143 67 138 64 Q129 59 122 59 L122 45Z" />
+        <path d="M82 64 Q75 65 71 74 L55 105 Q51 113 57 118 Q63 122 68 114 L80 91 L76 125 Q75 134 81 140 L81 158 Q81 166 88 166 Q95 166 95 158 L94 130 L97 79 Q92 69 82 64Z" />
+        <path d="M138 64 Q145 65 149 74 L165 105 Q169 113 163 118 Q157 122 152 114 L140 91 L144 125 Q145 134 139 140 L139 158 Q139 166 132 166 Q125 166 125 158 L126 130 L123 79 Q128 69 138 64Z" />
+        <path d="M89 178 Q100 182 110 181 L106 241 Q105 253 101 269 L97 333 Q96 346 87 346 Q78 346 79 334 L83 269 Q84 253 85 241 L82 186Z" />
+        <path d="M110 181 Q120 182 131 178 L138 186 L135 241 Q136 253 137 269 L141 334 Q142 346 133 346 Q124 346 123 333 L119 269 Q115 253 114 241Z" />
       </g>
       {visible.map((group) => <g key={group.id} onClick={() => onSelect(group.id)} className={`muscle-zone ${selected === group.id ? 'active' : ''}`} role="button" tabIndex="0" aria-label={`Chọn nhóm cơ ${group.label}`} onKeyDown={(event) => event.key === 'Enter' && onSelect(group.id)}>
-        <circle cx={220 * group.x / 100} cy={380 * group.y / 100} r={group.id === 'arms' ? 21 : group.id === 'legs' ? 26 : 23} />
+        <circle cx={220 * group.x / 100} cy={380 * group.y / 100} r={group.id === 'arms' ? 16 : group.id === 'legs' ? 20 : group.id === 'shoulders' ? 18 : group.id === 'back' ? 19 : 17} />
       </g>)}
     </svg>
-    {visible.map((group) => <button key={group.id} className={`body-hotspot ${selected === group.id ? 'active' : ''} hotspot-${group.id}`} style={{ left: `${group.x}%`, top: `${group.y}%` }} onClick={() => onSelect(group.id)} title={group.label}><span /></button>)}
+    {visible.map((group) => <button key={group.id} className={`body-hotspot ${selected === group.id ? 'active' : ''}`} style={{ left: `${group.x}%`, top: `${group.y}%` }} onClick={() => onSelect(group.id)} title={group.label}><span /></button>)}
   </div>;
 }
 
