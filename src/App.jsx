@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, Dumbbell, ExternalLink, Flame, Home, Move, Plus, Search, Settings, Shirt, Sparkles, Target, Timer, X, Youtube } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Home, Lock, LogOut, Mail, Monitor, Move, Phone, Plus, Search, Settings, Shield, Shirt, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 import Dashboard from './Dashboard.jsx';
 import HumanModel3D from './HumanModel3D.jsx';
 import WorkoutHistory from './WorkoutHistory.jsx';
@@ -226,6 +226,12 @@ function getWorkoutStats(history) {
 
 function App() {
   const [selectedId, setSelectedId] = useState('chest');
+  const [currentUser, setCurrentUser] = useState(() => JSON.parse(localStorage.getItem('fitbody-user') || 'null'));
+  const [authModal, setAuthModal] = useState(false);
+  const [authMode, setAuthMode] = useState('login');
+  const [showPassword, setShowPassword] = useState(false);
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(() => localStorage.getItem('fitbody-2fa') === 'true');
+  const [linkedAccounts, setLinkedAccounts] = useState(() => JSON.parse(localStorage.getItem('fitbody-linked-accounts') || '["Google"]'));
   const [outfit, setOutfit] = useState(() => {
     const storedOutfit = localStorage.getItem('fitbody-outfit-style-v2');
     return OUTFITS.some((item) => item.id === storedOutfit) ? storedOutfit : OUTFITS[0].id;
@@ -256,11 +262,15 @@ function App() {
   }, [activeSession]);
   useEffect(() => { localStorage.setItem('fitbody-outfit-style-v2', outfit); }, [outfit]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
+  useEffect(() => { if (currentUser) localStorage.setItem('fitbody-user', JSON.stringify(currentUser)); else localStorage.removeItem('fitbody-user'); }, [currentUser]);
+  useEffect(() => { localStorage.setItem('fitbody-2fa', String(twoFactorEnabled)); }, [twoFactorEnabled]);
+  useEffect(() => { localStorage.setItem('fitbody-linked-accounts', JSON.stringify(linkedAccounts)); }, [linkedAccounts]);
   useEffect(() => {
-    if (!selectedExercise && !showOutfitModal) return undefined;
+    if (!selectedExercise && !showOutfitModal && !authModal) return undefined;
     function closeOnEscape(event) {
       if (event.key === 'Escape') {
         setSelectedExercise(null);
+        setAuthModal(false);
         if (showOutfitModal) {
           setShowOutfitModal(false);
           setActiveNav(returnNav);
@@ -269,7 +279,7 @@ function App() {
     }
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [selectedExercise, showOutfitModal, returnNav]);
+  }, [selectedExercise, showOutfitModal, returnNav, authModal]);
 
   function closeOutfitModal() {
     setShowOutfitModal(false);
@@ -335,6 +345,93 @@ function App() {
     setActiveSession(null);
   }
 
+  function openAuth(mode = 'login') {
+    setAuthMode(mode);
+    setAuthModal(true);
+  }
+
+  function submitAuth(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get('name') || '').trim();
+    const email = String(form.get('email') || '').trim().toLowerCase();
+    const password = String(form.get('password') || '');
+    const phone = String(form.get('phone') || '').trim();
+
+    if (authMode === 'change-password') {
+      const confirmPassword = String(form.get('confirmPassword') || '');
+      if (password.length < 6 || password !== confirmPassword) {
+        setToast(password.length < 6 ? 'Mật khẩu mới cần ít nhất 6 ký tự' : 'Mật khẩu xác nhận không khớp');
+        return;
+      }
+      if (currentUser?.provider === 'Email') {
+        const accounts = JSON.parse(localStorage.getItem('fitbody-accounts') || '[]');
+        localStorage.setItem('fitbody-accounts', JSON.stringify(accounts.map((account) => account.email === currentUser.email ? { ...account, password } : account)));
+      }
+      setAuthModal(false);
+      setToast('Đã đổi mật khẩu');
+      return;
+    }
+
+    if (authMode === 'register') {
+      if (!name || !email || !password) {
+        setToast('Vui lòng nhập đầy đủ họ tên, email và mật khẩu');
+        return;
+      }
+      const accounts = JSON.parse(localStorage.getItem('fitbody-accounts') || '[]');
+      if (accounts.some((account) => account.email === email)) {
+        setToast('Email này đã được đăng ký');
+        return;
+      }
+      const account = { name, email, phone, password };
+      localStorage.setItem('fitbody-accounts', JSON.stringify([...accounts, account]));
+      setCurrentUser({ name, email, phone, avatar: name.charAt(0).toUpperCase(), provider: 'Email' });
+      setAuthModal(false);
+      setToast('Tạo tài khoản thành công');
+      return;
+    }
+
+    const accounts = JSON.parse(localStorage.getItem('fitbody-accounts') || '[]');
+    const account = accounts.find((item) => item.email === email && item.password === password);
+    if (!account) {
+      setToast('Email hoặc mật khẩu không đúng');
+      return;
+    }
+    setCurrentUser({ name: account.name, email: account.email, phone: account.phone || '', avatar: account.name.charAt(0).toUpperCase(), provider: 'Email' });
+    setAuthModal(false);
+    setToast('Đăng nhập thành công');
+  }
+
+  function loginWithGoogle() {
+    const googleUser = {
+      name: 'Người dùng Google',
+      email: 'google.user@gmail.com',
+      phone: '',
+      avatar: 'G',
+      provider: 'Google',
+    };
+    setCurrentUser(googleUser);
+    if (!linkedAccounts.includes('Google')) setLinkedAccounts((previous) => [...previous, 'Google']);
+    setAuthModal(false);
+    setToast('Đã đăng nhập bằng Google');
+  }
+
+  function logout() {
+    setCurrentUser(null);
+    setActiveNav('Tổng quan');
+    setToast('Đã đăng xuất');
+  }
+
+  function updateProfile(field, value) {
+    setCurrentUser((previous) => ({ ...previous, [field]: value, avatar: field === 'name' ? value.trim().charAt(0).toUpperCase() || 'U' : previous.avatar }));
+  }
+
+  function toggleLinkedAccount(provider) {
+    setLinkedAccounts((previous) => previous.includes(provider)
+      ? previous.filter((item) => item !== provider)
+      : [...previous, provider]);
+  }
+
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Dumbbell size={21} strokeWidth={2.8} /></div><span>FITBODY</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
@@ -342,12 +439,12 @@ function App() {
       <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => { if (label === 'Trang phục') { setReturnNav(activeNav); setActiveNav(label); setShowOutfitModal(true); } else { setActiveNav(label); } }} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
       <div className="sidebar-spacer" />
       <div className="weekly-card"><div className="weekly-top"><span>Tuần này</span><span className="week-dots"><i /><i /><i /><i /><i /><i /><i /></span></div><div className="weekly-number">{weeklyStats.sessionsThisWeek}<span> / {WEEKLY_GOAL} buổi tập</span></div><div className="weekly-track"><span style={{ width: `${Math.min((weeklyStats.sessionsThisWeek / WEEKLY_GOAL) * 100, 100)}%` }} /></div><div className="weekly-note"><Flame size={13} /> {weeklyStats.sessionsThisWeek >= WEEKLY_GOAL ? 'Đã đạt mục tiêu tuần!' : `Còn ${WEEKLY_GOAL - weeklyStats.sessionsThisWeek} buổi để đạt mục tiêu`}</div></div>
-      <button className="profile"><div className="avatar">B</div><div><strong>Buổi tập của bạn</strong><small>Chế độ cá nhân</small></div><ChevronDown size={16} /></button>
-      <button className="settings-link"><Settings size={16} /> Cài đặt</button>
+      <button className="profile" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()}><div className="avatar">{currentUser ? currentUser.avatar : 'B'}</div><div><strong>{currentUser ? currentUser.name : 'Buổi tập của bạn'}</strong><small>{currentUser ? currentUser.email : 'Chế độ cá nhân'}</small></div><ChevronDown size={16} /></button>
+      <button className="settings-link" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()}><Settings size={16} /> Cài đặt</button>
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs">Tập luyện <ChevronRight size={14} /> <span>{activeNav}</span></div><div className="top-actions"><div className="today-pill"><span className="live-dot" /> HÔM NAY <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date())}</strong></div><button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button><div className="top-avatar">B</div></div></header>
+      <header className="topbar"><div className="breadcrumbs">Tập luyện <ChevronRight size={14} /> <span>{activeNav}</span></div><div className="top-actions"><div className="today-pill"><span className="live-dot" /> HÔM NAY <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date())}</strong></div><button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button><button className="top-avatar" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()} aria-label={currentUser ? 'Mở cài đặt tài khoản' : 'Đăng nhập'}>{currentUser ? currentUser.avatar : 'B'}</button></div></header>
       <div className="page-content">
         {activeNav === 'Tổng quan' ? <Dashboard
           saved={saved}
@@ -364,7 +461,56 @@ function App() {
           onReplay={startWorkout}
           onContinue={() => setActiveNav('Tổng quan')}
           onChooseExercises={() => setActiveNav('Chọn bài tập')}
-        /> : <>
+        /> : activeNav === 'Cài đặt' && currentUser ? <section className="settings-page">
+          <div className="settings-heading">
+            <div><div className="section-kicker">CÀI ĐẶT</div><h1>Tài khoản &amp; Bảo mật</h1><p>Quản lý thông tin cá nhân, quyền truy cập và gói dịch vụ.</p></div>
+            <button className="settings-back" onClick={() => setActiveNav('Tổng quan')}><ArrowLeft size={15} /> Quay lại</button>
+          </div>
+          <div className="settings-layout">
+            <aside className="settings-nav">
+              <button className="active"><User size={16} /> Thông tin cá nhân</button>
+              <button><Shield size={16} /> Bảo mật đăng nhập</button>
+              <button><Dumbbell size={16} /> Gói dịch vụ</button>
+            </aside>
+            <div className="settings-content">
+              <section className="settings-card">
+                <div className="settings-card-heading"><div><span className="settings-card-icon"><User size={18} /></span><div><h2>Thông tin cá nhân</h2><p>Cập nhật hồ sơ hiển thị của bạn</p></div></div></div>
+                <div className="profile-editor">
+                  <div className="profile-photo"><div className="profile-photo-avatar">{currentUser.avatar}</div><button onClick={() => setToast('Tính năng tải ảnh sẽ được bổ sung')}><Plus size={14} /> Đổi ảnh</button></div>
+                  <div className="profile-fields">
+                    <label><span>Tên hiển thị</span><div className="settings-input"><User size={15} /><input value={currentUser.name || ''} onChange={(event) => updateProfile('name', event.target.value)} /></div></label>
+                    <label><span>Email</span><div className="settings-input"><Mail size={15} /><input value={currentUser.email || ''} onChange={(event) => updateProfile('email', event.target.value)} /></div></label>
+                    <label><span>Số điện thoại</span><div className="settings-input"><Phone size={15} /><input value={currentUser.phone || ''} onChange={(event) => updateProfile('phone', event.target.value)} placeholder="Chưa cập nhật" /></div></label>
+                  </div>
+                </div>
+                <div className="settings-card-actions"><button className="primary-settings-button" onClick={() => setToast('Đã lưu thông tin cá nhân')}>Lưu thay đổi</button></div>
+              </section>
+
+              <section className="settings-card">
+                <div className="settings-card-heading"><div><span className="settings-card-icon"><Shield size={18} /></span><div><h2>Bảo mật đăng nhập</h2><p>Mật khẩu, xác thực và thiết bị truy cập</p></div></div></div>
+                <div className="security-list">
+                  <button className="security-row" onClick={() => openAuth('change-password')}><span className="security-row-icon"><Lock size={17} /></span><span><strong>Đổi mật khẩu</strong><small>Cập nhật mật khẩu đăng nhập</small></span><ChevronRight size={16} /></button>
+                  <button className="security-row" onClick={() => { setTwoFactorEnabled((value) => !value); setToast(twoFactorEnabled ? 'Đã tắt xác thực 2 yếu tố' : 'Đã bật xác thực 2 yếu tố'); }}><span className="security-row-icon"><Shield size={17} /></span><span><strong>Xác thực 2 yếu tố (2FA)</strong><small>{twoFactorEnabled ? 'Đang bật bảo vệ hai lớp' : 'Chưa bật bảo vệ hai lớp'}</small></span><span className={`toggle ${twoFactorEnabled ? 'on' : ''}`}><i /></span></button>
+                  <button className="security-row" onClick={() => setToast('Thiết bị này đang đăng nhập hiện tại')}><span className="security-row-icon"><Monitor size={17} /></span><span><strong>Thiết bị đang đăng nhập</strong><small>Windows · Chrome · Phiên hiện tại</small></span><span className="device-status">Đang hoạt động</span></button>
+                </div>
+                <div className="linked-section">
+                  <h3>Tài khoản mạng xã hội</h3>
+                  <div className="linked-grid">
+                    {['Google', 'Apple', 'Facebook'].map((provider) => <button key={provider} className="linked-account" onClick={() => toggleLinkedAccount(provider)}><span className={`social-mark ${provider.toLowerCase()}`}>{provider === 'Google' ? 'G' : provider === 'Apple' ? '●' : 'f'}</span><span><strong>{provider}</strong><small>{linkedAccounts.includes(provider) ? 'Đã liên kết' : 'Chưa liên kết'}</small></span><span className={linkedAccounts.includes(provider) ? 'linked-remove' : 'linked-add'}>{linkedAccounts.includes(provider) ? 'Hủy liên kết' : 'Liên kết'}</span></button>)}
+                  </div>
+                </div>
+              </section>
+
+              <section className="settings-card">
+                <div className="settings-card-heading"><div><span className="settings-card-icon subscription-icon"><Smartphone size={18} /></span><div><h2>Gói dịch vụ &amp; Thanh toán</h2><p>Quản lý đăng ký và giao dịch</p></div></div><span className="plan-badge">Miễn phí</span></div>
+                <div className="subscription-row"><div><strong>FITBODY Basic</strong><p>Truy cập đầy đủ bài tập và theo dõi tiến độ</p></div><button className="upgrade-button" onClick={() => setToast('Tính năng nâng cấp gói đang được chuẩn bị')}>Nâng cấp gói</button></div>
+                <div className="payment-grid"><button onClick={() => setToast('Chưa có phương thức thanh toán')}><CreditCard size={17} /><span><strong>Phương thức thanh toán</strong><small>Chưa thêm thẻ</small></span><ChevronRight size={15} /></button><button onClick={() => setToast('Chưa có giao dịch')}><Clock3 size={17} /><span><strong>Lịch sử giao dịch</strong><small>0 giao dịch</small></span><ChevronRight size={15} /></button></div>
+              </section>
+
+              <button className="logout-button" onClick={logout}><LogOut size={16} /> Đăng xuất khỏi tài khoản</button>
+            </div>
+          </div>
+        </section> : <>
         <section className="welcome-row"><div><div className="eyebrow"><Sparkles size={14} /> KHỞI ĐẦU BUỔI TẬP</div><h1>Chọn nhóm cơ <span>hôm nay</span></h1><p>Chạm vào vùng cơ thể để khám phá các bài tập phù hợp với bạn.</p></div><div className="streak-badge"><div className="streak-icon"><Flame size={20} fill="currentColor" /></div><div><strong>Ngày mới, năng lượng mới</strong><small>Mỗi lần tập là một bước tiến.</small></div></div></section>
 
         <section className="workout-layout">
@@ -386,6 +532,34 @@ function App() {
         </>}
       </div>
     </main>
+    {authModal && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthModal(false); }}>
+      <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+        <button className="exercise-modal-close" onClick={() => setAuthModal(false)} aria-label="Đóng cửa sổ"><X size={19} /></button>
+        {authMode === 'change-password' ? <>
+          <div className="auth-brand"><div className="brand-mark"><Lock size={19} /></div><span>FITBODY</span></div>
+          <div className="auth-heading"><div className="section-kicker">BẢO MẬT TÀI KHOẢN</div><h2 id="auth-modal-title">Đổi mật khẩu</h2><p>Tạo mật khẩu mới dài ít nhất 6 ký tự.</p></div>
+          <form className="auth-form" onSubmit={submitAuth}>
+            <label><span>Mật khẩu mới</span><div className="auth-input"><Lock size={16} /><input name="password" type={showPassword ? 'text' : 'password'} placeholder="Nhập mật khẩu mới" /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
+            <label><span>Xác nhận mật khẩu mới</span><div className="auth-input"><Lock size={16} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} placeholder="Nhập lại mật khẩu mới" /></div></label>
+            <button className="auth-submit" type="submit">Cập nhật mật khẩu <ArrowRight size={16} /></button>
+          </form>
+        </> : <>
+          <div className="auth-brand"><div className="brand-mark"><Dumbbell size={19} strokeWidth={2.8} /></div><span>FITBODY</span></div>
+          <div className="auth-heading"><div className="section-kicker">{authMode === 'login' ? 'CHÀO MỪNG TRỞ LẠI' : 'BẮT ĐẦU CÙNG FITBODY'}</div><h2 id="auth-modal-title">{authMode === 'login' ? 'Đăng nhập tài khoản' : 'Tạo tài khoản mới'}</h2><p>{authMode === 'login' ? 'Tiếp tục hành trình rèn luyện của bạn.' : 'Lưu tiến độ tập luyện và đồng bộ trải nghiệm của bạn.'}</p></div>
+          {authMode === 'login' && <button className="google-button" type="button" onClick={loginWithGoogle}><span className="google-g">G</span> Tiếp tục với Google</button>}
+          {authMode === 'login' && <div className="auth-divider"><span />HOẶC<span /></div>}
+          <form className="auth-form" onSubmit={submitAuth}>
+            {authMode === 'register' && <label><span>Họ và tên</span><div className="auth-input"><User size={16} /><input name="name" type="text" placeholder="Nguyễn Văn A" /></div></label>}
+            <label><span>Email</span><div className="auth-input"><Mail size={16} /><input name="email" type="email" placeholder="ban@example.com" /></div></label>
+            {authMode === 'register' && <label><span>Số điện thoại <small>(không bắt buộc)</small></span><div className="auth-input"><Phone size={16} /><input name="phone" type="tel" placeholder="0901 234 567" /></div></label>}
+            <label><span>Mật khẩu</span><div className="auth-input"><Lock size={16} /><input name="password" type={showPassword ? 'text' : 'password'} placeholder={authMode === 'login' ? 'Nhập mật khẩu' : 'Tối thiểu 6 ký tự'} /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
+            {authMode === 'login' && <div className="auth-options"><label><input type="checkbox" /> Ghi nhớ đăng nhập</label><button type="button" onClick={() => setToast('Liên hệ hỗ trợ để đặt lại mật khẩu')}>Quên mật khẩu?</button></div>}
+            <button className="auth-submit" type="submit">{authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'} <ArrowRight size={16} /></button>
+          </form>
+          <div className="auth-switch">{authMode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'} <button type="button" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}</button></div>
+        </>}
+      </section>
+    </div>}
     {showOutfitModal && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeOutfitModal(); }}>
       <section className="exercise-modal outfit-modal" role="dialog" aria-modal="true" aria-labelledby="outfit-modal-title">
         <button className="exercise-modal-close" onClick={closeOutfitModal} aria-label="Đóng tủ trang phục"><X size={19} /></button>

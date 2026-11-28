@@ -27,3 +27,5 @@ Mở địa chỉ local mà Vite hiển thị trong terminal. Tạo bản build 
 - Nhấn vào bài tập để xem mô tả, nhóm cơ tác động, dụng cụ cần thiết và tìm video hướng dẫn trên YouTube.
 - Thêm/xóa bài tập khỏi danh sách; lựa chọn được lưu cục bộ bằng `localStorage`.
 - Giao diện tiếng Việt, nền tối và điểm nhấn vàng/cam theo ảnh tham chiếu.
+- Đăng ký, đăng nhập bằng email/mật khẩu và nút đăng nhập Google mẫu; dữ liệu tài khoản được lưu cục bộ trên trình duyệt.
+- Trang Cài đặt với thông tin cá nhân, đổi mật khẩu, 2FA, thiết bị đăng nhập, liên kết mạng xã hội và khu vực gói dịch vụ/thanh toán.
