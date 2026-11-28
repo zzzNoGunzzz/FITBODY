@@ -3,6 +3,62 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RotateCcw, RotateCw } from 'lucide-react';
 
+const CHARACTER_BODY_OFFSET = 3.305;
+const CHARACTER_CAPSULE_HALF_HEIGHT = 2.05;
+const CHARACTER_CAPSULE_RADIUS = 0.48;
+const CHARACTER_GROUND_CLEARANCE = 0.015;
+
+function addSceneBox(parent, material, position, size) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+  mesh.position.set(...position);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function createGymEnvironment(scene) {
+  const environment = new THREE.Group();
+  const floorMaterial = new THREE.MeshStandardMaterial({ color: '#343735', roughness: 0.88, metalness: 0.04 });
+  const wallMaterial = new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: 0.94 });
+  const panelMaterial = new THREE.MeshStandardMaterial({ color: '#292e30', roughness: 0.82 });
+  const windowMaterial = new THREE.MeshBasicMaterial({ color: '#b9d1cc', transparent: true, opacity: 0.22 });
+  const skyMaterial = new THREE.MeshBasicMaterial({ color: '#8faeb4' });
+  const trimMaterial = new THREE.MeshStandardMaterial({ color: '#9b8a64', roughness: 0.5 });
+
+  addSceneBox(environment, floorMaterial, [0, -0.09, 0], [64, 0.18, 60]);
+  addSceneBox(environment, skyMaterial, [0, 7.7, -22], [80, 20, 0.1]);
+  addSceneBox(environment, wallMaterial, [-19.5, 6, -18], [3, 12, 0.24]);
+  addSceneBox(environment, wallMaterial, [19.5, 6, -18], [3, 12, 0.24]);
+  addSceneBox(environment, wallMaterial, [0, 11.3, -18], [36, 1.4, 0.24]);
+  addSceneBox(environment, wallMaterial, [-21, 6, 0], [0.24, 12, 36]);
+  addSceneBox(environment, wallMaterial, [21, 6, 0], [0.24, 12, 36]);
+  addSceneBox(environment, panelMaterial, [0, 2.4, -17.82], [42, 4.8, 0.12]);
+  addSceneBox(environment, windowMaterial, [0, 7.7, -17.72], [34, 5.7, 0.05]);
+  addSceneBox(environment, trimMaterial, [-17, 7.7, -17.67], [0.08, 5.9, 0.08]);
+  addSceneBox(environment, trimMaterial, [17, 7.7, -17.67], [0.08, 5.9, 0.08]);
+  addSceneBox(environment, trimMaterial, [0, 4.82, -17.67], [34, 0.08, 0.08]);
+  addSceneBox(environment, trimMaterial, [0, 10.58, -17.67], [34, 0.08, 0.08]);
+  for (const x of [-11.3, 0, 11.3]) {
+    addSceneBox(environment, trimMaterial, [x, 7.7, -17.65], [0.07, 5.7, 0.08]);
+  }
+
+  const grid = new THREE.GridHelper(48, 48, '#666253', '#444744');
+  grid.position.y = 0.006;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.2;
+  environment.add(grid);
+
+  const bench = new THREE.Group();
+  addSceneBox(bench, panelMaterial, [6.8, 0.67, -5], [2, 0.16, 0.72]);
+  addSceneBox(bench, panelMaterial, [6.05, 0.34, -5], [0.14, 0.62, 0.56]);
+  addSceneBox(bench, panelMaterial, [7.55, 0.34, -5], [0.14, 0.62, 0.56]);
+  environment.add(bench);
+
+  scene.add(environment);
+  return environment;
+}
+
 function createLoftGeometry(rings, segments = 32) {
   const positions = [];
   const indices = [];
@@ -25,6 +81,8 @@ function createLoftGeometry(rings, segments = 32) {
   geometry.computeVertexNormals();
   return geometry;
 }
+
+const EMPTY_MUSCLE_GROUPS = [];
 
 function createModel(outfit) {
   const model = new THREE.Group();
@@ -165,6 +223,388 @@ function createModel(outfit) {
   return model;
 }
 
+function createWorkoutRig(outfit) {
+  const root = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: '#c98c67', roughness: 0.62 });
+  const skinLight = new THREE.MeshStandardMaterial({ color: '#d99d76', roughness: 0.58 });
+  const shirt = new THREE.MeshStandardMaterial({
+    color: outfit === 'tank-shorts' ? '#283747' : outfit === 'sport-joggers' ? '#4d806a' : '#f5f6f7',
+    roughness: 0.82,
+    side: THREE.DoubleSide,
+  });
+  const shorts = new THREE.MeshStandardMaterial({
+    color: outfit === 'sport-joggers' ? '#33443d' : '#f5f6f7',
+    roughness: 0.82,
+    side: THREE.DoubleSide,
+  });
+  const dark = new THREE.MeshStandardMaterial({ color: '#30231d', roughness: 0.7 });
+
+  function addEllipsoid(parent, material, position, scale, muscleGroup) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), material.clone());
+    mesh.position.set(...position);
+    mesh.scale.set(...scale);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if (muscleGroup) {
+      mesh.userData.muscleGroup = muscleGroup;
+      mesh.userData.baseColor = mesh.material.color.clone();
+      mesh.userData.baseEmissive = mesh.material.emissive.clone();
+    }
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function addLimb(parent, start, end, radius, material, muscleGroup) {
+    const from = new THREE.Vector3(...start);
+    const to = new THREE.Vector3(...end);
+    const direction = new THREE.Vector3().subVectors(to, from);
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.82, radius, direction.length(), 16),
+      material.clone(),
+    );
+    mesh.position.copy(from).add(to).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if (muscleGroup) {
+      mesh.userData.muscleGroup = muscleGroup;
+      mesh.userData.baseColor = mesh.material.color.clone();
+      mesh.userData.baseEmissive = mesh.material.emissive.clone();
+    }
+    parent.add(mesh);
+  }
+
+  const pelvis = new THREE.Group();
+  pelvis.position.set(0, 3.05, 0);
+  root.add(pelvis);
+  addEllipsoid(pelvis, shorts, [0, 0, 0], [0.43, 0.32, 0.3], 'legs');
+
+  const torso = new THREE.Group();
+  torso.position.y = 0.12;
+  pelvis.add(torso);
+  addEllipsoid(torso, skin, [0, 0.9, 0], [0.57, 0.99, 0.34], 'chest');
+  addEllipsoid(torso, shirt, [0, 0.92, 0], [0.59, 0.96, 0.355], 'chest');
+  addEllipsoid(torso, shirt, [0, 0.92, -0.285], [0.43, 0.77, 0.08], 'back');
+  addEllipsoid(torso, skin, [0, 0.1, 0], [0.43, 0.3, 0.31], 'core');
+  addEllipsoid(torso, shirt, [0, 0.12, 0], [0.45, 0.31, 0.325], 'core');
+  const neck = new THREE.Group();
+  neck.position.y = 1.65;
+  torso.add(neck);
+  addLimb(neck, [0, 0, 0], [0, 0.3, 0], 0.16, skinLight);
+  addEllipsoid(neck, skinLight, [0, 0.57, 0], [0.34, 0.42, 0.3]);
+  addEllipsoid(neck, dark, [0, 0.83, -0.02], [0.35, 0.2, 0.31]);
+  addEllipsoid(neck, skin, [0, 0.49, 0.18], [0.29, 0.27, 0.23]);
+  const eyeWhite = new THREE.MeshStandardMaterial({ color: '#f5eee4', roughness: 0.4 });
+  const eyeDark = new THREE.MeshStandardMaterial({ color: '#30231d', roughness: 0.35 });
+  for (const side of [-1, 1]) {
+    addEllipsoid(neck, skinLight, [side * 0.34, 0.57, 0], [0.08, 0.13, 0.08]);
+    addEllipsoid(neck, eyeWhite, [side * 0.12, 0.61, 0.258], [0.048, 0.03, 0.022]);
+    addEllipsoid(neck, eyeDark, [side * 0.12, 0.61, 0.278], [0.018, 0.022, 0.012]);
+  }
+
+  const arms = [];
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.55, 1.55, 0);
+    torso.add(shoulder);
+    addEllipsoid(shoulder, skinLight, [side * 0.13, -0.25, 0], [0.22, 0.39, 0.22], 'shoulders');
+    addLimb(shoulder, [0, 0, 0], [side * 0.18, -0.64, 0], 0.17, skin, 'arms');
+    const elbow = new THREE.Group();
+    elbow.position.set(side * 0.18, -0.64, 0);
+    shoulder.add(elbow);
+    addEllipsoid(elbow, skin, [0, 0, 0], [0.17, 0.18, 0.17], 'arms');
+    addLimb(elbow, [0, 0, 0], [0, -0.63, 0], 0.13, skin, 'arms');
+    const wrist = new THREE.Group();
+    wrist.position.y = -0.74;
+    elbow.add(wrist);
+    addEllipsoid(wrist, skinLight, [0, 0, 0], [0.12, 0.12, 0.12], 'arms');
+    addEllipsoid(wrist, skin, [0, -0.16, 0.015], [0.13, 0.19, 0.12], 'arms');
+    arms.push({ side, shoulder, elbow, wrist });
+
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.25, -0.12, 0);
+    pelvis.add(hip);
+    addEllipsoid(hip, skinLight, [0, -0.5, 0], [0.25, 0.62, 0.25], 'legs');
+    addLimb(hip, [0, -0.12, 0], [0, -1.02, 0], 0.2, skin, 'legs');
+    const knee = new THREE.Group();
+    knee.position.y = -1.04;
+    hip.add(knee);
+    addEllipsoid(knee, skin, [0, 0, 0], [0.18, 0.2, 0.19], 'legs');
+    addEllipsoid(knee, skinLight, [0, -0.48, 0], [0.17, 0.55, 0.18], 'legs');
+    addLimb(knee, [0, 0, 0], [0, -0.88, 0], 0.15, skin, 'legs');
+    const ankle = new THREE.Group();
+    ankle.position.y = -0.91;
+    knee.add(ankle);
+    addEllipsoid(ankle, dark, [0, -0.08, 0.14], [0.17, 0.14, 0.3], 'legs');
+    legs.push({ side, hip, knee, ankle });
+  }
+
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 48),
+    new THREE.MeshBasicMaterial({ color: '#101112', transparent: true, opacity: 0.42 }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0.025, 0);
+  floor.scale.set(1.05, 0.62, 1);
+  root.add(floor);
+  const wall = new THREE.Mesh(
+    new THREE.PlaneGeometry(5, 6.8),
+    new THREE.MeshStandardMaterial({ color: '#77746d', roughness: 0.95, transparent: true, opacity: 0.32 }),
+  );
+  wall.position.set(0, 3.4, 1.25);
+  wall.visible = false;
+  root.add(wall);
+  return { root, pelvis, torso, neck, arms, legs, floor, wall };
+}
+
+function getRigBottom(rig) {
+  const bounds = new THREE.Box3();
+  const meshBounds = new THREE.Box3();
+  rig.root.updateMatrixWorld(true);
+  rig.root.traverse((object) => {
+    if (!object.isMesh || !object.visible || object === rig.floor || object === rig.wall) return;
+    meshBounds.setFromObject(object);
+    bounds.union(meshBounds);
+  });
+  return bounds.isEmpty() ? null : bounds.min.y;
+}
+
+function alignRigWithFloor(rig) {
+  const bottom = getRigBottom(rig);
+  if (bottom === null) return;
+  const correction = CHARACTER_GROUND_CLEARANCE - bottom;
+  rig.root.position.y += correction;
+  rig.root.updateMatrixWorld(true);
+}
+
+function keepRigAboveFloor(rig) {
+  const bottom = getRigBottom(rig);
+  if (bottom === null || bottom >= CHARACTER_GROUND_CLEARANCE) return 0;
+  const correction = CHARACTER_GROUND_CLEARANCE - bottom;
+  rig.root.position.y += correction;
+  rig.root.updateMatrixWorld(true);
+  return correction;
+}
+
+function getWorkoutMotion(name = '') {
+  const exercise = name.toLocaleLowerCase();
+  if (/chống đẩy.*tường|wall push-up/.test(exercise)) return 'wall-pushup';
+  if (/pike push-up|giữ tư thế pike/.test(exercise)) return 'pike';
+  if (/plank nghiêng|side plank/.test(exercise)) return 'side-plank';
+  if (/clamshell|nâng chân nằm nghiêng/.test(exercise)) return 'side-lying';
+  if (/xoay ngoài vai nằm nghiêng/.test(exercise)) return 'side-lying';
+  if (/chống đẩy|push-up/.test(exercise)) return 'pushup';
+  if (/plank|mountain climber|bear plank|chạm vai plank|plank lên xuống/.test(exercise)) return 'plank';
+  if (/ép ngực nằm|fly ngực nằm|pullover nằm|duỗi tay sau nằm/.test(exercise)) return 'supine-upper';
+  if (/gập bụng|dead bug|chạm mũi chân|chạm gót|đá chân|hollow|co gối ngồi|gập bụng chữ v/.test(exercise)) return 'supine-core';
+  if (/glute bridge|cuộn gân kheo|nằm nghiêng/.test(exercise)) return 'supine-legs';
+  if (/bird dog|mèo-bò|đá chân sau|mở gối ngang|tư thế em bé/.test(exercise)) return 'quadruped';
+  if (/superman|reverse snow angel|nằm sấp|prone cobra|bơi trên sàn|kéo khuỷu nằm sấp/.test(exercise)) return 'prone';
+  if (/squat|lunge|split squat|bước lên|ngồi dựa tường|nhón gót|đi bộ gót/.test(exercise)) return 'legs';
+  if (/hip hinge|gập hông|kéo .* cúi người|kéo ba lô|kéo chai nước cúi/.test(exercise)) return 'hinge';
+  if (/curl|cuốn|gập cổ tay|duỗi cổ tay|đá tay sau|duỗi tay sau|dip/.test(exercise)) return 'arms';
+  if (/vai|nâng tay|đẩy vai|wall angel|trượt tay|giữ tay chữ t|xoay vòng|kéo khăn qua đầu/.test(exercise)) return 'shoulders';
+  if (/kéo khăn|kéo ba lô|ép bả vai|kéo chai nước|kéo khuỷu/.test(exercise)) return 'back';
+  return 'standing';
+}
+
+function animateWorkoutRig(rig, animation, camera, controls) {
+  const exercise = animation.animationExercise || '';
+  const motion = getWorkoutMotion(exercise);
+  const phase = ((animation.animationPhase % 1) + 1) % 1;
+  const movement = animation.animationEnabled
+    ? animation.animationHold ? 1 : 0.5 - 0.5 * Math.cos(phase * Math.PI * 2)
+    : 0;
+  const alternating = Math.floor(animation.animationProgress) % 2 === 0 ? 0 : 1;
+  const leftRight = (index) => (index === alternating ? 1 : 0);
+  const lying = motion === 'pushup' || motion === 'plank' || motion === 'side-plank' || motion === 'pike' || motion === 'supine-core' || motion === 'supine-legs' || motion === 'supine-upper' || motion === 'side-lying' || motion === 'quadruped' || motion === 'prone';
+  const isSupine = motion === 'supine-core' || motion === 'supine-legs' || motion === 'supine-upper';
+  const isProne = motion === 'pushup' || motion === 'plank' || motion === 'pike' || motion === 'prone' || motion === 'quadruped';
+
+  rig.root.position.set(lying ? -3.05 : 0, lying ? 0.55 : 0, 0);
+  rig.root.quaternion.identity();
+  if (lying) {
+    const horizontal = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
+    if (motion === 'side-lying' || motion === 'side-plank') {
+      rig.root.quaternion.copy(horizontal);
+    } else {
+      const facing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), isSupine ? -Math.PI / 2 : Math.PI / 2);
+      rig.root.quaternion.copy(facing).multiply(horizontal);
+    }
+  }
+  rig.floor.visible = false;
+  rig.wall.visible = motion === 'wall-pushup' || /wall angel|trượt.*tường|trượt tường/.test(exercise);
+  rig.pelvis.position.set(0, 3.05, 0);
+  rig.pelvis.rotation.set(0, 0, 0);
+  rig.torso.rotation.set(0, 0, 0);
+  rig.neck.rotation.set(0, 0, 0);
+  rig.arms.forEach(({ shoulder, elbow, wrist }) => {
+    shoulder.rotation.set(0, 0, 0);
+    elbow.rotation.set(0, 0, 0);
+    wrist.rotation.set(0, 0, 0);
+  });
+  rig.legs.forEach(({ hip, knee, ankle }) => {
+    hip.rotation.set(0, 0, 0);
+    knee.rotation.set(0, 0, 0);
+    ankle.rotation.set(0, 0, 0);
+  });
+
+  if (motion === 'wall-pushup') {
+    rig.arms.forEach(({ shoulder, elbow, wrist }) => {
+      shoulder.rotation.x = -0.78;
+      elbow.rotation.x = movement * 0.78;
+      wrist.rotation.x = -0.12;
+    });
+  } else if (motion === 'legs') {
+    const amount = /ngồi dựa tường|giữ tĩnh/.test(exercise) ? 0.44 : 0.64;
+    rig.pelvis.position.y -= movement * amount;
+    rig.torso.rotation.x = 0.12 * movement;
+    rig.legs.forEach(({ side, hip, knee }, index) => {
+      const active = /lunge|split squat|bước lên/.test(exercise) ? leftRight(index) : 1;
+      hip.rotation.x = movement * (0.32 + active * 0.28);
+      knee.rotation.x = -movement * (0.48 + active * 0.34);
+      if (/nhón gót|đi bộ gót/.test(exercise)) {
+        hip.rotation.x = 0;
+        rig.pelvis.position.y += movement * 0.16;
+        rig.legs[index].ankle.rotation.x = -movement * 0.28;
+      }
+    });
+  } else if (motion === 'hinge') {
+    rig.torso.rotation.x = movement * 0.7;
+    rig.legs.forEach(({ hip }) => { hip.rotation.x = -movement * 0.16; });
+    rig.arms.forEach(({ shoulder, elbow }) => {
+      shoulder.rotation.x = -movement * 0.42;
+      elbow.rotation.x = -movement * 0.12;
+    });
+  } else if (motion === 'arms') {
+    rig.arms.forEach(({ side, shoulder, elbow, wrist }) => {
+      const curl = /curl|cuốn|gập cổ tay|giữ cuốn/.test(exercise);
+      const overhead = /qua đầu|trên đầu|nằm với chai/.test(exercise);
+      shoulder.rotation.z = side * (overhead ? 2.3 : 0.06);
+      elbow.rotation.x = movement * (curl ? 1.05 : -0.92);
+      wrist.rotation.y = /zottman/.test(exercise) ? movement * 0.8 : 0;
+      wrist.rotation.x = /cổ tay/.test(exercise) ? movement * 0.28 : 0;
+      if (/đá tay sau/.test(exercise)) {
+        shoulder.rotation.x = 0.72;
+        elbow.rotation.x = -movement * 0.85;
+      }
+    });
+  } else if (motion === 'shoulders' || motion === 'back' || motion === 'standing') {
+    rig.arms.forEach(({ side, shoulder, elbow, wrist }) => {
+      const press = /đẩy vai|kéo qua đầu|wall angel|trượt tay/.test(exercise);
+      const frontRaise = /nâng tay trước/.test(exercise);
+      const lateralRaise = /nâng tay ngang|chữ t|xòe|reverse snow/.test(exercise);
+      const shoulderAngle = press ? 2.1 : frontRaise ? 0.82 : lateralRaise ? 1.0 : 0.45;
+      shoulder.rotation.z = side * shoulderAngle * movement;
+      shoulder.rotation.x = /dang tay sau|kéo khăn|kéo ba lô|kéo chai nước|ép bả vai/.test(exercise) ? -0.42 : 0;
+      elbow.rotation.x = /đẩy vai/.test(exercise) ? -movement * 0.65 : 0;
+      wrist.rotation.x = /đẩy vai|nâng tay/.test(exercise) ? -0.08 : 0;
+    });
+    if (/xoay thân|ép bả vai/.test(exercise)) rig.torso.rotation.y = movement * 0.16;
+    if (/gập bụng nghiêng đứng/.test(exercise)) rig.torso.rotation.z = movement * 0.13;
+  } else if (motion === 'pushup' || motion === 'plank' || motion === 'side-plank' || motion === 'pike') {
+    const push = motion === 'pushup' || /chống đẩy bả vai|plank lên xuống/.test(exercise);
+    rig.arms.forEach(({ shoulder, elbow, wrist }) => {
+      shoulder.rotation.x = isProne ? -Math.PI / 2 : -1.2;
+      elbow.rotation.x = push ? movement * 0.78 : 0;
+      wrist.rotation.x = isProne ? -0.16 : 0;
+    });
+    if (motion === 'pike') {
+      rig.pelvis.position.y += 0.6;
+      rig.torso.rotation.x = -0.72;
+      rig.arms.forEach(({ elbow }) => { elbow.rotation.x = movement * 0.58; });
+    }
+    rig.legs.forEach(({ hip, knee }, index) => {
+      hip.rotation.x = 0;
+      knee.rotation.x = /mountain climber/.test(exercise) && leftRight(index) ? -movement * 0.9 : 0;
+    });
+    if (/mountain climber/.test(exercise)) rig.pelvis.position.y += movement * 0.08;
+    if (/chạm vai plank/.test(exercise)) rig.arms[alternating].shoulder.rotation.z = 0.5 * movement;
+    if (motion === 'side-plank') {
+      rig.pelvis.position.x = -0.32;
+      rig.arms.forEach(({ side, shoulder, elbow }, index) => {
+        shoulder.rotation.z = (index === alternating ? 1 : -1) * Math.PI / 2;
+        elbow.rotation.z = index === alternating ? -0.5 : 0;
+        if (side < 0 && index === alternating) shoulder.rotation.z = -Math.PI / 2;
+      });
+    }
+  } else if (motion === 'supine-core' || motion === 'supine-legs' || motion === 'supine-upper') {
+    rig.arms.forEach(({ shoulder, elbow, wrist }) => {
+      const overhead = motion === 'supine-upper' && /pullover/.test(exercise);
+      shoulder.rotation.x = overhead ? 0 : Math.PI / 2;
+      elbow.rotation.x = motion === 'supine-upper' ? movement * 0.7 : motion === 'supine-core' ? -0.2 : 0;
+      wrist.rotation.x = -0.08;
+    });
+    if (motion === 'supine-upper') {
+      rig.arms.forEach(({ side, shoulder, elbow }) => {
+        if (/fly ngực/.test(exercise)) shoulder.rotation.z = side * movement * 0.45;
+        if (/duỗi tay sau/.test(exercise)) elbow.rotation.x = movement * 0.9;
+      });
+    } else if (motion === 'supine-core') {
+      rig.torso.rotation.x = /xoay thân ngồi|co gối ngồi/.test(exercise) ? -0.55 : -movement * 0.36;
+      rig.legs.forEach(({ hip, knee }, index) => {
+        hip.rotation.x = /dead bug|đá chân|đạp xe/.test(exercise) ? -movement * 0.68 : 0.12;
+        knee.rotation.x = /đạp xe|co gối|dead bug/.test(exercise) && leftRight(index) ? -movement * 0.88 : 0;
+      });
+    } else {
+      rig.pelvis.position.y += movement * 0.34;
+      rig.legs.forEach(({ hip, knee }, index) => {
+        const active = /một chân|nằm nghiêng|clamshell/.test(exercise) ? leftRight(index) : 1;
+        hip.rotation.x = /nằm nghiêng|clamshell/.test(exercise) ? 0 : -movement * 0.28 * active;
+        knee.rotation.x = /cuộn gân kheo|clamshell/.test(exercise) ? -movement * 0.72 * active : 0;
+      });
+    }
+  } else if (motion === 'quadruped') {
+    rig.pelvis.rotation.x = -0.28;
+    rig.torso.rotation.x = exercise.includes('mèo-bò') ? movement * 0.2 : 0.08;
+    rig.arms.forEach(({ shoulder, wrist }) => {
+      shoulder.rotation.x = -Math.PI / 2;
+      wrist.rotation.x = -0.16;
+    });
+    rig.legs.forEach(({ hip, knee }, index) => {
+      const active = leftRight(index);
+      hip.rotation.x = active ? -movement * 0.45 : 0;
+      hip.rotation.z = /mở gối/.test(exercise) && active ? 0.65 * movement : 0;
+      knee.rotation.x = /đá chân sau/.test(exercise) && active ? -movement * 0.8 : -1.35;
+    });
+    if (/em bé/.test(exercise)) {
+      rig.pelvis.position.x -= 0.45;
+      rig.torso.rotation.x = 0.9;
+    }
+  } else if (motion === 'side-lying') {
+    rig.arms.forEach(({ shoulder, elbow, wrist }) => {
+      shoulder.rotation.x = Math.PI / 2;
+      elbow.rotation.x = /clamshell/.test(exercise) ? -0.7 : 0;
+      wrist.rotation.x = -0.08;
+    });
+    rig.legs.forEach(({ hip, knee }, index) => {
+      const active = leftRight(index);
+      hip.rotation.z = active ? -movement * 0.5 : 0;
+      knee.rotation.x = /clamshell/.test(exercise) && active ? -movement * 0.45 : 0;
+    });
+  } else if (motion === 'prone') {
+    rig.arms.forEach(({ shoulder, elbow, wrist }) => {
+      shoulder.rotation.x = -Math.PI / 2;
+      shoulder.rotation.z = /chữ t|snow angel/.test(exercise) ? 0.9 * movement : 0.45 * movement;
+      elbow.rotation.x = /kéo khuỷu|snow angel/.test(exercise) ? movement * 0.72 : 0;
+      wrist.rotation.x = -0.08;
+    });
+    rig.torso.rotation.x = -movement * 0.16;
+    rig.legs.forEach(({ hip }, index) => {
+      hip.rotation.x = /bơi trên sàn/.test(exercise) && leftRight(index) ? -movement * 0.34 : 0;
+    });
+  }
+
+  const targetY = lying ? 1.05 : 3.25;
+  controls.target.set(0, targetY, 0);
+  const cameraTarget = lying
+    ? new THREE.Vector3(0, 2.4, 16)
+    : new THREE.Vector3(0, 4.7, 16);
+  camera.position.lerp(cameraTarget, 0.08);
+  camera.lookAt(controls.target);
+}
+
 function HumanModel3D({
   selected,
   onSelect,
@@ -172,16 +612,26 @@ function HumanModel3D({
   selectable = true,
   animationExercise = '',
   animationProgress = 0,
+  animationEnabled = false,
   animationPlaying = false,
+  animationHold = false,
+  animationCycleDuration = 2,
+  animationMuscleGroups = EMPTY_MUSCLE_GROUPS,
 }) {
   const containerRef = useRef(null);
   const modelRef = useRef(null);
   const controlsRef = useRef(null);
   const onSelectRef = useRef(onSelect);
-  const animationRef = useRef({ animationExercise, animationProgress, animationPlaying });
+  const animationRef = useRef({ animationExercise, animationProgress, animationEnabled, animationPlaying, animationHold, animationCycleDuration });
+  const motionClockRef = useRef({
+    exercise: animationExercise,
+    progress: animationProgress,
+    phase: ((animationProgress % 1) + 1) % 1,
+    timestamp: null,
+  });
   const [renderError, setRenderError] = useState('');
   onSelectRef.current = onSelect;
-  animationRef.current = { animationExercise, animationProgress, animationPlaying };
+  animationRef.current = { animationExercise, animationProgress, animationEnabled, animationPlaying, animationHold, animationCycleDuration };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -202,17 +652,26 @@ function HumanModel3D({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.className = 'human-3d-canvas';
     renderer.domElement.setAttribute('aria-label', 'Mô hình 3D chàng trai tập luyện. Kéo để xoay.');
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
-    camera.position.set(4.5, 4.5, 10.5);
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 80);
+    camera.position.set(0, 4.7, 16);
+    createGymEnvironment(scene);
     const hemiLight = new THREE.HemisphereLight(0xffead5, 0x38313a, 2.1);
     scene.add(hemiLight);
     const keyLight = new THREE.DirectionalLight(0xffe6ca, 3.4);
-    keyLight.position.set(-4, 8, 7);
+    keyLight.position.set(-8, 11, 5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.left = -10;
+    keyLight.shadow.camera.right = 10;
+    keyLight.shadow.camera.top = 10;
+    keyLight.shadow.camera.bottom = -2;
     scene.add(keyLight);
     const fillLight = new THREE.DirectionalLight(0xc8dcff, 1.4);
     fillLight.position.set(5, 4, 4);
@@ -221,7 +680,8 @@ function HumanModel3D({
     rimLight.position.set(1, 6, -5);
     scene.add(rimLight);
 
-    const model = createModel(outfit);
+    const rig = selectable ? null : createWorkoutRig(outfit);
+    const model = rig ? rig.root : createModel(outfit);
     model.traverse((object) => {
       if (!object.isMesh || !['arms', 'shoulders', 'legs'].includes(object.userData.muscleGroup)) return;
       object.userData.demoBaseRotation = object.rotation.clone();
@@ -231,12 +691,12 @@ function HumanModel3D({
     modelRef.current = model;
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 3.35, 0);
+    controls.target.set(0, 3.25, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.075;
     controls.enablePan = false;
     controls.minDistance = 7.5;
-    controls.maxDistance = 15;
+    controls.maxDistance = 22;
     controls.minPolarAngle = 0.55;
     controls.maxPolarAngle = Math.PI - 0.55;
     controls.rotateSpeed = 0.72;
@@ -251,31 +711,259 @@ function HumanModel3D({
     });
     resizeObserver.observe(container);
 
-    let frameId = 0;
-    const renderFrame = () => {
-      const animation = animationRef.current;
-      const exerciseName = animation.animationExercise.toLowerCase();
-      const cycle = Math.sin(animation.animationProgress * Math.PI);
-      const movement = animation.animationPlaying ? cycle : 0;
-      const isLegExercise = /squat|lunge|nhón gót|bước lên|đứng lên/.test(exerciseName);
-      const isCoreExercise = /plank|gập bụng|dead bug|nâng gối|nâng chân/.test(exerciseName);
-      model.position.y = isLegExercise ? Math.max(0, -movement) * 0.16 : Math.max(0, movement) * 0.045;
-      model.rotation.z = isCoreExercise ? movement * 0.045 : 0;
-      model.traverse((object) => {
-        if (!object.isMesh || !object.userData.demoBaseRotation) return;
-        object.rotation.copy(object.userData.demoBaseRotation);
-        if (!animation.animationPlaying) return;
-        const group = object.userData.muscleGroup;
-        const side = object.userData.demoSide;
-        const armMovement = isLegExercise ? 0.12 : isCoreExercise ? 0.08 : 0.3;
-        const legMovement = isLegExercise ? 0.2 : 0.035;
-        object.rotation.z += side * movement * (group === 'legs' ? legMovement : armMovement);
+    let disposed = false;
+    let physicsWorld = null;
+    let characterBody = null;
+    let characterController = null;
+    let characterCollider = null;
+    let physicsAccumulator = 0;
+    const physicsObjects = [];
+    const physicsStep = 1 / 60;
+
+    if (rig) {
+      async function initializePhysics() {
+        const rapierModule = await import('@dimforge/rapier3d-compat');
+        const RAPIER = rapierModule.default;
+        await RAPIER.init();
+        if (disposed) return;
+
+        const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+        world.timestep = physicsStep;
+        const fixedBox = (position, halfExtents, friction = 0.85) => {
+          const body = world.createRigidBody(
+            RAPIER.RigidBodyDesc.fixed().setTranslation(position[0], position[1], position[2]),
+          );
+          world.createCollider(
+            RAPIER.ColliderDesc.cuboid(...halfExtents).setFriction(friction),
+            body,
+          );
+        };
+        fixedBox([0, -0.09, 0], [32, 0.09, 30]);
+        fixedBox([-19.5, 6, -18], [1.5, 6, 0.12]);
+        fixedBox([19.5, 6, -18], [1.5, 6, 0.12]);
+        fixedBox([0, 2.4, -18], [21, 2.4, 0.12]);
+        fixedBox([0, 11.3, -18], [18, 0.7, 0.12]);
+        fixedBox([-21, 6, 0], [0.12, 6, 18]);
+        fixedBox([21, 6, 0], [0.12, 6, 18]);
+        fixedBox([0, 7.7, -17.72], [17, 2.85, 0.025], 0.4);
+        fixedBox([-17, 7.7, -17.67], [0.04, 2.95, 0.04]);
+        fixedBox([17, 7.7, -17.67], [0.04, 2.95, 0.04]);
+        fixedBox([0, 4.82, -17.67], [17, 0.04, 0.04]);
+        fixedBox([0, 10.58, -17.67], [17, 0.04, 0.04]);
+        fixedBox([-11.3, 7.7, -17.65], [0.035, 2.85, 0.04]);
+        fixedBox([0, 7.7, -17.65], [0.035, 2.85, 0.04]);
+        fixedBox([11.3, 7.7, -17.65], [0.035, 2.85, 0.04]);
+        fixedBox([6.8, 0.67, -5], [1, 0.08, 0.36]);
+        fixedBox([6.05, 0.34, -5], [0.07, 0.31, 0.28]);
+        fixedBox([7.55, 0.34, -5], [0.07, 0.31, 0.28]);
+
+        animateWorkoutRig(rig, { ...animationRef.current, animationPhase: 0 }, camera, controls);
+        alignRigWithFloor(rig);
+        const orientation = {
+          x: rig.root.quaternion.x,
+          y: rig.root.quaternion.y,
+          z: rig.root.quaternion.z,
+          w: rig.root.quaternion.w,
+        };
+        const pelvisOffset = new THREE.Vector3(0, CHARACTER_BODY_OFFSET, 0).applyQuaternion(rig.root.quaternion);
+        const bodyPosition = rig.root.position.clone().add(pelvisOffset);
+        const bodyDescription = RAPIER.RigidBodyDesc.kinematicPositionBased()
+          .setTranslation(bodyPosition.x, bodyPosition.y + 1, bodyPosition.z)
+          .setRotation(orientation);
+        const body = world.createRigidBody(bodyDescription);
+        const collider = world.createCollider(
+          RAPIER.ColliderDesc.capsule(CHARACTER_CAPSULE_HALF_HEIGHT, CHARACTER_CAPSULE_RADIUS)
+            .setFriction(0.9)
+            .setRestitution(0),
+          body,
+        );
+        const controller = world.createCharacterController(CHARACTER_GROUND_CLEARANCE);
+        controller.setSlideEnabled(true);
+        controller.setApplyImpulsesToDynamicBodies(true);
+        controller.setCharacterMass(65);
+        controller.enableSnapToGround(1);
+
+        function createDumbbell(position, rotation = 0) {
+          const body = world.createRigidBody(
+            RAPIER.RigidBodyDesc.dynamic()
+              .setTranslation(position[0], position[1], position[2])
+              .setLinearDamping(0.18)
+              .setAngularDamping(0.8)
+              .setAdditionalMass(4),
+          );
+          const colliderMaterial = (descriptor) => descriptor.setFriction(0.82).setRestitution(0.08);
+          world.createCollider(
+            colliderMaterial(RAPIER.ColliderDesc.cuboid(0.37, 0.065, 0.065)),
+            body,
+          );
+          for (const sign of [-1, 1]) {
+            world.createCollider(
+              colliderMaterial(RAPIER.ColliderDesc.cuboid(0.11, 0.2, 0.2))
+                .setTranslation(sign * 0.4, 0, 0),
+              body,
+            );
+          }
+
+          const group = new THREE.Group();
+          const rubber = new THREE.MeshStandardMaterial({ color: '#202225', roughness: 0.75 });
+          const metal = new THREE.MeshStandardMaterial({ color: '#9a9da0', metalness: 0.78, roughness: 0.28 });
+          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.72, 16), metal);
+          shaft.rotation.z = Math.PI / 2;
+          group.add(shaft);
+          for (const sign of [-1, 1]) {
+            const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.13, 20), rubber);
+            plate.rotation.z = Math.PI / 2;
+            plate.position.x = sign * 0.4;
+            plate.castShadow = true;
+            group.add(plate);
+          }
+          group.position.set(...position);
+          group.rotation.y = rotation;
+          scene.add(group);
+          physicsObjects.push({ body, mesh: group });
+        }
+
+        createDumbbell([-6.2, 0.75, -4.5], -0.2);
+        createDumbbell([6.2, 0.75, -4.5], 0.22);
+
+        const ballBody = world.createRigidBody(
+          RAPIER.RigidBodyDesc.dynamic()
+            .setTranslation(-8.2, 0.48, -5)
+            .setLinearDamping(0.08)
+            .setAngularDamping(0.12)
+            .setAdditionalMass(2.5),
+        );
+        world.createCollider(RAPIER.ColliderDesc.ball(0.45).setFriction(0.65).setRestitution(0.32), ballBody);
+        const ball = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 28, 20),
+          new THREE.MeshStandardMaterial({ color: '#c27b3e', roughness: 0.48, metalness: 0.08 }),
+        );
+        ball.castShadow = true;
+        ball.receiveShadow = true;
+        scene.add(ball);
+        physicsObjects.push({ body: ballBody, mesh: ball });
+        physicsWorld = world;
+        characterBody = body;
+        characterController = controller;
+        characterCollider = collider;
+      }
+
+      initializePhysics().catch((error) => {
+        if (disposed) return;
+        console.error('Unable to initialize the workout scene physics.', error);
+        setRenderError('Không thể khởi tạo vật lý cho phòng tập 3D.');
       });
+    }
+
+    let frameId = 0;
+    const renderFrame = (timestamp = performance.now()) => {
+      const animation = animationRef.current;
+      const motionClock = motionClockRef.current;
+      const deltaSeconds = motionClock.timestamp === null
+        ? 0
+        : Math.min((timestamp - motionClock.timestamp) / 1000, 0.05);
+      if (motionClock.exercise !== animation.animationExercise || motionClock.progress !== animation.animationProgress) {
+        motionClock.exercise = animation.animationExercise;
+        motionClock.progress = animation.animationProgress;
+        motionClock.phase = ((animation.animationProgress % 1) + 1) % 1;
+      } else if (animation.animationPlaying && !animation.animationHold) {
+        motionClock.phase = (motionClock.phase + deltaSeconds / Math.max(animation.animationCycleDuration, 0.1)) % 1;
+      }
+      motionClock.timestamp = timestamp;
+      const smoothAnimation = { ...animation, animationPhase: motionClock.phase };
+      if (rig) {
+        animateWorkoutRig(rig, smoothAnimation, camera, controls);
+        alignRigWithFloor(rig);
+        if (physicsWorld && characterBody) {
+          const targetRotation = rig.root.quaternion.clone();
+          const targetPosition = rig.root.position.clone();
+          const pelvisOffset = new THREE.Vector3(0, CHARACTER_BODY_OFFSET, 0).applyQuaternion(targetRotation);
+          const targetBodyPosition = targetPosition.add(pelvisOffset);
+          characterBody.setRotation({
+            x: targetRotation.x,
+            y: targetRotation.y,
+            z: targetRotation.z,
+            w: targetRotation.w,
+          }, true);
+          const currentBodyPosition = characterBody.translation();
+          characterController.computeColliderMovement(characterCollider, {
+            x: targetBodyPosition.x - currentBodyPosition.x,
+            y: targetBodyPosition.y - currentBodyPosition.y,
+            z: targetBodyPosition.z - currentBodyPosition.z,
+          });
+          const allowedMovement = characterController.computedMovement();
+          characterBody.setNextKinematicTranslation({
+            x: currentBodyPosition.x + allowedMovement.x,
+            y: currentBodyPosition.y + allowedMovement.y,
+            z: currentBodyPosition.z + allowedMovement.z,
+          });
+          characterBody.setNextKinematicRotation({
+            x: targetRotation.x,
+            y: targetRotation.y,
+            z: targetRotation.z,
+            w: targetRotation.w,
+          });
+
+          physicsAccumulator += deltaSeconds;
+          while (physicsAccumulator >= physicsStep) {
+            physicsWorld.step();
+            physicsAccumulator -= physicsStep;
+          }
+
+          const bodyPosition = characterBody.translation();
+          const bodyRotation = characterBody.rotation();
+          const physicalRotation = new THREE.Quaternion(
+            bodyRotation.x,
+            bodyRotation.y,
+            bodyRotation.z,
+            bodyRotation.w,
+          );
+          const physicalOffset = new THREE.Vector3(0, CHARACTER_BODY_OFFSET, 0).applyQuaternion(physicalRotation);
+          rig.root.position.set(
+            bodyPosition.x - physicalOffset.x,
+            bodyPosition.y - physicalOffset.y,
+            bodyPosition.z - physicalOffset.z,
+          );
+          rig.root.quaternion.copy(physicalRotation);
+          const floorCorrection = keepRigAboveFloor(rig);
+          if (floorCorrection > 0) {
+            characterBody.setTranslation({
+              x: bodyPosition.x,
+              y: bodyPosition.y + floorCorrection,
+              z: bodyPosition.z,
+            }, true);
+          }
+          physicsObjects.forEach(({ body, mesh }) => {
+            const position = body.translation();
+            const rotation = body.rotation();
+            mesh.position.set(position.x, position.y, position.z);
+            mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+          });
+        }
+      } else {
+        const exerciseName = animation.animationExercise.toLowerCase();
+        const cycle = 0.5 - 0.5 * Math.cos(motionClock.phase * Math.PI * 2);
+        const movement = animation.animationEnabled ? cycle : 0;
+        const isLegExercise = /squat|lunge|nhón gót|bước lên|đứng lên/.test(exerciseName);
+        const isCoreExercise = /plank|gập bụng|dead bug|nâng gối|nâng chân/.test(exerciseName);
+        model.position.y = isLegExercise ? Math.max(0, -movement) * 0.16 : Math.max(0, movement) * 0.045;
+        model.rotation.z = isCoreExercise ? movement * 0.045 : 0;
+        model.traverse((object) => {
+          if (!object.isMesh || !object.userData.demoBaseRotation) return;
+          object.rotation.copy(object.userData.demoBaseRotation);
+          if (!animation.animationPlaying) return;
+          const group = object.userData.muscleGroup;
+          const side = object.userData.demoSide;
+          const armMovement = isLegExercise ? 0.12 : isCoreExercise ? 0.08 : 0.3;
+          const legMovement = isLegExercise ? 0.2 : 0.035;
+          object.rotation.z += side * movement * (group === 'legs' ? legMovement : armMovement);
+        });
+      }
       controls.update();
       renderer.render(scene, camera);
       frameId = window.requestAnimationFrame(renderFrame);
     };
-    renderFrame();
+    renderFrame(performance.now());
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -302,6 +990,7 @@ function HumanModel3D({
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
 
     return () => {
+      disposed = true;
       window.cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
@@ -309,12 +998,14 @@ function HumanModel3D({
       controls.dispose();
       controlsRef.current = null;
       modelRef.current = null;
-      model.traverse((object) => {
+      scene.traverse((object) => {
         if (!object.isMesh) return;
         object.geometry.dispose();
         if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
         else object.material.dispose();
       });
+      if (characterController) characterController.free();
+      if (physicsWorld) physicsWorld.free();
       renderer.dispose();
       renderer.domElement.remove();
     };
@@ -324,19 +1015,21 @@ function HumanModel3D({
     const model = modelRef.current;
     if (!model) return;
     const highlightColor = new THREE.Color('#ff1616');
+    const activeGroups = new Set(animationMuscleGroups);
+    if (selected) activeGroups.add(selected);
     model.traverse((object) => {
       if (!object.isMesh || !object.userData.muscleGroup || !object.material.emissive) return;
       object.material.color.copy(object.userData.baseColor);
       object.material.emissive.copy(object.userData.baseEmissive);
       object.material.emissiveIntensity = 0;
       const visibleGroup = selected === 'back' && object.userData.muscleGroup === 'chest' ? 'back' : object.userData.muscleGroup;
-      if (visibleGroup === selected) {
+      if (activeGroups.has(visibleGroup)) {
         object.material.color.lerp(highlightColor, 0.72);
         object.material.emissive.set('#ff1616');
         object.material.emissiveIntensity = 0.9;
       }
     });
-  }, [selected, outfit]);
+  }, [animationMuscleGroups, selected, outfit]);
 
   function rotateModel(direction) {
     if (!controlsRef.current) return;

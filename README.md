@@ -18,7 +18,7 @@ Mở địa chỉ local mà Vite hiển thị trong terminal. Tạo bản build 
 - Chọn nhóm cơ: ngực, vai, tay, bụng/core, chân và lưng.
 - Trang Tổng quan hiển thị kế hoạch hôm nay, số buổi và thời gian tập trong tuần, chuỗi duy trì, nhóm cơ gần nhất và danh sách tập tiếp nối nhanh.
 - Trình tập tự động hướng dẫn từng bài, đếm số lần/giây và số hiệp, nghỉ giữa hiệp, rồi chuyển sang bài tiếp theo; có thể tạm dừng, bỏ qua, thu nhỏ hoặc hủy.
-- Nhân vật 3D chuyển động theo nhịp bài tập; tiến độ buổi tập được lưu cục bộ để tiếp tục sau khi mở lại ứng dụng.
+- Nhân vật 3D có rig khớp vai, khuỷu, hông và gối, với tư thế minh họa theo nhóm động tác (đứng, nằm, plank và chống đẩy); tiến độ buổi tập được lưu cục bộ để tiếp tục sau khi mở lại ứng dụng. Hoạt ảnh được dựng thủ công, không phải dữ liệu motion-capture và không thay thế hướng dẫn kỹ thuật chuyên môn.
 - Buổi tập chỉ được ghi nhận hoàn thành khi chạy hết danh sách; các chỉ số tuần được tính từ những buổi đã hoàn thành.
 - Trang Lịch sử tập lọc theo tuần/tháng và nhóm cơ, xem chi tiết bài tập, tập lại buổi cũ và xem biểu đồ phút tập theo ngày.
 - Buổi tập đang diễn ra được lưu để tiếp tục sau khi mở lại ứng dụng; có thể hủy thành buổi làm dở.

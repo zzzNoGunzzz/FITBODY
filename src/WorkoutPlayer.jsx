@@ -27,12 +27,32 @@ function createInitialProgress() {
   };
 }
 
+function getMuscleGroups(exercise) {
+  const description = `${exercise.group || ''} ${exercise.detail || ''}`.toLocaleLowerCase();
+  return [...new Set([
+    ['ngực', 'chest'],
+    ['vai', 'shoulders'],
+    ['tay', 'arms'],
+    ['lưng', 'back'],
+    ['bụng', 'core'],
+    ['core', 'core'],
+    ['chân', 'legs'],
+    ['đùi', 'legs'],
+    ['mông', 'legs'],
+    ['bắp chân', 'legs'],
+  ].filter(([label]) => description.includes(label)).map(([, group]) => group))];
+}
+
 function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMinimize }) {
   const [progress, setProgress] = useState(() => session.progress || createInitialProgress());
   const [paused, setPaused] = useState(false);
   const completionHandled = useRef(false);
   const exercise = session.exercises[progress.exerciseIndex];
   const plan = getExercisePlan(exercise);
+  const activeMuscleGroups = useMemo(
+    () => getMuscleGroups(exercise),
+    [exercise.detail, exercise.group],
+  );
   const plans = useMemo(() => session.exercises.map(getExercisePlan), [session.exercises]);
   const totalCounts = plans.reduce((total, item) => total + item.count * item.sets, 0);
   const completedCounts = plans.reduce((total, item, index) => {
@@ -126,7 +146,11 @@ function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMi
             selectable={false}
             animationExercise={exercise.name}
             animationProgress={progress.count + progress.elapsedInRep / plan.secondsPerCount}
+            animationEnabled={progress.phase === 'exercise'}
             animationPlaying={!paused && progress.phase === 'exercise'}
+            animationHold={plan.unit === 'giây'}
+            animationCycleDuration={plan.secondsPerCount}
+            animationMuscleGroups={activeMuscleGroups}
           />
           <span className={`workout-model-status ${progress.phase === 'rest' ? 'is-resting' : ''}`}>
             {progress.phase === 'rest' ? `Nghỉ ${progress.restSeconds} giây` : paused ? 'Đang tạm dừng' : 'Đang làm mẫu'}
@@ -135,7 +159,7 @@ function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMi
         <div className="workout-player-details">
           <div className="workout-player-step">BÀI {String(progress.exerciseIndex + 1).padStart(2, '0')} / {String(session.exercises.length).padStart(2, '0')}</div>
           <h3>{exercise.name}</h3>
-          <p>{exercise.detail || exercise.group || 'Thực hiện theo nhịp mẫu'}</p>
+          <p>{exercise.description || exercise.detail || exercise.group || 'Thực hiện theo nhịp mẫu'}</p>
           <div className="workout-player-count">
             <strong>{String(progress.phase === 'rest' ? 0 : progress.count).padStart(2, '0')}</strong>
             <span>{plan.unit} <i>·</i> {plan.count} mỗi hiệp</span>
