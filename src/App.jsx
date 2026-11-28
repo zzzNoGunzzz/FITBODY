@@ -1,36 +1,142 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, Dumbbell, ExternalLink, Flame, Home, Plus, Search, Settings, Sparkles, Target, Timer, X, Youtube } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, Dumbbell, ExternalLink, Flame, Home, Move, Plus, Search, Settings, Shirt, Sparkles, Target, Timer, X, Youtube } from 'lucide-react';
+import HumanModel3D from './HumanModel3D.jsx';
 
 const GROUPS = [
   { id: 'chest', label: 'Ngực', en: 'CHEST', x: 50, y: 28, side: 'front', icon: '◉', exercises: [
     { name: 'Chống đẩy cơ bản', detail: 'Ngực · Vai · Tay sau', level: 'Cơ bản', sets: '3 hiệp × 10–15 lần', equipment: 'Không cần dụng cụ', time: '8 phút' },
     { name: 'Chống đẩy rộng tay', detail: 'Ngực ngoài · Vai', level: 'Cơ bản', sets: '3 hiệp × 8–12 lần', equipment: 'Không cần dụng cụ', time: '7 phút' },
     { name: 'Chống đẩy dốc lên', detail: 'Ngực dưới · Tay sau', level: 'Dễ', sets: '3 hiệp × 12 lần', equipment: 'Ghế hoặc bục thấp', time: '6 phút' },
+    { name: 'Chống đẩy gối', detail: 'Ngực · Vai · Tay sau', level: 'Dễ', sets: '3 hiệp × 8–12 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút' },
+    { name: 'Ép ngực nằm với chai nước', detail: 'Ngực · Tay sau', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Hai chai nước', time: '7 phút' },
+    { name: 'Chống đẩy dốc xuống', detail: 'Ngực trên · Vai · Tay sau', level: 'Trung bình', sets: '3 hiệp × 6–10 lần', equipment: 'Ghế chắc chắn', time: '8 phút', description: 'Đặt bàn chân lên bục thấp, hai tay dưới vai. Hạ ngực có kiểm soát rồi đẩy lên, giữ thân người thẳng.' },
+    { name: 'Chống đẩy nhịp chậm', detail: 'Ngực · Vai · Tay sau', level: 'Trung bình', sets: '3 hiệp × 6–10 lần', equipment: 'Không cần dụng cụ', time: '8 phút', description: 'Hạ người trong khoảng ba giây, dừng ngắn rồi đẩy lên bình thường. Giữ bụng siết và lưng thẳng.' },
+    { name: 'Chống đẩy giữ đáy', detail: 'Ngực · Vai · Tay sau', level: 'Trung bình', sets: '3 hiệp × 6–8 lần', equipment: 'Không cần dụng cụ', time: '8 phút', description: 'Hạ người đến vị trí thoải mái, giữ một đến hai giây rồi đẩy lên. Không để hông chùng xuống.' },
+    { name: 'Chống đẩy tay so le', detail: 'Ngực · Tay sau · Core', level: 'Trung bình', sets: '3 hiệp × 8 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '8 phút', description: 'Đặt một tay cao hơn tay kia một chút, thực hiện một lần chống đẩy rồi đổi vị trí tay. Giữ thân người ổn định.' },
+    { name: 'Chống đẩy tì tường', detail: 'Ngực · Vai · Tay sau', level: 'Dễ', sets: '3 hiệp × 12–15 lần', equipment: 'Bức tường trống', time: '5 phút', description: 'Đặt hai tay lên tường ngang ngực, bước chân lùi ra sau. Gập khuỷu tay đưa ngực gần tường rồi đẩy về.' },
+    { name: 'Chống đẩy tường rộng tay', detail: 'Ngực ngoài · Vai', level: 'Dễ', sets: '3 hiệp × 12 lần', equipment: 'Bức tường trống', time: '5 phút', description: 'Đặt tay rộng hơn vai trên tường, gập khuỷu tay để đưa ngực về phía tường rồi đẩy ra. Giữ thân người thẳng.' },
+    { name: 'Ép ngực đẳng trường', detail: 'Ngực · Vai trước', level: 'Dễ', sets: '3 hiệp × 20–30 giây', equipment: 'Không cần dụng cụ', time: '4 phút', description: 'Ép hai lòng bàn tay vào nhau trước ngực, giữ lực đều và thở bình thường trong suốt thời gian giữ.' },
+    { name: 'Fly ngực nằm với chai nước', detail: 'Ngực · Vai trước', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần', equipment: 'Hai chai nước', time: '7 phút', description: 'Nằm ngửa, đưa hai tay lên trên ngực với khuỷu hơi cong. Mở tay sang hai bên trong tầm thoải mái rồi khép lại.' },
+    { name: 'Ép ngực đứng với khăn', detail: 'Ngực · Vai', level: 'Dễ', sets: '3 hiệp × 20 giây', equipment: 'Khăn tập', time: '4 phút', description: 'Giữ khăn trước ngực, kéo hai đầu khăn sang hai bên đồng thời siết ngực. Giữ vai thư giãn và thở đều.' },
+    { name: 'Chống đẩy một tay tì tường', detail: 'Ngực · Vai · Core', level: 'Trung bình', sets: '3 hiệp × 6–8 lần mỗi bên', equipment: 'Bức tường trống', time: '6 phút', description: 'Đứng gần tường, đặt một tay lên tường và tay còn lại sau lưng. Gập rồi duỗi khuỷu tay có kiểm soát, đổi bên.' },
+    { name: 'Chống đẩy tay hẹp', detail: 'Ngực trong · Tay sau', level: 'Trung bình', sets: '3 hiệp × 6–10 lần', equipment: 'Không cần dụng cụ', time: '8 phút', description: 'Đặt hai tay gần nhau dưới ngực nhưng không cần chụm thành hình kim cương. Hạ thân người rồi đẩy lên.' },
+    { name: 'Chống đẩy gối rộng tay', detail: 'Ngực ngoài · Vai', level: 'Dễ', sets: '3 hiệp × 10–12 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Chống tay rộng hơn vai và đặt đầu gối trên sàn. Hạ ngực có kiểm soát, giữ lưng thẳng rồi đẩy lên.' },
+    { name: 'Pullover nằm với chai nước', detail: 'Ngực · Lưng trên', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần', equipment: 'Một chai nước nhẹ', time: '6 phút', description: 'Nằm ngửa, giữ chai nước bằng hai tay phía trên ngực. Đưa tay ra sau đầu trong tầm thoải mái rồi kéo về.' },
+    { name: 'Chống đẩy người nhện', detail: 'Ngực · Vai · Core', level: 'Trung bình', sets: '3 hiệp × 6–8 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '8 phút', description: 'Khi hạ người trong tư thế chống đẩy, đưa một gối về phía khuỷu tay cùng bên. Đẩy lên, đưa chân về và đổi bên.' },
+    { name: 'Chống đẩy dốc lên rộng tay', detail: 'Ngực · Vai', level: 'Dễ', sets: '3 hiệp × 10–12 lần', equipment: 'Bàn hoặc bục chắc chắn', time: '6 phút', description: 'Đặt tay rộng hơn vai trên mặt bục chắc chắn, lùi chân để thân người thẳng. Hạ ngực về bục rồi đẩy lên.' },
   ] },
   { id: 'shoulders', label: 'Vai', en: 'SHOULDERS', x: 38, y: 18, side: 'front', icon: '✳', exercises: [
     { name: 'Pike push-up', detail: 'Vai · Tay sau', level: 'Trung bình', sets: '3 hiệp × 6–10 lần', equipment: 'Không cần dụng cụ', time: '8 phút' },
     { name: 'Nâng tay ngang', detail: 'Vai giữa', level: 'Cơ bản', sets: '3 hiệp × 12–15 lần', equipment: 'Chai nước (tùy chọn)', time: '6 phút' },
     { name: 'Chạm vai plank', detail: 'Vai · Core', level: 'Cơ bản', sets: '3 hiệp × 20 lần', equipment: 'Không cần dụng cụ', time: '5 phút' },
+    { name: 'Nâng tay trước', detail: 'Vai trước', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Chai nước (tùy chọn)', time: '6 phút' },
+    { name: 'Xoay ngoài vai nằm nghiêng', detail: 'Vai sau · Cơ xoay vai', level: 'Dễ', sets: '3 hiệp × 10–12 lần mỗi bên', equipment: 'Chai nước nhẹ (tùy chọn)', time: '6 phút' },
+    { name: 'Xoay vòng vai nhỏ', detail: 'Vai · Cơ quanh khớp vai', level: 'Dễ', sets: '3 hiệp × 20 giây mỗi chiều', equipment: 'Không cần dụng cụ', time: '4 phút', description: 'Dang tay sang hai bên ở tầm thấp và vẽ vòng tròn nhỏ, chậm. Đổi chiều, dừng nếu thấy đau hoặc khó chịu.' },
+    { name: 'Trượt tay trên tường', detail: 'Vai · Lưng trên', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Bức tường trống', time: '5 phút', description: 'Tựa lưng vào tường, đặt cẳng tay lên tường rồi trượt tay lên cao trong tầm thoải mái và hạ xuống.' },
+    { name: 'Wall angel', detail: 'Vai sau · Lưng trên', level: 'Cơ bản', sets: '3 hiệp × 8–10 lần', equipment: 'Bức tường trống', time: '5 phút', description: 'Tựa lưng vào tường, đặt tay tạo hình chữ W. Trượt tay lên thành chữ Y rồi trở lại, không cố ép nếu vai căng.' },
+    { name: 'Nâng tay chữ Y đứng', detail: 'Vai · Lưng trên', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Đứng thẳng, nâng hai tay chếch lên tạo hình chữ Y, ngón cái hướng lên. Hạ tay chậm và tránh nhún vai.' },
+    { name: 'Nâng tay chữ T nằm sấp', detail: 'Vai sau · Lưng trên', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Nằm sấp, dang hai tay sang ngang thành chữ T và nâng nhẹ khỏi sàn. Siết nhẹ bả vai rồi hạ xuống.' },
+    { name: 'Nâng tay chữ W nằm sấp', detail: 'Vai sau · Lưng trên', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Nằm sấp, gập khuỷu tay tạo hình chữ W. Nâng nhẹ khuỷu tay và bàn tay, siết bả vai rồi hạ xuống.' },
+    { name: 'Dang tay sau với chai nước', detail: 'Vai sau · Lưng trên', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Hai chai nước nhẹ', time: '6 phút', description: 'Gập hông nhẹ, giữ lưng trung lập và cầm chai nước. Dang tay sang hai bên rồi hạ xuống chậm.' },
+    { name: 'Nâng tay chéo chữ X', detail: 'Vai · Lưng trên', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Đứng thẳng, lần lượt nâng một tay chếch lên trên và tay kia chếch xuống dưới thành hình chữ X, rồi đổi bên.' },
+    { name: 'Đẩy vai với chai nước', detail: 'Vai trước · Vai giữa · Tay sau', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần', equipment: 'Hai chai nước nhẹ', time: '7 phút', description: 'Đưa chai nước lên ngang vai, lòng bàn tay hướng về trước. Đẩy lên cao trong tầm thoải mái rồi hạ về.' },
+    { name: 'Đẩy vai luân phiên', detail: 'Vai · Core', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Hai chai nước nhẹ', time: '7 phút', description: 'Giữ chai nước ngang vai, lần lượt đẩy từng tay lên cao. Siết bụng để hạn chế nghiêng người.' },
+    { name: 'Giữ tư thế Pike', detail: 'Vai · Tay sau · Core', level: 'Trung bình', sets: '3 hiệp × 20–30 giây', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Chống tay và chân xuống sàn, nâng hông thành chữ V ngược. Giữ vai hoạt động và phân bố lực đều hai tay.' },
+    { name: 'Plank lên xuống', detail: 'Vai · Tay sau · Core', level: 'Trung bình', sets: '3 hiệp × 8 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '7 phút', description: 'Từ plank cẳng tay, lần lượt chống từng tay lên thành plank cao rồi hạ xuống. Giữ hông ít xoay nhất có thể.' },
+    { name: 'Chống đẩy bả vai', detail: 'Vai · Lưng trên · Core', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần', equipment: 'Không cần dụng cụ', time: '6 phút', description: 'Vào tư thế plank cao, giữ khuỷu tay thẳng. Hạ ngực nhẹ giữa hai vai rồi đẩy bả vai ra xa nhau.' },
+    { name: 'Kéo khăn qua đầu', detail: 'Vai · Lưng trên', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Khăn tập', time: '5 phút', description: 'Giữ khăn với hai tay rộng, nâng qua đầu rồi đưa ra sau trong tầm vai thoải mái. Giữ khuỷu tay mềm và không ép quá mức.' },
+    { name: 'Giữ tay chữ T', detail: 'Vai giữa · Vai sau', level: 'Dễ', sets: '3 hiệp × 15–20 giây', equipment: 'Không cần dụng cụ', time: '4 phút', description: 'Dang tay ngang vai, lòng bàn tay hướng xuống và giữ tư thế. Thả lỏng cổ, thở đều, hạ tay nếu mỏi.' },
   ] },
   { id: 'arms', label: 'Tay', en: 'ARMS', x: 31, y: 29, side: 'front', icon: '↗', exercises: [
     { name: 'Dip với ghế', detail: 'Tay sau · Vai', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần', equipment: 'Ghế chắc chắn', time: '7 phút' },
     { name: 'Curl tay với chai nước', detail: 'Tay trước', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Chai nước', time: '6 phút' },
     { name: 'Chống đẩy kim cương', detail: 'Tay sau · Ngực', level: 'Trung bình', sets: '3 hiệp × 6–10 lần', equipment: 'Không cần dụng cụ', time: '8 phút' },
+    { name: 'Duỗi tay sau qua đầu', detail: 'Tay sau', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Một chai nước', time: '6 phút' },
+    { name: 'Cuốn búa với chai nước', detail: 'Tay trước · Cẳng tay', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Hai chai nước', time: '6 phút' },
+    { name: 'Đá tay sau với chai nước', detail: 'Tay sau', level: 'Cơ bản', sets: '3 hiệp × 12 lần mỗi bên', equipment: 'Một chai nước nhẹ', time: '6 phút', description: 'Gập người nhẹ, giữ khuỷu tay sát thân. Duỗi cẳng tay ra sau rồi gập lại chậm, không vung vai.' },
+    { name: 'Curl tay tập trung', detail: 'Tay trước', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần mỗi bên', equipment: 'Chai nước', time: '6 phút', description: 'Ngồi vững, tựa khuỷu tay vào mặt trong đùi. Cuốn chai nước lên gần vai rồi hạ xuống có kiểm soát.' },
+    { name: 'Curl tay ngược', detail: 'Cẳng tay · Tay trước', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Hai chai nước nhẹ', time: '6 phút', description: 'Cầm chai nước với lòng bàn tay hướng xuống. Gập khuỷu tay đưa chai lên rồi hạ chậm, giữ cổ tay thẳng.' },
+    { name: 'Cuốn cổ tay', detail: 'Cẳng tay', level: 'Dễ', sets: '3 hiệp × 15 lần', equipment: 'Chai nước nhẹ', time: '5 phút', description: 'Ngồi, đặt cẳng tay lên đùi và để cổ tay vượt mép gối. Cuốn cổ tay lên rồi hạ xuống nhẹ nhàng.' },
+    { name: 'Duỗi cổ tay ngược', detail: 'Cẳng tay · Cổ tay', level: 'Dễ', sets: '3 hiệp × 12 lần', equipment: 'Chai nước nhẹ', time: '5 phút', description: 'Đặt cẳng tay lên đùi, lòng bàn tay úp. Nâng mu bàn tay lên trong tầm thoải mái rồi hạ từ từ.' },
+    { name: 'Giữ cuốn tay đẳng trường', detail: 'Tay trước · Cẳng tay', level: 'Dễ', sets: '3 hiệp × 20 giây mỗi bên', equipment: 'Chai nước nhẹ', time: '5 phút', description: 'Giữ chai nước khi khuỷu tay gập khoảng 90 độ. Giữ thân người yên và đổi tay sau mỗi lượt.' },
+    { name: 'Duỗi tay sau nằm với chai nước', detail: 'Tay sau', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần', equipment: 'Hai chai nước nhẹ', time: '6 phút', description: 'Nằm ngửa, giữ chai nước phía trên vai. Gập khuỷu để hạ chai cạnh đầu rồi duỗi tay trở lại.' },
+    { name: 'Cuốn tay kháng lực bằng khăn', detail: 'Tay trước · Cẳng tay', level: 'Dễ', sets: '3 hiệp × 15–20 giây', equipment: 'Khăn tập', time: '5 phút', description: 'Đứng lên giữa khăn và giữ hai đầu khăn. Kéo tay lên trong khi chân tạo lực cản nhẹ, giữ khuỷu sát thân.' },
+    { name: 'Duỗi tay sau tì tường', detail: 'Tay sau · Vai', level: 'Dễ', sets: '3 hiệp × 10–12 lần', equipment: 'Bức tường trống', time: '5 phút', description: 'Đứng cách tường một bước, đặt hai tay lên tường ngang trán. Gập khuỷu đưa người về trước rồi đẩy ra.' },
+    { name: 'Curl tay chéo thân', detail: 'Tay trước · Cẳng tay', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Hai chai nước nhẹ', time: '6 phút', description: 'Cầm chai nước, lòng bàn tay hướng vào trong. Cuốn tay chéo về phía vai đối diện rồi hạ chậm.' },
+    { name: 'Curl Zottman với chai nước', detail: 'Tay trước · Cẳng tay', level: 'Trung bình', sets: '3 hiệp × 8–10 lần', equipment: 'Hai chai nước nhẹ', time: '7 phút', description: 'Cuốn chai lên với lòng bàn tay hướng lên, xoay cổ tay hướng xuống ở đỉnh rồi hạ chậm. Dùng tải nhẹ.' },
+    { name: 'Duỗi một tay sau qua đầu', detail: 'Tay sau', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Một chai nước nhẹ', time: '6 phút', description: 'Cầm một chai nước trên đầu bằng một tay, gập khuỷu hạ chai sau đầu rồi duỗi tay lên. Giữ khuỷu ổn định.' },
+    { name: 'Kẹp khăn trước ngực', detail: 'Tay trước · Ngực', level: 'Dễ', sets: '3 hiệp × 20 giây', equipment: 'Khăn tập', time: '4 phút', description: 'Giữ khăn trước ngực, kéo hai đầu khăn ra ngoài trong khi vẫn giữ khuỷu gập. Duy trì lực vừa phải và thở đều.' },
+    { name: 'Chống đẩy tay hẹp vào tường', detail: 'Tay sau · Ngực', level: 'Dễ', sets: '3 hiệp × 12 lần', equipment: 'Bức tường trống', time: '5 phút', description: 'Đặt hai tay gần nhau trên tường ngang ngực. Gập khuỷu tay sát thân để đưa người về phía tường rồi đẩy ra.' },
+    { name: 'Gập cổ tay với khăn', detail: 'Cẳng tay · Cổ tay', level: 'Dễ', sets: '3 hiệp × 12 lần', equipment: 'Khăn tập', time: '5 phút', description: 'Nắm khăn bằng hai tay và kéo nhẹ hai đầu ngược chiều nhau. Gập rồi duỗi cổ tay có kiểm soát, không giật mạnh.' },
   ] },
   { id: 'core', label: 'Bụng & Core', en: 'CORE', x: 50, y: 35, side: 'front', icon: '▦', exercises: [
     { name: 'Plank cơ bản', detail: 'Bụng · Core toàn thân', level: 'Cơ bản', sets: '3 hiệp × 30–45 giây', equipment: 'Không cần dụng cụ', time: '5 phút' },
     { name: 'Gập bụng', detail: 'Cơ bụng trên', level: 'Cơ bản', sets: '3 hiệp × 15 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút' },
     { name: 'Dead bug', detail: 'Core sâu · Lưng dưới', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút' },
+    { name: 'Plank nghiêng', detail: 'Cơ liên sườn · Core', level: 'Trung bình', sets: '3 hiệp × 20–30 giây mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '6 phút' },
+    { name: 'Nâng gối co bụng', detail: 'Bụng dưới · Core', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút' },
+    { name: 'Gập bụng đạp xe', detail: 'Bụng · Cơ liên sườn', level: 'Cơ bản', sets: '3 hiệp × 12 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '7 phút', description: 'Nằm ngửa, đưa khuỷu tay về phía gối đối diện trong khi duỗi chân còn lại. Xoay từ thân người, không kéo cổ.' },
+    { name: 'Gập bụng ngược', detail: 'Bụng dưới · Core', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Nằm ngửa, co gối và kéo gối về phía ngực bằng cơ bụng. Hạ chân chậm, tránh đung đưa.' },
+    { name: 'Chạm mũi chân', detail: 'Bụng trên · Core', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Nằm ngửa, nâng chân hướng lên trên. Nâng vai và đưa tay về phía mũi chân, sau đó hạ vai từ từ.' },
+    { name: 'Chạm gót nằm ngửa', detail: 'Cơ liên sườn · Bụng', level: 'Dễ', sets: '3 hiệp × 12 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Nằm ngửa co gối, nâng nhẹ vai khỏi sàn. Nghiêng người lần lượt chạm tay vào gót chân hai bên.' },
+    { name: 'Đá chân nhỏ', detail: 'Bụng dưới · Core', level: 'Cơ bản', sets: '3 hiệp × 20 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Nằm ngửa, siết bụng và luân phiên nâng hạ hai chân trong tầm kiểm soát. Giữ lưng dưới áp nhẹ xuống sàn.' },
+    { name: 'Đá chân cắt kéo', detail: 'Bụng dưới · Đùi trước', level: 'Cơ bản', sets: '3 hiệp × 20 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Nằm ngửa, nâng chân khỏi sàn và luân phiên bắt chéo chân. Giữ chuyển động nhỏ, dừng nếu lưng dưới khó chịu.' },
+    { name: 'Xoay thân ngồi', detail: 'Cơ liên sườn · Core', level: 'Cơ bản', sets: '3 hiệp × 12 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '6 phút', description: 'Ngồi co gối, ngả nhẹ thân người với lưng thẳng. Xoay vai sang hai bên có kiểm soát, không vặn mạnh vùng lưng.' },
+    { name: 'Mountain climber', detail: 'Core · Vai · Tim mạch', level: 'Trung bình', sets: '3 hiệp × 20 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút', description: 'Vào tư thế plank cao, lần lượt kéo gối về phía ngực. Giữ vai trên cổ tay và điều chỉnh tốc độ phù hợp.' },
+    { name: 'Mountain climber chéo', detail: 'Cơ liên sườn · Core · Vai', level: 'Trung bình', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút', description: 'Từ plank cao, đưa gối chéo về phía khuỷu tay đối diện rồi đổi bên. Giữ thân người ổn định.' },
+    { name: 'Hollow hold', detail: 'Bụng · Core sâu', level: 'Trung bình', sets: '3 hiệp × 15–25 giây', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Nằm ngửa, siết bụng và nâng nhẹ vai cùng chân khỏi sàn. Co gối để giảm độ khó, giữ lưng dưới áp sàn.' },
+    { name: 'Co gối ngồi', detail: 'Bụng dưới · Core', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Ngồi hơi ngả người, chống tay nhẹ phía sau. Co hai gối về ngực rồi duỗi ra mà không để chân chạm sàn.' },
+    { name: 'Gập bụng nghiêng đứng', detail: 'Cơ liên sườn · Core', level: 'Dễ', sets: '3 hiệp × 12 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Đứng thẳng, đặt tay sau đầu. Nâng gối sang bên và hạ khuỷu tay cùng phía về gần nhau, rồi đổi bên.' },
+    { name: 'Bear plank giữ tĩnh', detail: 'Core · Vai · Đùi', level: 'Cơ bản', sets: '3 hiệp × 20–30 giây', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Ở tư thế bốn điểm, nâng đầu gối khỏi sàn vài centimet. Giữ lưng phẳng, bụng siết và thở đều.' },
+    { name: 'Plank kéo gối về khuỷu', detail: 'Bụng · Cơ liên sườn · Vai', level: 'Trung bình', sets: '3 hiệp × 8 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút', description: 'Từ plank cao, đưa một gối về phía khuỷu cùng bên rồi trở lại. Giữ hông ổn định và đổi bên.' },
+    { name: 'Plank chạm đầu gối', detail: 'Core · Vai', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Giữ tư thế plank cao, lần lượt hạ một gối chạm nhẹ sàn rồi nâng lên. Siết bụng để giữ lưng trung lập.' },
+    { name: 'Gập bụng chữ V co gối', detail: 'Bụng · Core', level: 'Trung bình', sets: '3 hiệp × 8–10 lần', equipment: 'Thảm tập (tùy chọn)', time: '7 phút', description: 'Ngồi ngả nhẹ, đồng thời nâng thân và kéo gối về phía ngực. Co gối để kiểm soát động tác và giữ thăng bằng.' },
   ] },
   { id: 'legs', label: 'Chân', en: 'LEGS', x: 43, y: 61, side: 'front', icon: '⌁', exercises: [
     { name: 'Squat cơ bản', detail: 'Đùi trước · Mông', level: 'Cơ bản', sets: '3 hiệp × 12–15 lần', equipment: 'Không cần dụng cụ', time: '8 phút' },
     { name: 'Lunge tại chỗ', detail: 'Đùi · Mông · Thăng bằng', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '8 phút' },
     { name: 'Glute bridge', detail: 'Mông · Đùi sau', level: 'Cơ bản', sets: '3 hiệp × 15 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút' },
+    { name: 'Ngồi dựa tường', detail: 'Đùi trước · Mông', level: 'Cơ bản', sets: '3 hiệp × 30–45 giây', equipment: 'Bức tường trống', time: '6 phút' },
+    { name: 'Nhón gót đứng', detail: 'Bắp chân', level: 'Cơ bản', sets: '3 hiệp × 15 lần', equipment: 'Không cần dụng cụ', time: '5 phút' },
+    { name: 'Sumo squat', detail: 'Đùi trong · Mông', level: 'Cơ bản', sets: '3 hiệp × 12–15 lần', equipment: 'Không cần dụng cụ', time: '7 phút', description: 'Đứng rộng hơn vai, mũi chân hướng chéo ra ngoài. Hạ hông giữa hai chân rồi đứng lên, giữ gối cùng hướng mũi chân.' },
+    { name: 'Squat nhún ngắn', detail: 'Đùi trước · Mông', level: 'Trung bình', sets: '3 hiệp × 12 lần', equipment: 'Không cần dụng cụ', time: '7 phút', description: 'Hạ xuống tư thế squat vừa phải rồi nhún lên xuống trong biên độ nhỏ. Giữ gót chân trên sàn và lưng trung lập.' },
+    { name: 'Lunge lùi', detail: 'Đùi · Mông · Thăng bằng', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút', description: 'Bước một chân ra sau, hạ người trong tầm thoải mái rồi đẩy chân trước để đứng lên. Đổi bên và giữ thân người thẳng.' },
+    { name: 'Lunge ngang', detail: 'Đùi trong · Mông', level: 'Cơ bản', sets: '3 hiệp × 8–10 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút', description: 'Bước rộng sang một bên, đẩy hông ra sau và gập gối chân bước. Chân còn lại duỗi thoải mái, rồi đẩy về giữa.' },
+    { name: 'Split squat tại chỗ', detail: 'Đùi trước · Mông', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút', description: 'Đứng hai chân trước sau, hạ hông thẳng xuống trong tầm kiểm soát rồi đứng lên. Giữ bàn chân trước ổn định.' },
+    { name: 'Bước lên bục thấp', detail: 'Đùi · Mông · Bắp chân', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Bục thấp chắc chắn', time: '7 phút', description: 'Bước một chân lên bục thấp chắc chắn, đẩy người đứng lên rồi bước xuống chậm. Đổi chân dẫn và giữ bục không trượt.' },
+    { name: 'Glute bridge một chân', detail: 'Mông · Đùi sau · Core', level: 'Trung bình', sets: '3 hiệp × 8–10 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '7 phút', description: 'Nằm ngửa co một gối, chân kia nâng nhẹ. Siết mông nâng hông, giữ hông cân bằng rồi hạ xuống.' },
+    { name: 'Đá chân sau', detail: 'Mông · Đùi sau', level: 'Dễ', sets: '3 hiệp × 12 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Ở tư thế bốn điểm, siết mông đưa một chân ra sau và lên nhẹ, giữ gối cong. Hạ xuống có kiểm soát rồi đổi bên.' },
+    { name: 'Mở gối ngang', detail: 'Mông bên · Hông', level: 'Dễ', sets: '3 hiệp × 12 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Ở tư thế bốn điểm, giữ gối gập và mở một chân sang bên trong tầm thoải mái. Giữ hông ổn định rồi đổi bên.' },
+    { name: 'Nâng chân nằm nghiêng', detail: 'Mông bên · Đùi ngoài', level: 'Dễ', sets: '3 hiệp × 12 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Nằm nghiêng, duỗi chân trên và nâng lên vừa phải rồi hạ chậm. Giữ mũi chân hướng về trước, đổi bên.' },
+    { name: 'Nhón gót một chân', detail: 'Bắp chân · Cổ chân', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần mỗi bên', equipment: 'Ghế hoặc tường để vịn', time: '5 phút', description: 'Đứng một chân, vịn nhẹ để giữ thăng bằng. Nâng gót lên rồi hạ xuống chậm, đổi chân sau mỗi hiệp.' },
+    { name: 'Đi bộ gót chân nâng', detail: 'Bắp chân · Cổ chân', level: 'Dễ', sets: '3 hiệp × 20 bước', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Đi những bước ngắn với gót chân nâng khỏi sàn, giữ người thẳng và bước trong không gian an toàn.' },
+    { name: 'Cuộn gân kheo bằng bước chân', detail: 'Đùi sau · Mông', level: 'Trung bình', sets: '3 hiệp × 6–8 lần', equipment: 'Thảm tập (tùy chọn)', time: '7 phút', description: 'Nằm ngửa co gối, nâng hông nhẹ. Từ từ bước từng gót chân ra xa rồi bước về, dừng nếu mất kiểm soát.' },
+    { name: 'Hip hinge một chân', detail: 'Đùi sau · Mông · Thăng bằng', level: 'Trung bình', sets: '3 hiệp × 8 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút', description: 'Đứng một chân, hơi gập gối và đẩy hông ra sau khi thân nghiêng về trước. Trở lại bằng cách siết mông, đổi bên.' },
+    { name: 'Clamshell mở gối', detail: 'Mông bên · Hông', level: 'Dễ', sets: '3 hiệp × 12 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Nằm nghiêng, co gối và giữ hai bàn chân chạm nhau. Mở gối trên lên rồi hạ chậm, không xoay hông ra sau.' },
+    { name: 'Squat giữ tĩnh', detail: 'Đùi trước · Mông · Core', level: 'Cơ bản', sets: '3 hiệp × 20–30 giây', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Hạ vào tư thế squat thoải mái và giữ, đầu gối hướng cùng mũi chân. Đứng lên nếu tư thế gây đau hoặc mất ổn định.' },
   ] },
   { id: 'back', label: 'Lưng', en: 'BACK', x: 50, y: 34, side: 'back', icon: '↔', exercises: [
     { name: 'Superman hold', detail: 'Lưng dưới · Mông', level: 'Cơ bản', sets: '3 hiệp × 20–30 giây', equipment: 'Thảm tập (tùy chọn)', time: '6 phút' },
     { name: 'Bird dog', detail: 'Lưng · Core · Thăng bằng', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Không cần dụng cụ', time: '7 phút' },
     { name: 'Reverse snow angel', detail: 'Lưng trên · Vai sau', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Không cần dụng cụ', time: '6 phút' },
+    { name: 'Gập hông không tạ', detail: 'Lưng dưới · Đùi sau · Mông', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Không cần dụng cụ', time: '6 phút' },
+    { name: 'Nâng tay chữ Y-T-W', detail: 'Lưng trên · Vai sau', level: 'Cơ bản', sets: '3 hiệp × 8 vòng', equipment: 'Thảm tập (tùy chọn)', time: '7 phút' },
+    { name: 'Prone cobra', detail: 'Lưng trên · Vai sau', level: 'Dễ', sets: '3 hiệp × 15–20 giây', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Nằm sấp, tay dọc thân và lòng bàn tay hướng xuống. Nâng nhẹ ngực, xoay vai mở ra và siết bả vai.' },
+    { name: 'Bơi trên sàn', detail: 'Lưng trên · Lưng dưới', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Nằm sấp, nâng nhẹ tay và chân đối diện rồi đổi bên như động tác bơi. Giữ cổ trung lập và chuyển động nhỏ.' },
+    { name: 'Nâng tay chữ W', detail: 'Lưng trên · Vai sau', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Nằm sấp, gập khuỷu tạo chữ W và nâng nhẹ tay khỏi sàn. Siết bả vai rồi hạ xuống chậm.' },
+    { name: 'Nâng tay chữ Y', detail: 'Lưng trên · Vai sau', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Nằm sấp với tay chếch qua đầu tạo chữ Y. Nâng tay nhẹ khỏi sàn, giữ cổ thư giãn rồi hạ xuống.' },
+    { name: 'Nâng tay chữ T', detail: 'Lưng trên · Vai sau', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Nằm sấp, dang tay sang ngang thành chữ T. Nâng nhẹ tay và siết bả vai, tránh nhún vai về phía tai.' },
+    { name: 'Superman kéo khuỷu', detail: 'Lưng trên · Lưng dưới', level: 'Cơ bản', sets: '3 hiệp × 10 lần', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Nằm sấp, nâng nhẹ ngực và tay. Kéo khuỷu về phía hông như động tác chèo rồi duỗi tay ra trước.' },
+    { name: 'Kéo khăn ngồi', detail: 'Lưng giữa · Tay trước', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Khăn tập', time: '6 phút', description: 'Ngồi duỗi chân, vòng khăn quanh bàn chân và giữ hai đầu. Kéo khuỷu về sau trong khi khăn tạo lực cản nhẹ.' },
+    { name: 'Kéo ba lô cúi người', detail: 'Lưng giữa · Tay trước', level: 'Cơ bản', sets: '3 hiệp × 10–12 lần', equipment: 'Ba lô nhẹ', time: '7 phút', description: 'Gập hông với lưng trung lập, cầm ba lô nhẹ và kéo về phía bụng. Hạ xuống chậm, không giật người.' },
+    { name: 'Kéo ba lô một tay', detail: 'Lưng giữa · Tay trước', level: 'Cơ bản', sets: '3 hiệp × 10 lần mỗi bên', equipment: 'Ba lô nhẹ · Ghế chắc chắn', time: '7 phút', description: 'Một tay chống lên ghế chắc chắn, tay kia kéo ba lô nhẹ về phía hông. Giữ lưng ổn định rồi đổi bên.' },
+    { name: 'Kéo khăn đẳng trường', detail: 'Lưng giữa · Vai sau', level: 'Dễ', sets: '3 hiệp × 20 giây', equipment: 'Khăn tập', time: '5 phút', description: 'Giữ khăn trước ngực, kéo hai đầu ra ngoài và đồng thời đưa khuỷu tay ra sau. Siết bả vai, giữ nhịp thở đều.' },
+    { name: 'Kéo khuỷu nằm sấp', detail: 'Lưng trên · Vai sau', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Nằm sấp, đặt tay cạnh đầu. Kéo khuỷu về phía hông và siết bả vai, sau đó duỗi tay về trước.' },
+    { name: 'Mèo-bò', detail: 'Lưng · Core · Độ linh hoạt', level: 'Dễ', sets: '3 hiệp × 8–10 lần', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Ở tư thế bốn điểm, luân phiên cong lưng lên và hạ bụng nhẹ xuống. Di chuyển chậm theo nhịp thở, không ép biên độ.' },
+    { name: 'Ép bả vai đứng', detail: 'Lưng giữa · Vai sau', level: 'Dễ', sets: '3 hiệp × 12 lần', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Đứng thẳng, kéo hai bả vai nhẹ về phía nhau và giữ thoáng chốc rồi thả lỏng. Không ưỡn lưng quá mức.' },
+    { name: 'Trượt tường cho lưng trên', detail: 'Lưng trên · Vai', level: 'Dễ', sets: '3 hiệp × 10 lần', equipment: 'Bức tường trống', time: '5 phút', description: 'Tựa lưng vào tường, giữ tay áp tường trong khả năng. Trượt tay lên xuống chậm, không cố nếu vai bị đau.' },
+    { name: 'Kéo chai nước cúi người', detail: 'Lưng giữa · Tay trước', level: 'Cơ bản', sets: '3 hiệp × 12 lần', equipment: 'Hai chai nước', time: '6 phút', description: 'Gập hông nhẹ, giữ lưng thẳng và cầm chai nước. Kéo khuỷu tay về phía sau rồi hạ chai xuống có kiểm soát.' },
+    { name: 'Tư thế em bé thư giãn lưng', detail: 'Lưng · Hông · Độ linh hoạt', level: 'Dễ', sets: '3 hiệp × 20–30 giây', equipment: 'Thảm tập (tùy chọn)', time: '4 phút', description: 'Quỳ gối, từ từ đưa hông về gót chân và vươn tay về trước trong tầm thoải mái. Thở chậm, không ép nếu đau gối.' },
   ] },
 ];
 
@@ -38,56 +144,59 @@ const NAV = [
   { label: 'Tổng quan', icon: Home },
   { label: 'Chọn bài tập', icon: Dumbbell },
   { label: 'Lịch sử tập', icon: BarChart3 },
+  { label: 'Trang phục', icon: Shirt },
 ];
 
 const EXERCISE_DESCRIPTIONS = {
   'Chống đẩy cơ bản': 'Hạ thân người bằng cách gập khuỷu tay, sau đó đẩy lên trở lại. Giữ cơ thể thành một đường thẳng và siết bụng trong suốt động tác.',
   'Chống đẩy rộng tay': 'Thực hiện chống đẩy với hai tay đặt rộng hơn vai. Hạ ngực có kiểm soát và tránh để khuỷu tay mở quá rộng.',
   'Chống đẩy dốc lên': 'Đặt hai tay lên ghế hoặc bục chắc chắn, giữ thân người thẳng rồi hạ ngực về phía điểm tựa trước khi đẩy lên.',
+  'Chống đẩy gối': 'Chống hai tay và đầu gối xuống sàn, giữ lưng thẳng rồi hạ ngực về phía sàn và đẩy người lên. Siết bụng để tránh võng lưng.',
+  'Ép ngực nằm với chai nước': 'Nằm ngửa, giữ chai nước trên ngực với khuỷu tay gập nhẹ. Đẩy hai tay lên rồi hạ chậm về hai bên ngực.',
   'Pike push-up': 'Bắt đầu ở tư thế chữ V ngược, gập khuỷu tay để đưa đầu về gần sàn rồi đẩy người trở lại. Giữ hông cao và chuyển động có kiểm soát.',
   'Nâng tay ngang': 'Đứng thẳng, nâng hai tay sang ngang đến ngang vai rồi từ từ hạ xuống. Có thể dùng chai nước nhẹ và tránh nhún vai.',
   'Chạm vai plank': 'Ở tư thế plank cao, lần lượt chạm tay vào vai đối diện. Siết bụng và hạn chế xoay hông khi đổi bên.',
+  'Nâng tay trước': 'Đứng thẳng, nâng hai tay ra trước đến ngang vai rồi hạ xuống chậm. Dùng chai nước nhẹ nếu phù hợp và không ngả người.',
+  'Xoay ngoài vai nằm nghiêng': 'Nằm nghiêng, giữ khuỷu tay sát thân và gập 90 độ. Xoay cẳng tay lên nhẹ nhàng rồi hạ xuống, dùng tải rất nhẹ hoặc không tải.',
   'Dip với ghế': 'Chống tay lên ghế chắc chắn phía sau, gập khuỷu tay để hạ người rồi đẩy lên. Giữ vai ổn định và không hạ quá sâu.',
   'Curl tay với chai nước': 'Giữ khuỷu tay sát thân, cuốn chai nước về phía vai rồi hạ xuống chậm rãi mà không đung đưa người.',
   'Chống đẩy kim cương': 'Đặt hai tay gần nhau dưới ngực, tạo hình kim cương bằng ngón cái và ngón trỏ. Hạ người có kiểm soát rồi đẩy lên.',
+  'Duỗi tay sau qua đầu': 'Cầm một chai nước bằng hai tay phía trên đầu, gập khuỷu tay để hạ chai ra sau rồi duỗi tay trở lại. Giữ khuỷu tay hướng về trước.',
+  'Cuốn búa với chai nước': 'Đứng thẳng, giữ chai nước với lòng bàn tay hướng vào nhau. Gập khuỷu tay đưa chai lên rồi hạ xuống từ từ.',
   'Plank cơ bản': 'Chống cẳng tay và mũi chân, giữ thân người thẳng, siết bụng và mông. Dừng lại nếu lưng dưới bị võng hoặc đau.',
   'Gập bụng': 'Nằm ngửa, gập gối và nâng nhẹ vai khỏi sàn bằng cơ bụng. Không kéo cổ và hạ người xuống từ từ.',
   'Dead bug': 'Nằm ngửa, giữ lưng dưới áp nhẹ xuống sàn rồi duỗi tay và chân đối diện. Trở về tư thế ban đầu và đổi bên.',
+  'Plank nghiêng': 'Chống một cẳng tay, xếp chân và nâng hông để thân người tạo thành đường thẳng. Giữ vai ổn định, sau đó đổi bên.',
+  'Nâng gối co bụng': 'Nằm ngửa, gập gối và nâng chân về phía thân người bằng cách siết bụng. Hạ chân chậm, giữ lưng dưới áp nhẹ xuống sàn.',
   'Squat cơ bản': 'Đứng rộng bằng vai, đẩy hông ra sau và gập gối để hạ người. Giữ ngực mở, đầu gối hướng cùng chiều mũi chân rồi đứng lên.',
   'Lunge tại chỗ': 'Bước một chân lên trước, hạ hông đến khi hai gối gập thoải mái rồi đẩy về vị trí ban đầu. Giữ thân người vững và đổi bên.',
   'Glute bridge': 'Nằm ngửa co gối, siết mông để nâng hông đến khi thân người thẳng từ vai đến gối, sau đó hạ xuống có kiểm soát.',
+  'Ngồi dựa tường': 'Tựa lưng vào tường, bước chân ra trước rồi trượt xuống đến tư thế ngồi thoải mái. Giữ đầu gối trên cổ chân và lưng áp tường.',
+  'Nhón gót đứng': 'Đứng thẳng, bám nhẹ vào điểm tựa nếu cần. Nâng gót lên cao, giữ thoáng chốc rồi hạ xuống có kiểm soát.',
   'Superman hold': 'Nằm sấp, siết cơ lưng và mông để nâng nhẹ tay cùng chân khỏi sàn. Giữ cổ trung lập, không cố ưỡn quá mức.',
   'Bird dog': 'Ở tư thế bốn điểm, duỗi tay và chân đối diện trong khi giữ lưng và hông ổn định. Trở về chậm rồi đổi bên.',
   'Reverse snow angel': 'Nằm sấp, nâng nhẹ tay khỏi sàn và quét tay từ cạnh hông lên qua đầu rồi trở lại. Giữ vai thư giãn và chuyển động chậm.',
+  'Gập hông không tạ': 'Đứng chân rộng bằng hông, đẩy hông ra sau và hơi gập gối trong khi giữ lưng trung lập. Siết mông để đứng thẳng trở lại.',
+  'Nâng tay chữ Y-T-W': 'Nằm sấp, lần lượt đưa tay thành hình chữ Y, T và W, nâng nhẹ khỏi sàn. Giữ cổ thư giãn và siết nhẹ vùng lưng trên.',
 };
 
-function BodyFigure({ side, selected, onSelect }) {
-  const visible = GROUPS.filter((group) => group.side === side || group.id === 'arms' && side === 'back');
-  return <div className={`body-figure ${side}`}>
-    <svg viewBox="0 0 220 380" role="img" aria-label={side === 'front' ? 'Hình cơ thể nhìn từ trước' : 'Hình cơ thể nhìn từ sau'}>
-      <g className="body-shape">
-        <circle cx="110" cy="29" r="21" />
-        <path d="M98 45 L98 59 Q91 59 82 64 Q77 67 80 76 L84 91 L81 127 Q81 138 89 146 L85 176 Q84 184 93 186 Q102 188 105 179 L110 151 L115 179 Q118 188 127 186 Q136 184 135 176 L131 146 Q139 138 139 127 L136 91 L140 76 Q143 67 138 64 Q129 59 122 59 L122 45Z" />
-        <path d="M82 64 Q75 65 71 74 L55 105 Q51 113 57 118 Q63 122 68 114 L80 91 L76 125 Q75 134 81 140 L81 158 Q81 166 88 166 Q95 166 95 158 L94 130 L97 79 Q92 69 82 64Z" />
-        <path d="M138 64 Q145 65 149 74 L165 105 Q169 113 163 118 Q157 122 152 114 L140 91 L144 125 Q145 134 139 140 L139 158 Q139 166 132 166 Q125 166 125 158 L126 130 L123 79 Q128 69 138 64Z" />
-        <path d="M89 178 Q100 182 110 181 L106 241 Q105 253 101 269 L97 333 Q96 346 87 346 Q78 346 79 334 L83 269 Q84 253 85 241 L82 186Z" />
-        <path d="M110 181 Q120 182 131 178 L138 186 L135 241 Q136 253 137 269 L141 334 Q142 346 133 346 Q124 346 123 333 L119 269 Q115 253 114 241Z" />
-      </g>
-      {visible.map((group) => <g key={group.id} onClick={() => onSelect(group.id)} className={`muscle-zone ${selected === group.id ? 'active' : ''}`} role="button" tabIndex="0" aria-label={`Chọn nhóm cơ ${group.label}`} onKeyDown={(event) => event.key === 'Enter' && onSelect(group.id)}>
-        <circle cx={220 * group.x / 100} cy={380 * group.y / 100} r={group.id === 'arms' ? 16 : group.id === 'legs' ? 20 : group.id === 'shoulders' ? 18 : group.id === 'back' ? 19 : 17} />
-      </g>)}
-    </svg>
-    {visible.map((group) => <button key={group.id} className={`body-hotspot ${selected === group.id ? 'active' : ''}`} style={{ left: `${group.x}%`, top: `${group.y}%` }} onClick={() => onSelect(group.id)} title={group.label}><span /></button>)}
-  </div>;
-}
+const OUTFITS = [
+  { id: 'tee-shorts', label: 'Áo thun trắng · Quần đùi trắng' },
+  { id: 'tank-shorts', label: 'Áo ba lỗ · Quần đùi' },
+  { id: 'sport-joggers', label: 'Áo thể thao · Quần dài' },
+];
 
 function App() {
   const [selectedId, setSelectedId] = useState('chest');
-  const [side, setSide] = useState('front');
+  const [outfit, setOutfit] = useState(() => {
+    const storedOutfit = localStorage.getItem('fitbody-outfit-style-v2');
+    return OUTFITS.some((item) => item.id === storedOutfit) ? storedOutfit : OUTFITS[0].id;
+  });
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('fitbody-workout') || '[]'));
   const [toast, setToast] = useState('');
   const [selectedExercise, setSelectedExercise] = useState(null);
+  const [showOutfitModal, setShowOutfitModal] = useState(false);
   const [activeNav, setActiveNav] = useState('Chọn bài tập');
   const [filter, setFilter] = useState('Tất cả');
   const selectedGroup = GROUPS.find((group) => group.id === selectedId) || GROUPS[0];
@@ -98,15 +207,27 @@ function App() {
   }), [selectedGroup, query, filter]);
 
   useEffect(() => { localStorage.setItem('fitbody-workout', JSON.stringify(saved)); }, [saved]);
+  useEffect(() => { localStorage.setItem('fitbody-outfit-style-v2', outfit); }, [outfit]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
-    if (!selectedExercise) return undefined;
+    if (!selectedExercise && !showOutfitModal) return undefined;
     function closeOnEscape(event) {
-      if (event.key === 'Escape') setSelectedExercise(null);
+      if (event.key === 'Escape') {
+        setSelectedExercise(null);
+        if (showOutfitModal) {
+          setShowOutfitModal(false);
+          setActiveNav('Chọn bài tập');
+        }
+      }
     }
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [selectedExercise]);
+  }, [selectedExercise, showOutfitModal]);
+
+  function closeOutfitModal() {
+    setShowOutfitModal(false);
+    setActiveNav('Chọn bài tập');
+  }
 
   function toggleSave(exercise) {
     const exists = saved.some((item) => item.name === exercise.name);
@@ -118,7 +239,7 @@ function App() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Dumbbell size={21} strokeWidth={2.8} /></div><span>FITBODY</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
       <div className="side-caption">KHÔNG GIAN TẬP LUYỆN</div>
-      <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => { setActiveNav(label); if (label !== 'Chọn bài tập') setToast(label === 'Tổng quan' ? 'Bảng tổng quan sẽ sớm có mặt' : `Bạn có ${saved.length} bài tập đã lưu`); }} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
+      <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => { setActiveNav(label); if (label === 'Trang phục') setShowOutfitModal(true); else if (label !== 'Chọn bài tập') setToast(label === 'Tổng quan' ? 'Bảng tổng quan sẽ sớm có mặt' : `Bạn có ${saved.length} bài tập đã lưu`); }} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
       <div className="sidebar-spacer" />
       <div className="weekly-card"><div className="weekly-top"><span>Tuần này</span><span className="week-dots"><i /><i /><i /><i /><i /><i /><i /></span></div><div className="weekly-number">{saved.length}<span> bài tập đã lưu</span></div><div className="weekly-track"><span style={{ width: `${Math.min(saved.length * 12, 100)}%` }} /></div><div className="weekly-note"><Flame size={13} /> Bắt đầu xây dựng thói quen!</div></div>
       <button className="profile"><div className="avatar">B</div><div><strong>Buổi tập của bạn</strong><small>Chế độ cá nhân</small></div><ChevronDown size={16} /></button>
@@ -132,8 +253,8 @@ function App() {
 
         <section className="workout-layout">
           <div className="anatomy-panel panel">
-            <div className="panel-heading"><div><div className="section-kicker">BẢN ĐỒ CƠ THỂ</div><h2>Chọn vùng muốn tập</h2></div><div className="side-switch"><button className={side === 'front' ? 'active' : ''} onClick={() => setSide('front')}>Mặt trước</button><button className={side === 'back' ? 'active' : ''} onClick={() => setSide('back')}>Mặt sau</button></div></div>
-            <div className="anatomy-content"><div className="figure-wrap"><div className="figure-label">{side === 'front' ? 'MẶT TRƯỚC' : 'MẶT SAU'}</div><BodyFigure side={side} selected={selectedId} onSelect={setSelectedId} /><div className="figure-hint"><span className="hint-dot" /> Chọn một vùng cơ thể</div></div><div className="muscle-list">{GROUPS.map((group) => <button key={group.id} className={`muscle-item ${selectedId === group.id ? 'active' : ''}`} onClick={() => setSelectedId(group.id)}><span className="muscle-icon">{group.icon}</span><span className="muscle-copy"><strong>{group.label}</strong><small>{group.en}</small></span><ChevronRight size={16} /></button>)}</div></div>
+            <div className="panel-heading"><div><div className="section-kicker">BẢN ĐỒ CƠ THỂ 3D</div><h2>Chọn vùng muốn tập</h2></div><div className="model-drag-hint"><Move size={14} /> Kéo để xoay</div></div>
+            <div className="anatomy-content"><div className="figure-wrap"><HumanModel3D selected={selectedId} onSelect={setSelectedId} outfit={outfit} /><div className="figure-hint"><span className="hint-dot" /> Kéo mô hình để xem mọi góc</div></div><div className="muscle-list">{GROUPS.map((group) => <button key={group.id} className={`muscle-item ${selectedId === group.id ? 'active' : ''}`} onClick={() => setSelectedId(group.id)}><span className="muscle-icon">{group.icon}</span><span className="muscle-copy"><strong>{group.label}</strong><small>{group.en}</small></span><ChevronRight size={16} /></button>)}</div></div>
             <div className="anatomy-footer"><div className="info-icon"><Activity size={17} /></div><span>Chọn một nhóm cơ để xem bài tập gợi ý dành cho bạn.</span></div>
           </div>
 
@@ -148,13 +269,26 @@ function App() {
         <footer className="page-footer"><span>FITBODY <span className="footer-separator">·</span> Tập luyện theo cách của bạn</span><span><span className="footer-dot" /> Lưu tự động trên thiết bị</span></footer>
       </div>
     </main>
+    {showOutfitModal && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeOutfitModal(); }}>
+      <section className="exercise-modal outfit-modal" role="dialog" aria-modal="true" aria-labelledby="outfit-modal-title">
+        <button className="exercise-modal-close" onClick={closeOutfitModal} aria-label="Đóng tủ trang phục"><X size={19} /></button>
+        <div className="section-kicker">TÙY CHỈNH NHÂN VẬT</div>
+        <h2 id="outfit-modal-title">Tủ trang phục</h2>
+        <p className="outfit-modal-description">Chọn trang phục cho chàng trai FITBODY. Bộ đồ của bạn sẽ được lưu tự động.</p>
+        <div className="wardrobe-layout">
+          <div className="wardrobe-preview"><div className="figure-label">XEM TRƯỚC</div><HumanModel3D selected={selectedId} onSelect={setSelectedId} outfit={outfit} selectable={false} /></div>
+          <div className="wardrobe-options">{OUTFITS.map((item) => <button key={item.id} className={`outfit-option ${outfit === item.id ? 'active' : ''}`} onClick={() => setOutfit(item.id)} aria-pressed={outfit === item.id}><span className="outfit-option-icon"><Shirt size={17} /></span><span className="outfit-option-copy"><strong>{item.label}</strong><small>{outfit === item.id ? 'Đang mặc' : 'Chọn trang phục'}</small></span>{outfit === item.id && <Check size={16} />}</button>)}</div>
+        </div>
+        <button className="modal-save-button" onClick={closeOutfitModal}>Hoàn tất</button>
+      </section>
+    </div>}
     {selectedExercise && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedExercise(null); }}>
       <section className="exercise-modal" role="dialog" aria-modal="true" aria-labelledby="exercise-modal-title">
         <button className="exercise-modal-close" onClick={() => setSelectedExercise(null)} aria-label="Đóng chi tiết bài tập"><X size={19} /></button>
         <div className="section-kicker">CHI TIẾT BÀI TẬP · {selectedExercise.group.toUpperCase()}</div>
         <h2 id="exercise-modal-title">{selectedExercise.name}</h2>
         <div className="exercise-modal-meta"><span><Dumbbell size={14} />{selectedExercise.sets}</span><span><Clock3 size={14} />{selectedExercise.time}</span><span>{selectedExercise.level}</span></div>
-        <div className="exercise-modal-section"><h3>Mô tả bài tập</h3><p>{EXERCISE_DESCRIPTIONS[selectedExercise.name]}</p></div>
+        <div className="exercise-modal-section"><h3>Mô tả bài tập</h3><p>{selectedExercise.description || EXERCISE_DESCRIPTIONS[selectedExercise.name]}</p></div>
         <div className="exercise-modal-section"><h3>Nhóm cơ tác động</h3><div className="muscle-tags">{selectedExercise.detail.split(' · ').map((muscle) => <span key={muscle}>{muscle}</span>)}</div></div>
         <div className="exercise-modal-section"><h3>Dụng cụ</h3><p>{selectedExercise.equipment}</p></div>
         <div className="exercise-modal-section video-guides"><h3><Youtube size={17} /> Video hướng dẫn trên YouTube</h3><div className="video-guide-links">
