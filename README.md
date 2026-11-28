@@ -1,6 +1,6 @@
 # FITBODY — theo dõi tập luyện tại nhà
 
-Giao diện desktop-first được xây dựng với React + Vite. Màn hình đầu tiên cho phép chọn nhóm cơ trên bản đồ cơ thể hoặc từ danh sách để xem các bài tập gợi ý tại nhà.
+Giao diện desktop-first được xây dựng với React + Vite. Trang Tổng quan theo dõi tiến độ tuần và giúp tiếp tục buổi tập; người dùng cũng có thể chọn nhóm cơ trên bản đồ cơ thể hoặc từ danh sách bài tập.
 
 ## Chạy ứng dụng
 
@@ -16,6 +16,8 @@ Mở địa chỉ local mà Vite hiển thị trong terminal. Tạo bản build 
 ## Tính năng hiện tại
 
 - Chọn nhóm cơ: ngực, vai, tay, bụng/core, chân và lưng.
+- Trang Tổng quan hiển thị kế hoạch hôm nay, số buổi và thời gian tập trong tuần, chuỗi duy trì, nhóm cơ gần nhất và danh sách tập tiếp nối nhanh.
+- Bắt đầu/kết thúc buổi tập để lưu lịch sử cục bộ; các chỉ số tuần được tính từ những buổi đã hoàn thành.
 - Mô hình 3D chàng trai cơ bắp có thể xoay bằng cách kéo hoặc dùng nút điều khiển; chọn nhóm cơ trực tiếp trên mô hình hoặc từ danh sách.
 - Trang phục mặc định là áo thun trắng và quần đùi trắng.
 - Mục "Trang phục" riêng trong thanh bên, bên dưới "Lịch sử tập", để xem trước và đổi trang phục; lựa chọn được lưu trên thiết bị.
