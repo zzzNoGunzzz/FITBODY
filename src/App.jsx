@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, Dumbbell, ExternalLink, Flame, Home, Move, Plus, Search, Settings, Shirt, Sparkles, Target, Timer, X, Youtube } from 'lucide-react';
 import Dashboard from './Dashboard.jsx';
 import HumanModel3D from './HumanModel3D.jsx';
+import WorkoutHistory from './WorkoutHistory.jsx';
 
 const GROUPS = [
   { id: 'chest', label: 'Ngực', en: 'CHEST', x: 50, y: 28, side: 'front', icon: '◉', exercises: [
@@ -188,6 +189,7 @@ const OUTFITS = [
 ];
 
 const HISTORY_STORAGE_KEY = 'fitbody-workout-history';
+const ACTIVE_SESSION_STORAGE_KEY = 'fitbody-active-session';
 const WEEKLY_GOAL = 4;
 
 function getLocalDateKey(date) {
@@ -197,7 +199,7 @@ function getLocalDateKey(date) {
 function getWorkoutStats(history) {
   const now = new Date();
   const sessions = history
-    .filter((session) => session.completedAt && !Number.isNaN(new Date(session.completedAt).getTime()))
+    .filter((session) => (session.status || 'completed') === 'completed' && session.completedAt && !Number.isNaN(new Date(session.completedAt).getTime()))
     .sort((first, second) => new Date(second.completedAt) - new Date(first.completedAt));
   const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
   const sessionsThisWeek = sessions.filter((session) => {
@@ -231,7 +233,7 @@ function App() {
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('fitbody-workout') || '[]'));
   const [history, setHistory] = useState(() => JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]'));
-  const [activeSession, setActiveSession] = useState(null);
+  const [activeSession, setActiveSession] = useState(() => JSON.parse(localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY) || 'null'));
   const [toast, setToast] = useState('');
   const [selectedExercise, setSelectedExercise] = useState(null);
   const [showOutfitModal, setShowOutfitModal] = useState(false);
@@ -248,6 +250,10 @@ function App() {
 
   useEffect(() => { localStorage.setItem('fitbody-workout', JSON.stringify(saved)); }, [saved]);
   useEffect(() => { localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history)); }, [history]);
+  useEffect(() => {
+    if (activeSession) localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify(activeSession));
+    else localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+  }, [activeSession]);
   useEffect(() => { localStorage.setItem('fitbody-outfit-style-v2', outfit); }, [outfit]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
@@ -277,29 +283,55 @@ function App() {
   }
 
   function startWorkout(exercises = saved) {
+    if (activeSession) {
+      setActiveNav('Tổng quan');
+      setToast('Bạn đang có một buổi tập dở. Hãy hoàn thành hoặc hủy buổi đó trước nhé.');
+      return;
+    }
     if (!exercises.length) {
       setActiveNav('Chọn bài tập');
       return;
     }
+    const startedAt = Date.now();
+    const sessionId = `${startedAt}`;
+    const exerciseList = exercises.map((exercise) => ({ ...exercise }));
+    const sessionGroups = [...new Set(exerciseList.map((exercise) => exercise.group).filter(Boolean))];
     setActiveSession({
-      startedAt: Date.now(),
-      exercises: exercises.map((exercise) => ({ ...exercise })),
-      groups: [...new Set(exercises.map((exercise) => exercise.group).filter(Boolean))],
+      id: sessionId,
+      startedAt,
+      exercises: exerciseList,
+      groups: sessionGroups,
     });
+    setHistory((previous) => [{
+      id: sessionId,
+      name: sessionGroups[0] ? `Buổi tập ${sessionGroups.join(' · ')}` : 'Buổi tập cá nhân',
+      status: 'in-progress',
+      startedAt: new Date(startedAt).toISOString(),
+      durationMinutes: 0,
+      exerciseCount: exerciseList.length,
+      exercises: exerciseList,
+      groups: sessionGroups,
+    }, ...previous]);
     setActiveNav('Tổng quan');
   }
 
   function completeWorkout() {
     if (!activeSession) return;
-    const session = {
-      id: `${Date.now()}`,
-      completedAt: new Date().toISOString(),
-      durationMinutes: Math.max(1, Math.round((Date.now() - activeSession.startedAt) / 60000)),
-      exerciseCount: activeSession.exercises.length,
-      exercises: activeSession.exercises,
-      groups: activeSession.groups,
-    };
-    setHistory((previous) => [session, ...previous]);
+    const completedAt = new Date().toISOString();
+    const durationMinutes = Math.max(1, Math.round((Date.now() - activeSession.startedAt) / 60000));
+    setHistory((previous) => previous.map((session) => session.id === activeSession.id
+      ? { ...session, status: 'completed', completedAt, durationMinutes }
+      : session));
+    setActiveSession(null);
+  }
+
+  function cancelWorkout() {
+    if (!activeSession) return;
+    const endedAt = new Date().toISOString();
+    const durationMinutes = Math.max(0, Math.round((Date.now() - activeSession.startedAt) / 60000));
+    setHistory((previous) => previous.map((session) => session.id === activeSession.id
+      ? { ...session, status: 'incomplete', endedAt, durationMinutes }
+      : session));
     setActiveSession(null);
   }
 
@@ -307,7 +339,7 @@ function App() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Dumbbell size={21} strokeWidth={2.8} /></div><span>FITBODY</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
       <div className="side-caption">KHÔNG GIAN TẬP LUYỆN</div>
-      <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => { if (label === 'Trang phục') { setReturnNav(activeNav); setActiveNav(label); setShowOutfitModal(true); } else if (label === 'Lịch sử tập') { setToast(`Bạn có ${history.length} buổi tập đã hoàn thành`); } else { setActiveNav(label); } }} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
+      <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => { if (label === 'Trang phục') { setReturnNav(activeNav); setActiveNav(label); setShowOutfitModal(true); } else { setActiveNav(label); } }} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
       <div className="sidebar-spacer" />
       <div className="weekly-card"><div className="weekly-top"><span>Tuần này</span><span className="week-dots"><i /><i /><i /><i /><i /><i /><i /></span></div><div className="weekly-number">{weeklyStats.sessionsThisWeek}<span> / {WEEKLY_GOAL} buổi tập</span></div><div className="weekly-track"><span style={{ width: `${Math.min((weeklyStats.sessionsThisWeek / WEEKLY_GOAL) * 100, 100)}%` }} /></div><div className="weekly-note"><Flame size={13} /> {weeklyStats.sessionsThisWeek >= WEEKLY_GOAL ? 'Đã đạt mục tiêu tuần!' : `Còn ${WEEKLY_GOAL - weeklyStats.sessionsThisWeek} buổi để đạt mục tiêu`}</div></div>
       <button className="profile"><div className="avatar">B</div><div><strong>Buổi tập của bạn</strong><small>Chế độ cá nhân</small></div><ChevronDown size={16} /></button>
@@ -323,7 +355,14 @@ function App() {
           activeSession={activeSession}
           onStartWorkout={startWorkout}
           onCompleteWorkout={completeWorkout}
-          onCancelWorkout={() => setActiveSession(null)}
+          onCancelWorkout={cancelWorkout}
+          onChooseExercises={() => setActiveNav('Chọn bài tập')}
+        /> : activeNav === 'Lịch sử tập' ? <WorkoutHistory
+          history={history}
+          activeSession={activeSession}
+          groups={GROUPS.map((group) => group.label)}
+          onReplay={startWorkout}
+          onContinue={() => setActiveNav('Tổng quan')}
           onChooseExercises={() => setActiveNav('Chọn bài tập')}
         /> : <>
         <section className="welcome-row"><div><div className="eyebrow"><Sparkles size={14} /> KHỞI ĐẦU BUỔI TẬP</div><h1>Chọn nhóm cơ <span>hôm nay</span></h1><p>Chạm vào vùng cơ thể để khám phá các bài tập phù hợp với bạn.</p></div><div className="streak-badge"><div className="streak-icon"><Flame size={20} fill="currentColor" /></div><div><strong>Ngày mới, năng lượng mới</strong><small>Mỗi lần tập là một bước tiến.</small></div></div></section>
