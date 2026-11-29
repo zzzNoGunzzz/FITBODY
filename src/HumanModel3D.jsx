@@ -412,6 +412,7 @@ function getWorkoutMotion(name = '') {
 function animateWorkoutRig(rig, animation, camera, controls) {
   const exercise = animation.animationExercise || '';
   const motion = getWorkoutMotion(exercise);
+  const animationConfig = animation.animationConfig || {};
   const phase = ((animation.animationPhase % 1) + 1) % 1;
   const movement = animation.animationEnabled
     ? animation.animationHold ? 1 : 0.5 - 0.5 * Math.cos(phase * Math.PI * 2)
@@ -432,6 +433,9 @@ function animateWorkoutRig(rig, animation, camera, controls) {
       const facing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), isSupine ? -Math.PI / 2 : Math.PI / 2);
       rig.root.quaternion.copy(facing).multiply(horizontal);
     }
+  } else if (motion === 'wall-pushup' && animationConfig.bodyFloorDegrees) {
+    const lean = THREE.MathUtils.degToRad(90 - animationConfig.bodyFloorDegrees);
+    rig.root.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), lean);
   }
   rig.floor.visible = false;
   rig.wall.visible = motion === 'wall-pushup' || /wall angel|trượt.*tường|trượt tường/.test(exercise);
@@ -453,7 +457,9 @@ function animateWorkoutRig(rig, animation, camera, controls) {
   if (motion === 'wall-pushup') {
     rig.arms.forEach(({ shoulder, elbow, wrist }) => {
       shoulder.rotation.x = -0.78;
-      elbow.rotation.x = movement * 0.78;
+      shoulder.rotation.z = (shoulder.position.x < 0 ? -1 : 1)
+        * THREE.MathUtils.degToRad(animationConfig.elbowFlareDegrees || 38);
+      elbow.rotation.x = movement * THREE.MathUtils.degToRad(animationConfig.elbowBottomDegrees || 82);
       wrist.rotation.x = -0.12;
     });
   } else if (motion === 'legs') {
@@ -505,9 +511,12 @@ function animateWorkoutRig(rig, animation, camera, controls) {
     if (/gập bụng nghiêng đứng/.test(exercise)) rig.torso.rotation.z = movement * 0.13;
   } else if (motion === 'pushup' || motion === 'plank' || motion === 'side-plank' || motion === 'pike') {
     const push = motion === 'pushup' || /chống đẩy bả vai|plank lên xuống/.test(exercise);
+    const elbowBottomAngle = THREE.MathUtils.degToRad(animationConfig.elbowBottomDegrees || 85);
+    const elbowFlareAngle = THREE.MathUtils.degToRad(animationConfig.elbowFlareDegrees || 40);
     rig.arms.forEach(({ shoulder, elbow, wrist }) => {
       shoulder.rotation.x = isProne ? -Math.PI / 2 : -1.2;
-      elbow.rotation.x = push ? movement * 0.78 : 0;
+      if (push) shoulder.rotation.z = (shoulder.position.x < 0 ? -1 : 1) * elbowFlareAngle;
+      elbow.rotation.x = push ? movement * elbowBottomAngle : 0;
       wrist.rotation.x = isProne ? -0.16 : 0;
     });
     if (motion === 'pike') {
@@ -617,12 +626,13 @@ function HumanModel3D({
   animationHold = false,
   animationCycleDuration = 2,
   animationMuscleGroups = EMPTY_MUSCLE_GROUPS,
+  animationConfig = {},
 }) {
   const containerRef = useRef(null);
   const modelRef = useRef(null);
   const controlsRef = useRef(null);
   const onSelectRef = useRef(onSelect);
-  const animationRef = useRef({ animationExercise, animationProgress, animationEnabled, animationPlaying, animationHold, animationCycleDuration });
+  const animationRef = useRef({ animationExercise, animationProgress, animationEnabled, animationPlaying, animationHold, animationCycleDuration, animationConfig });
   const motionClockRef = useRef({
     exercise: animationExercise,
     progress: animationProgress,
@@ -631,7 +641,7 @@ function HumanModel3D({
   });
   const [renderError, setRenderError] = useState('');
   onSelectRef.current = onSelect;
-  animationRef.current = { animationExercise, animationProgress, animationEnabled, animationPlaying, animationHold, animationCycleDuration };
+  animationRef.current = { animationExercise, animationProgress, animationEnabled, animationPlaying, animationHold, animationCycleDuration, animationConfig };
 
   useEffect(() => {
     const container = containerRef.current;
