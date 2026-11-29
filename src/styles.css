@@ -326,6 +326,9 @@
 .workout-player-cancel:hover{color:#e8a08f}
 .workout-player-footer{display:flex;align-items:center;gap:7px;padding:13px 24px;border-top:1px solid #30302d;color:#85837c;font-size:9px}
 .workout-player-footer svg{color:#65c797}
+.workout-player-header-controls{display:flex;gap:8px;align-items:center}
+.workout-player-sets-edit{display:flex;gap:8px;align-items:center;justify-content:center;width:100%}
+.workout-player-sets-input{width:70px;height:38px;padding:0 10px;border:1px solid #45402e;border-radius:8px;background:#2c281d;color:#f0cc5f;text-align:center;font-size:10px;font-weight:700}
 @media(max-width:700px){.workout-player-backdrop{padding:10px}.workout-player{max-height:calc(100vh - 20px)}.workout-player-header{padding:15px 16px 12px}.workout-player-content{grid-template-columns:1fr;gap:10px;padding:14px 16px}.workout-player-model,.workout-player-model .human-3d-view,.workout-player-model .human-3d-stage{min-height:270px}.workout-player-details{padding:4px 0 8px}.workout-player-count{margin:17px 0 10px}.workout-player-actions{margin-top:0}.workout-player-footer{padding:11px 16px}}
 .auth-submit:disabled{opacity:.65;cursor:wait}
 .auth-options>span{color:#96948f}
