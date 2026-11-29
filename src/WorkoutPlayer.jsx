@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Pause, Play, SkipForward, X } from 'lucide-react';
+import { Check, CheckCircle2, Pause, Play, SkipForward, X } from 'lucide-react';
 import HumanModel3D from './HumanModel3D.jsx';
 import { getExerciseMotionProfile } from './exerciseMotionProfiles.js';
 
@@ -72,43 +72,43 @@ function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMi
   }, [onProgress, progress]);
 
   useEffect(() => {
-    if (paused || progress.phase === 'done') return undefined;
+    if (progress.phase !== 'rest') return undefined;
     const timer = window.setInterval(() => {
       setProgress((current) => {
-        if (current.phase === 'rest') {
-          if (current.restSeconds > 1) return { ...current, restSeconds: current.restSeconds - 1 };
-          const nextExerciseIndex = current.pendingExerciseIndex ?? current.exerciseIndex;
-          return {
-            ...current,
-            exerciseIndex: nextExerciseIndex,
-            setIndex: current.pendingSetIndex ?? current.setIndex,
-            count: 0,
-            elapsedInRep: 0,
-            phase: 'exercise',
-            restSeconds: 0,
-            pendingExerciseIndex: null,
-            pendingSetIndex: null,
-          };
-        }
-
-        const currentPlan = plans[current.exerciseIndex];
-        const elapsedInRep = current.elapsedInRep + 1;
-        if (elapsedInRep < currentPlan.secondsPerCount) return { ...current, elapsedInRep };
-
-        const count = current.count + 1;
-        if (count < currentPlan.count) return { ...current, count, elapsedInRep: 0 };
-
-        if (current.setIndex < currentPlan.sets) {
-          return { ...current, elapsedInRep: 0, phase: 'rest', restSeconds: 5, pendingSetIndex: current.setIndex + 1 };
-        }
-        if (current.exerciseIndex < session.exercises.length - 1) {
-          return { ...current, elapsedInRep: 0, phase: 'rest', restSeconds: 5, pendingExerciseIndex: current.exerciseIndex + 1, pendingSetIndex: 1 };
-        }
-        return { ...current, count, elapsedInRep: 0, phase: 'done' };
+        if (current.restSeconds > 1) return { ...current, restSeconds: current.restSeconds - 1 };
+        const nextExerciseIndex = current.pendingExerciseIndex ?? current.exerciseIndex;
+        return {
+          ...current,
+          exerciseIndex: nextExerciseIndex,
+          setIndex: current.pendingSetIndex ?? current.setIndex,
+          count: 0,
+          elapsedInRep: 0,
+          phase: 'exercise',
+          restSeconds: 0,
+          pendingExerciseIndex: null,
+          pendingSetIndex: null,
+        };
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [paused, plans, progress.phase, session.exercises]);
+  }, [progress.phase, progress.restSeconds]);
+
+  function completeRep() {
+    if (paused || progress.phase !== 'exercise') return;
+    setProgress((current) => {
+      const currentPlan = plans[current.exerciseIndex];
+      const count = current.count + 1;
+      if (count < currentPlan.count) return { ...current, count, elapsedInRep: 0 };
+
+      if (current.setIndex < currentPlan.sets) {
+        return { ...current, count, elapsedInRep: 0, phase: 'rest', restSeconds: 5, pendingSetIndex: current.setIndex + 1 };
+      }
+      if (current.exerciseIndex < session.exercises.length - 1) {
+        return { ...current, count, elapsedInRep: 0, phase: 'rest', restSeconds: 5, pendingExerciseIndex: current.exerciseIndex + 1, pendingSetIndex: 1 };
+      }
+      return { ...current, count, elapsedInRep: 0, phase: 'done' };
+    });
+  }
 
   useEffect(() => {
     if (progress.phase === 'done' && !completionHandled.current) {
@@ -151,7 +151,7 @@ function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMi
             outfit={outfit}
             selectable={false}
             animationExercise={exercise.name}
-            animationProgress={progress.count + progress.elapsedInRep / plan.secondsPerCount}
+            animationProgress={progress.count}
             animationEnabled={progress.phase === 'exercise'}
             animationPlaying={!paused && progress.phase === 'exercise'}
             animationHold={plan.unit === 'giây'}
@@ -160,7 +160,7 @@ function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMi
             animationConfig={motionProfile}
           />
           <span className={`workout-model-status ${progress.phase === 'rest' ? 'is-resting' : ''}`}>
-            {progress.phase === 'rest' ? `Nghỉ ${progress.restSeconds} giây` : paused ? 'Đang tạm dừng' : 'Đang làm mẫu'}
+            {progress.phase === 'rest' ? `Nghỉ ${progress.restSeconds} giây` : paused ? 'Đang tạm dừng' : 'Nhân vật làm mẫu — bạn tự tập theo'}
           </span>
         </div>
         <div className="workout-player-details">
@@ -175,7 +175,10 @@ function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMi
             {nextExercise ? <>Tiếp theo <strong>{nextExercise.name}</strong></> : <>Chuẩn bị cho hiệp tiếp theo</>}
           </div>}
           <div className="workout-player-actions">
-            <button type="button" className="workout-player-main-action" onClick={() => setPaused((value) => !value)}>
+            <button type="button" className="workout-player-main-action workout-player-count-action" onClick={completeRep} disabled={progress.phase !== 'exercise' || paused}>
+              <Check size={16} /> Đã xong 1 lần
+            </button>
+            <button type="button" className="workout-player-secondary-action" onClick={() => setPaused((value) => !value)}>
               {paused ? <Play size={16} fill="currentColor" /> : <Pause size={16} />}
               {paused ? 'Tiếp tục' : 'Tạm dừng'}
             </button>
@@ -184,7 +187,7 @@ function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMi
           <button type="button" className="workout-player-cancel" onClick={onCancel}>Hủy buổi tập</button>
         </div>
       </div>
-      <footer className="workout-player-footer"><CheckCircle2 size={15} /> Tự động chuyển bài khi hoàn thành số lần tập</footer>
+      <footer className="workout-player-footer"><CheckCircle2 size={15} /> Nhân vật làm mẫu — bấm “Đã xong 1 lần” sau mỗi lần bạn tập xong</footer>
     </section>
   </div>;
 }

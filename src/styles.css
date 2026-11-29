@@ -317,6 +317,10 @@
 .workout-player-main-action{background:#ffc522;border-color:#ffc522;color:#171510}
 .workout-player-main-action:hover{background:#ffda64}
 .workout-player-skip{background:#252523;border-color:#3a3a36;color:#c5c2b9}
+.workout-player-secondary-action{height:38px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;border:1px solid #45402e;border-radius:8px;background:#2c281d;color:#f0cc5f;font-size:10px;font-weight:700}
+.workout-player-secondary-action:hover{background:#ffda64;color:#171510}
+.workout-player-count-action:disabled{opacity:.45;cursor:not-allowed}
+.workout-player-count-action:disabled:hover{background:#ffc522}
 .workout-player-skip:hover{border-color:#665524;color:#ffdc72}
 .workout-player-cancel{margin-top:14px;padding:0;border:0;background:transparent;color:#9b7770;font-size:9px}
 .workout-player-cancel:hover{color:#e8a08f}
