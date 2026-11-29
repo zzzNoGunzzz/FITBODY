@@ -17,8 +17,8 @@ Mở địa chỉ local mà Vite hiển thị trong terminal. Tạo bản build 
 
 - Chọn nhóm cơ: ngực, vai, tay, bụng/core, chân và lưng.
 - Trang Tổng quan hiển thị kế hoạch hôm nay, số buổi và thời gian tập trong tuần, chuỗi duy trì, nhóm cơ gần nhất và danh sách tập tiếp nối nhanh.
-- Trình tập tự động hướng dẫn từng bài, đếm số lần/giây và số hiệp, nghỉ giữa hiệp, rồi chuyển sang bài tiếp theo; có thể tạm dừng, bỏ qua, thu nhỏ hoặc hủy.
-- Trước mỗi bài, trình tập hiển thị sơ đồ điểm tựa, quan hệ cơ thể với sàn/tường, tỷ lệ tương đối và góc khớp theo từng pha; người dùng chủ động bắt đầu mô phỏng sau khi xem hướng dẫn. Nội dung hướng dẫn hiện được cung cấp sẵn trong ứng dụng, chưa kết nối dịch vụ AI bên ngoài.
+- Trình tập điều khiển nhân vật theo profile chuyển động nội bộ, đếm số lần/giây và số hiệp, nghỉ giữa hiệp, rồi chuyển sang bài tiếp theo; có thể tạm dừng, bỏ qua, thu nhỏ hoặc hủy. Profile hiện được định nghĩa cục bộ, chưa nhận phân tích từ dịch vụ AI bên ngoài.
+- Các profile lưu mục tiêu góc theo pha và dải dung sai để kiểm tra tư thế trong môi trường phát triển; hiện mới có kiểm tra góc khuỷu và trục thân cho hít đất thường và hít đất tường. Các giá trị là mốc dựng hình, không bảo đảm chính xác tuyệt đối cho mọi hình thể.
 - Nhân vật 3D tập luyện có khớp vai, khuỷu, cổ tay, hông, gối, cổ chân, các đốt ngón tay và ngón chân; ngón tay co nhẹ theo động tác nắm, ngón chân gập theo điểm tì và nhịp tập. Phòng tập dùng Rapier với gravity, collider sàn/tường/dụng cụ, controller có ma sát và mô phỏng bước cố định 60 Hz. Hoạt ảnh nhân vật vẫn là rig động học dựng thủ công, không phải mô phỏng sinh cơ học hay dữ liệu motion-capture, và không thay thế hướng dẫn kỹ thuật chuyên môn.
 - Buổi tập chỉ được ghi nhận hoàn thành khi chạy hết danh sách; các chỉ số tuần được tính từ những buổi đã hoàn thành.
 - Trang Lịch sử tập lọc theo tuần/tháng và nhóm cơ, xem chi tiết bài tập, tập lại buổi cũ và xem biểu đồ phút tập theo ngày.

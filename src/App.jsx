@@ -318,7 +318,7 @@ function App() {
         setIndex: 1,
         count: 0,
         elapsedInRep: 0,
-        phase: 'guide',
+        phase: 'exercise',
         restSeconds: 0,
         pendingExerciseIndex: null,
         pendingSetIndex: null,

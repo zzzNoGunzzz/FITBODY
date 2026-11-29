@@ -2,11 +2,27 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RotateCcw, RotateCw } from 'lucide-react';
+import { getExerciseMotionProfile, getMovementProgress } from './exerciseMotionProfiles.js';
 
 const CHARACTER_BODY_OFFSET = 3.305;
 const CHARACTER_CAPSULE_HALF_HEIGHT = 2.05;
 const CHARACTER_CAPSULE_RADIUS = 0.48;
 const CHARACTER_GROUND_CLEARANCE = 0.015;
+const reportedPoseChecks = new Set();
+let rapierInitialization;
+
+async function loadRapier() {
+  const { default: RAPIER } = await import('@dimforge/rapier3d-compat');
+  if (!rapierInitialization) {
+    rapierInitialization = RAPIER.init()
+      .then(() => RAPIER)
+      .catch((error) => {
+        rapierInitialization = null;
+        throw error;
+      });
+  }
+  return rapierInitialization;
+}
 
 function addSceneBox(parent, material, position, size) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
@@ -314,9 +330,9 @@ function createWorkoutRig(outfit) {
     elbow.position.set(side * 0.18, -0.64, 0);
     shoulder.add(elbow);
     addEllipsoid(elbow, skin, [0, 0, 0], [0.17, 0.18, 0.17], 'arms');
-    addLimb(elbow, [0, 0, 0], [0, -0.63, 0], 0.13, skin, 'arms');
+    addLimb(elbow, [0, 0, 0], [side * 0.208, -0.74, 0], 0.13, skin, 'arms');
     const wrist = new THREE.Group();
-    wrist.position.y = -0.74;
+    wrist.position.set(side * 0.208, -0.74, 0);
     elbow.add(wrist);
     addEllipsoid(wrist, skinLight, [0, 0, 0], [0.12, 0.12, 0.12], 'arms');
     addEllipsoid(wrist, skin, [0, -0.15, 0.02], [0.17, 0.16, 0.085], 'arms');
@@ -432,6 +448,20 @@ function alignRigWithFloor(rig) {
   rig.root.updateMatrixWorld(true);
 }
 
+function getElbowRotationForFlexion(arm, targetFlexionDegrees) {
+  const horizontalProduct = Math.abs(arm.elbow.position.x * arm.wrist.position.x);
+  const verticalProduct = Math.abs(arm.elbow.position.y * arm.wrist.position.y);
+  const segmentProduct = Math.hypot(arm.elbow.position.x, arm.elbow.position.y)
+    * Math.hypot(arm.wrist.position.x, arm.wrist.position.y);
+  const targetCosine = Math.cos(THREE.MathUtils.degToRad(targetFlexionDegrees));
+  const rotationCosine = THREE.MathUtils.clamp(
+    (segmentProduct * targetCosine - horizontalProduct) / verticalProduct,
+    -1,
+    1,
+  );
+  return Math.acos(rotationCosine);
+}
+
 function keepRigAboveFloor(rig) {
   const bottom = getRigBottom(rig);
   if (bottom === null || bottom >= CHARACTER_GROUND_CLEARANCE) return 0;
@@ -441,35 +471,13 @@ function keepRigAboveFloor(rig) {
   return correction;
 }
 
-function getWorkoutMotion(name = '') {
-  const exercise = name.toLocaleLowerCase();
-  if (/chống đẩy.*tường|wall push-up/.test(exercise)) return 'wall-pushup';
-  if (/pike push-up|giữ tư thế pike/.test(exercise)) return 'pike';
-  if (/plank nghiêng|side plank/.test(exercise)) return 'side-plank';
-  if (/clamshell|nâng chân nằm nghiêng/.test(exercise)) return 'side-lying';
-  if (/xoay ngoài vai nằm nghiêng/.test(exercise)) return 'side-lying';
-  if (/chống đẩy|push-up/.test(exercise)) return 'pushup';
-  if (/plank|mountain climber|bear plank|chạm vai plank|plank lên xuống/.test(exercise)) return 'plank';
-  if (/ép ngực nằm|fly ngực nằm|pullover nằm|duỗi tay sau nằm/.test(exercise)) return 'supine-upper';
-  if (/gập bụng|dead bug|chạm mũi chân|chạm gót|đá chân|hollow|co gối ngồi|gập bụng chữ v/.test(exercise)) return 'supine-core';
-  if (/glute bridge|cuộn gân kheo|nằm nghiêng/.test(exercise)) return 'supine-legs';
-  if (/bird dog|mèo-bò|đá chân sau|mở gối ngang|tư thế em bé/.test(exercise)) return 'quadruped';
-  if (/superman|reverse snow angel|nằm sấp|prone cobra|bơi trên sàn|kéo khuỷu nằm sấp/.test(exercise)) return 'prone';
-  if (/squat|lunge|split squat|bước lên|ngồi dựa tường|nhón gót|đi bộ gót/.test(exercise)) return 'legs';
-  if (/hip hinge|gập hông|kéo .* cúi người|kéo ba lô|kéo chai nước cúi/.test(exercise)) return 'hinge';
-  if (/curl|cuốn|gập cổ tay|duỗi cổ tay|đá tay sau|duỗi tay sau|dip/.test(exercise)) return 'arms';
-  if (/vai|nâng tay|đẩy vai|wall angel|trượt tay|giữ tay chữ t|xoay vòng|kéo khăn qua đầu/.test(exercise)) return 'shoulders';
-  if (/kéo khăn|kéo ba lô|ép bả vai|kéo chai nước|kéo khuỷu/.test(exercise)) return 'back';
-  return 'standing';
-}
-
 function animateWorkoutRig(rig, animation, camera, controls) {
   const exercise = animation.animationExercise || '';
-  const motion = getWorkoutMotion(exercise);
   const animationConfig = animation.animationConfig || {};
+  const motion = animationConfig.motion || getExerciseMotionProfile(exercise).motion;
   const phase = ((animation.animationPhase % 1) + 1) % 1;
   const movement = animation.animationEnabled
-    ? animation.animationHold ? 1 : 0.5 - 0.5 * Math.cos(phase * Math.PI * 2)
+    ? animation.animationHold ? 1 : getMovementProgress(phase, animationConfig.cycle?.eccentricFraction)
     : 0;
   const alternating = Math.floor(animation.animationProgress) % 2 === 0 ? 0 : 1;
   const leftRight = (index) => (index === alternating ? 1 : 0);
@@ -487,8 +495,8 @@ function animateWorkoutRig(rig, animation, camera, controls) {
       const facing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), isSupine ? -Math.PI / 2 : Math.PI / 2);
       rig.root.quaternion.copy(facing).multiply(horizontal);
     }
-  } else if (motion === 'wall-pushup' && animationConfig.bodyFloorDegrees) {
-    const lean = THREE.MathUtils.degToRad(90 - animationConfig.bodyFloorDegrees);
+  } else if (motion === 'wall-pushup' && animationConfig.angles?.bodyFloorDegrees) {
+    const lean = THREE.MathUtils.degToRad(90 - animationConfig.angles.bodyFloorDegrees);
     rig.root.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), lean);
   }
   rig.floor.visible = false;
@@ -538,11 +546,14 @@ function animateWorkoutRig(rig, animation, camera, controls) {
   });
 
   if (motion === 'wall-pushup') {
-    rig.arms.forEach(({ shoulder, elbow, wrist }) => {
+    rig.arms.forEach((arm) => {
+      const { shoulder, elbow, wrist } = arm;
       shoulder.rotation.x = -0.78;
       shoulder.rotation.z = (shoulder.position.x < 0 ? -1 : 1)
-        * THREE.MathUtils.degToRad(animationConfig.elbowFlareDegrees || 38);
-      elbow.rotation.x = movement * THREE.MathUtils.degToRad(animationConfig.elbowBottomDegrees || 82);
+        * THREE.MathUtils.degToRad(animationConfig.angles?.elbowFlareDegrees || 38);
+      const topAngle = animationConfig.angles?.elbowTopDegrees || 0;
+      const bottomAngle = animationConfig.angles?.elbowBottomDegrees || 82;
+      elbow.rotation.x = getElbowRotationForFlexion(arm, topAngle + (bottomAngle - topAngle) * movement);
       wrist.rotation.x = -0.12;
     });
   } else if (motion === 'legs') {
@@ -594,12 +605,19 @@ function animateWorkoutRig(rig, animation, camera, controls) {
     if (/gập bụng nghiêng đứng/.test(exercise)) rig.torso.rotation.z = movement * 0.13;
   } else if (motion === 'pushup' || motion === 'plank' || motion === 'side-plank' || motion === 'pike') {
     const push = motion === 'pushup' || /chống đẩy bả vai|plank lên xuống/.test(exercise);
-    const elbowBottomAngle = THREE.MathUtils.degToRad(animationConfig.elbowBottomDegrees || 85);
-    const elbowFlareAngle = THREE.MathUtils.degToRad(animationConfig.elbowFlareDegrees || 40);
-    rig.arms.forEach(({ shoulder, elbow, wrist }) => {
+    const elbowTopAngle = THREE.MathUtils.degToRad(animationConfig.angles?.elbowTopDegrees || 0);
+    const elbowBottomAngle = THREE.MathUtils.degToRad(animationConfig.angles?.elbowBottomDegrees || 85);
+    const elbowFlareAngle = THREE.MathUtils.degToRad(animationConfig.angles?.elbowFlareDegrees || 40);
+    rig.arms.forEach((arm) => {
+      const { shoulder, elbow, wrist } = arm;
       shoulder.rotation.x = isProne ? -Math.PI / 2 : -1.2;
       if (push) shoulder.rotation.z = (shoulder.position.x < 0 ? -1 : 1) * elbowFlareAngle;
-      elbow.rotation.x = push ? movement * elbowBottomAngle : 0;
+      elbow.rotation.x = push
+        ? getElbowRotationForFlexion(
+          arm,
+          THREE.MathUtils.radToDeg(elbowTopAngle + (elbowBottomAngle - elbowTopAngle) * movement),
+        )
+        : 0;
       wrist.rotation.x = isProne ? -0.16 : 0;
     });
     if (motion === 'pike') {
@@ -686,6 +704,41 @@ function animateWorkoutRig(rig, animation, camera, controls) {
     rig.legs.forEach(({ hip }, index) => {
       hip.rotation.x = /bơi trên sàn/.test(exercise) && leftRight(index) ? -movement * 0.34 : 0;
     });
+  }
+
+  if (import.meta.env.DEV && animationConfig.validation && (movement < 0.001 || movement > 0.999)) {
+    const pose = movement < 0.001 ? 'top' : 'bottom';
+    const checkKey = `${exercise}:${pose}`;
+    if (!reportedPoseChecks.has(checkKey)) {
+      reportedPoseChecks.add(checkKey);
+      rig.root.updateMatrixWorld(true);
+      const elbowFlexionDegrees = rig.arms.map(({ shoulder, elbow, wrist }) => {
+        const shoulderPosition = shoulder.getWorldPosition(new THREE.Vector3());
+        const elbowPosition = elbow.getWorldPosition(new THREE.Vector3());
+        const wristPosition = wrist.getWorldPosition(new THREE.Vector3());
+        const upperArm = shoulderPosition.sub(elbowPosition).normalize();
+        const forearm = wristPosition.sub(elbowPosition).normalize();
+        return 180 - THREE.MathUtils.radToDeg(upperArm.angleTo(forearm));
+      }).reduce((sum, angle) => sum + angle, 0) / rig.arms.length;
+      const pelvisPosition = rig.pelvis.getWorldPosition(new THREE.Vector3());
+      const neckPosition = rig.neck.getWorldPosition(new THREE.Vector3());
+      const bodyAxis = neckPosition.sub(pelvisPosition);
+      const bodyFloorDegrees = THREE.MathUtils.radToDeg(
+        Math.atan2(Math.abs(bodyAxis.y), Math.hypot(bodyAxis.x, bodyAxis.z)),
+      );
+      const elbowRange = pose === 'top'
+        ? animationConfig.validation.elbowTopRange
+        : animationConfig.validation.elbowBottomRange;
+      const checks = {
+        elbowFlexionDegrees: elbowFlexionDegrees >= elbowRange[0] && elbowFlexionDegrees <= elbowRange[1],
+        bodyFloorDegrees: bodyFloorDegrees >= animationConfig.validation.bodyFloorRange[0]
+          && bodyFloorDegrees <= animationConfig.validation.bodyFloorRange[1],
+      };
+      console.info(
+        `[FITBODY pose validation] ${exercise} ${pose}: elbow ${elbowFlexionDegrees.toFixed(1)} deg ${checks.elbowFlexionDegrees ? 'PASS' : 'FAIL'}, `
+        + `body ${bodyFloorDegrees.toFixed(1)} deg ${checks.bodyFloorDegrees ? 'PASS' : 'FAIL'}`,
+      );
+    }
   }
 
   const targetY = lying ? 1.05 : 3.25;
@@ -816,9 +869,7 @@ function HumanModel3D({
 
     if (rig) {
       async function initializePhysics() {
-        const rapierModule = await import('@dimforge/rapier3d-compat');
-        const RAPIER = rapierModule.default;
-        await RAPIER.init();
+        const RAPIER = await loadRapier();
         if (disposed) return;
 
         const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
