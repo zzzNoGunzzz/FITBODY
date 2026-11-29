@@ -72,6 +72,13 @@ test('double-submit CSRF requires matching cookie and header', () => {
   assert.equal(rejectedResponse.statusCode, 403);
 });
 
+test('malformed cookies are treated as absent', () => {
+  assert.equal(
+    security.readCookie({ headers: { cookie: 'fitbody.csrf=%' } }, 'fitbody.csrf'),
+    '',
+  );
+});
+
 test('CSRF rejects untrusted request origins', () => {
   const token = security.randomToken();
   const response = responseStub();

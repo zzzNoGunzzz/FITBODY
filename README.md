@@ -27,13 +27,15 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 Vercel dùng `index.js` làm Express Function; Vite build frontend vào `public/` để Vercel phục vụ qua CDN. `vercel.json` đã chọn Express và gọi build frontend.
 
 1. Liên kết repo/project với Vercel, sau đó cấu hình biến môi trường cho **Preview** và **Production**.
-2. Cần `DATABASE_URL` (PostgreSQL hỗ trợ TLS) và `AUTH_ENCRYPTION_KEY` trong cả hai môi trường. Tạo khóa mới cho từng môi trường bằng lệnh bên trên. Mặc định API dùng tối đa 2 kết nối PostgreSQL mỗi function; dùng connection string có pooling nếu nhà cung cấp hỗ trợ.
+2. Cần `DATABASE_URL` (PostgreSQL hỗ trợ TLS) và `AUTH_ENCRYPTION_KEY` trong cả hai môi trường. Giữ khóa ổn định để giải mã TOTP; nếu Preview và Production dùng chung database thì phải dùng cùng khóa. Mặc định API dùng tối đa 2 kết nối PostgreSQL mỗi function; dùng connection string có pooling nếu nhà cung cấp hỗ trợ.
 3. Với Production, đặt thêm `APP_ORIGIN=https://<domain>` và SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) để bật đăng ký/xác minh email và đặt lại mật khẩu. Preview tự dùng host deployment hiện tại; email không hoạt động nếu chưa cấu hình SMTP.
 4. Google OAuth là tùy chọn: đặt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và `GOOGLE_CALLBACK_URL=https://<domain>/api/auth/google/callback`; đăng ký callback này trong Google Cloud Console.
 5. Chạy `npm run db:migrate` một lần với `DATABASE_URL` của database đích trước khi dùng API. PostgreSQL phải cho phép kết nối TLS từ Vercel.
 6. Deploy Preview để xác minh, rồi kiểm tra `/api/health`, đăng ký/xác minh email, đăng nhập, 2FA và lưu dữ liệu. Chỉ đưa Production lên khi đã cấu hình đủ biến môi trường.
 
 Không commit secret hoặc đặt `PGSSLMODE=disable` trên Vercel. Vercel và PostgreSQL phải có kết nối mạng tới nhau; ưu tiên database có endpoint pooling và truy cập TLS.
+
+Preview và Production hiện dùng chung `DATABASE_URL`; không dùng dữ liệu production trong Preview. Tách database/branch trước khi đưa Production vào sử dụng. Preview branching tự động của Neon cần deployment gắn với Git branch; deploy trực tiếp bằng CLI không tạo branch riêng.
 
 ### Cấu hình SMTP bằng Resend
 
@@ -52,6 +54,7 @@ Không commit secret hoặc đặt `PGSSLMODE=disable` trên Vercel. Vercel và 
 ## Lưu ý bảo mật và chuyển đổi dữ liệu
 
 - Session ID là token ngẫu nhiên trong cookie `HttpOnly`; database chỉ lưu hash token. Cookie `Secure` được bật production; POST/PUT/DELETE cần CSRF double-submit token và origin hợp lệ.
+- Bộ đếm giới hạn đăng nhập/khôi phục được lưu bằng hash trong PostgreSQL để dùng chung giữa các Vercel Function instances.
 - Mật khẩu phải dài 12–128 ký tự, được băm Argon2id. Email xác minh hết hạn sau 24 giờ, đặt lại mật khẩu sau 1 giờ; token dùng một lần.
 - Khóa TOTP được mã hóa AES-256-GCM; mã khôi phục chỉ hiện lúc tạo và được lưu dưới dạng hash. Lưu chúng an toàn trước khi đóng màn hình.
 - Profile Google, xác minh email, đặt lại mật khẩu và đăng ký cần cấu hình OAuth/SMTP thực. Server trả lỗi cấu hình rõ ràng thay vì giả lập thành công.

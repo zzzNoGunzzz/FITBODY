@@ -27,7 +27,11 @@ export function readCookie(request, name) {
   for (const cookie of rawCookies.split(';')) {
     const separator = cookie.indexOf('=');
     if (separator < 0 || cookie.slice(0, separator).trim() !== name) continue;
-    return decodeURIComponent(cookie.slice(separator + 1).trim());
+    try {
+      return decodeURIComponent(cookie.slice(separator + 1).trim());
+    } catch {
+      return '';
+    }
   }
   return '';
 }

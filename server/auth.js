@@ -7,6 +7,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { pool } from './db.js';
 import { sendAccountEmail } from './mail.js';
 import { appOrigin } from './config.js';
+import PostgresRateLimitStore from './postgres-rate-limit-store.js';
 import {
   clearAuthCookies,
   createId,
@@ -22,8 +23,20 @@ import {
 } from './security.js';
 
 const router = Router();
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
-const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: new PostgresRateLimitStore('login'),
+});
+const recoveryLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: new PostgresRateLimitStore('recovery'),
+});
 const googleClient = new OAuth2Client(
   process.env.GOOGLE_CLIENT_ID,
   process.env.GOOGLE_CLIENT_SECRET,

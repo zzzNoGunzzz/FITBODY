@@ -57,3 +57,10 @@ CREATE TABLE IF NOT EXISTS account_data (
   data jsonb NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS auth_rate_limits (
+  key_hash char(64) PRIMARY KEY,
+  hit_count integer NOT NULL CHECK (hit_count >= 0),
+  reset_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS auth_rate_limits_reset_at_idx ON auth_rate_limits(reset_at);
