@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Home, Lock, LogOut, Mail, Monitor, Move, Phone, Plus, Search, Settings, Shield, Shirt, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
+import { apiRequest } from './api.js';
 import Dashboard from './Dashboard.jsx';
 import HumanModel3D from './HumanModel3D.jsx';
 import WorkoutHistory from './WorkoutHistory.jsx';
@@ -227,12 +228,17 @@ function getWorkoutStats(history) {
 
 function App() {
   const [selectedId, setSelectedId] = useState('chest');
-  const [currentUser, setCurrentUser] = useState(() => JSON.parse(localStorage.getItem('fitbody-user') || 'null'));
+  const [currentUser, setCurrentUser] = useState(null);
   const [authModal, setAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [showPassword, setShowPassword] = useState(false);
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(() => localStorage.getItem('fitbody-2fa') === 'true');
-  const [linkedAccounts, setLinkedAccounts] = useState(() => JSON.parse(localStorage.getItem('fitbody-linked-accounts') || '["Google"]'));
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authChallenge, setAuthChallenge] = useState(null);
+  const [resetToken, setResetToken] = useState('');
+  const [totpSetup, setTotpSetup] = useState(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState([]);
+  const [sessions, setSessions] = useState([]);
   const [outfit, setOutfit] = useState(() => {
     const storedOutfit = localStorage.getItem('fitbody-outfit-style-v2');
     return OUTFITS.some((item) => item.id === storedOutfit) ? storedOutfit : OUTFITS[0].id;
@@ -248,6 +254,8 @@ function App() {
   const [activeNav, setActiveNav] = useState('Tổng quan');
   const [returnNav, setReturnNav] = useState('Tổng quan');
   const [filter, setFilter] = useState('Tất cả');
+  const cloudUserIdRef = useRef(null);
+  const cloudSyncTimerRef = useRef(null);
   const selectedGroup = GROUPS.find((group) => group.id === selectedId) || GROUPS[0];
   const weeklyStats = useMemo(() => getWorkoutStats(history), [history]);
   const exercises = useMemo(() => selectedGroup.exercises.filter((exercise) => {
@@ -255,6 +263,23 @@ function App() {
     const matchesLevel = filter === 'Tất cả' || exercise.level === filter;
     return matchesText && matchesLevel;
   }), [selectedGroup, query, filter]);
+
+  async function hydrateAccount(user) {
+    const remote = await apiRequest('/account-data');
+    if (remote.hasData) {
+      setSaved(remote.data.saved || []);
+      setHistory(remote.data.history || []);
+      setActiveSession(remote.data.activeSession || null);
+      if (OUTFITS.some((item) => item.id === remote.data.outfit)) setOutfit(remote.data.outfit);
+    } else {
+      await apiRequest('/account-data', {
+        method: 'PUT',
+        body: { saved, history, activeSession, outfit },
+      });
+    }
+    cloudUserIdRef.current = user.id;
+    setCurrentUser(user);
+  }
 
   useEffect(() => { localStorage.setItem('fitbody-workout', JSON.stringify(saved)); }, [saved]);
   useEffect(() => { localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history)); }, [history]);
@@ -264,9 +289,66 @@ function App() {
   }, [activeSession]);
   useEffect(() => { localStorage.setItem('fitbody-outfit-style-v2', outfit); }, [outfit]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
-  useEffect(() => { if (currentUser) localStorage.setItem('fitbody-user', JSON.stringify(currentUser)); else localStorage.removeItem('fitbody-user'); }, [currentUser]);
-  useEffect(() => { localStorage.setItem('fitbody-2fa', String(twoFactorEnabled)); }, [twoFactorEnabled]);
-  useEffect(() => { localStorage.setItem('fitbody-linked-accounts', JSON.stringify(linkedAccounts)); }, [linkedAccounts]);
+  useEffect(() => {
+    let active = true;
+    async function initializeAccount() {
+      try {
+        const { user } = await apiRequest('/auth/me');
+        if (user && active) await hydrateAccount(user);
+      } catch (error) {
+        if (active) setToast(error.message);
+      }
+    }
+    const params = new URLSearchParams(window.location.search);
+    const emailToken = params.get('verifyEmail');
+    const passwordToken = params.get('resetPassword');
+    const authResult = params.get('auth');
+    if (emailToken) {
+      setAuthModal(true);
+      setAuthMode('login');
+      apiRequest('/auth/verify-email', { method: 'POST', body: { token: emailToken } })
+        .then((result) => setToast(result.message))
+        .catch((error) => setToast(error.message));
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (passwordToken) {
+      setResetToken(passwordToken);
+      setAuthMode('reset-password');
+      setAuthModal(true);
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (authResult === 'google-2fa') {
+      setAuthChallenge('google-cookie');
+      setAuthMode('two-factor');
+      setAuthModal(true);
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (authResult) {
+      setToast(authResult === 'google-success' ? 'Đăng nhập Google thành công.' : 'Không thể xác thực tài khoản Google.');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+    void initializeAccount();
+    return () => {
+      active = false;
+      window.clearTimeout(cloudSyncTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser?.id || cloudUserIdRef.current !== currentUser.id) return undefined;
+    window.clearTimeout(cloudSyncTimerRef.current);
+    cloudSyncTimerRef.current = window.setTimeout(() => {
+      apiRequest('/account-data', {
+        method: 'PUT',
+        body: { saved, history, activeSession, outfit },
+      }).catch((error) => setToast(error.message));
+    }, 900);
+    return () => window.clearTimeout(cloudSyncTimerRef.current);
+  }, [activeSession, currentUser?.id, history, outfit, saved]);
+
+  useEffect(() => {
+    if (activeNav !== 'Cài đặt' || !currentUser) return;
+    apiRequest('/auth/sessions')
+      .then(({ sessions: activeSessions }) => setSessions(activeSessions))
+      .catch((error) => setToast(error.message));
+  }, [activeNav, currentUser]);
   useEffect(() => {
     if (!selectedExercise && !showOutfitModal && !authModal) return undefined;
     function closeOnEscape(event) {
@@ -366,89 +448,184 @@ function App() {
 
   function openAuth(mode = 'login') {
     setAuthMode(mode);
+    setAuthChallenge(null);
     setAuthModal(true);
   }
 
-  function submitAuth(event) {
+  async function submitAuth(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const name = String(form.get('name') || '').trim();
     const email = String(form.get('email') || '').trim().toLowerCase();
     const password = String(form.get('password') || '');
     const phone = String(form.get('phone') || '').trim();
-
-    if (authMode === 'change-password') {
-      const confirmPassword = String(form.get('confirmPassword') || '');
-      if (password.length < 6 || password !== confirmPassword) {
-        setToast(password.length < 6 ? 'Mật khẩu mới cần ít nhất 6 ký tự' : 'Mật khẩu xác nhận không khớp');
-        return;
+    const confirmPassword = String(form.get('confirmPassword') || '');
+    setAuthBusy(true);
+    try {
+      if (authMode === 'register') {
+        const result = await apiRequest('/auth/register', {
+          method: 'POST',
+          body: { name, email, phone, password },
+        });
+        setAuthMode('login');
+        setToast(result.message);
+      } else if (authMode === 'login') {
+        const result = await apiRequest('/auth/login', { method: 'POST', body: { email, password } });
+        if (result.requiresTwoFactor) {
+          setAuthChallenge(result.challengeToken);
+          setAuthMode('two-factor');
+        } else {
+          await hydrateAccount(result.user);
+          setAuthModal(false);
+          setToast('Đăng nhập thành công.');
+        }
+      } else if (authMode === 'verify-email') {
+        const result = await apiRequest('/auth/resend-verification', { method: 'POST', body: { email } });
+        setAuthMode('login');
+        setToast(result.message);
+      } else if (authMode === 'forgot-password') {
+        const result = await apiRequest('/auth/password/forgot', { method: 'POST', body: { email } });
+        setToast(result.message);
+      } else if (authMode === 'reset-password') {
+        if (password !== confirmPassword) throw new Error('Mật khẩu xác nhận không khớp.');
+        const result = await apiRequest('/auth/password/reset', {
+          method: 'POST',
+          body: { token: resetToken, password },
+        });
+        setResetToken('');
+        setAuthMode('login');
+        setToast(result.message);
+      } else if (authMode === 'change-password') {
+        if (password !== confirmPassword) throw new Error('Mật khẩu xác nhận không khớp.');
+        const result = await apiRequest('/auth/password/change', {
+          method: 'POST',
+          body: { currentPassword: String(form.get('currentPassword') || ''), newPassword: password },
+        });
+        setAuthModal(false);
+        setToast(result.message);
+      } else if (authMode === 'two-factor') {
+        const isGoogleChallenge = authChallenge === 'google-cookie';
+        const result = await apiRequest(isGoogleChallenge ? '/auth/google/2fa' : '/auth/login/2fa', {
+          method: 'POST',
+          body: isGoogleChallenge
+            ? { code: String(form.get('code') || '') }
+            : { challengeToken: authChallenge, code: String(form.get('code') || '') },
+        });
+        await hydrateAccount(result.user);
+        setAuthModal(false);
+        setAuthChallenge(null);
+        setToast('Đăng nhập thành công.');
       }
-      if (currentUser?.provider === 'Email') {
-        const accounts = JSON.parse(localStorage.getItem('fitbody-accounts') || '[]');
-        localStorage.setItem('fitbody-accounts', JSON.stringify(accounts.map((account) => account.email === currentUser.email ? { ...account, password } : account)));
-      }
-      setAuthModal(false);
-      setToast('Đã đổi mật khẩu');
-      return;
+    } catch (error) {
+      if (error.code === 'email_not_verified') setAuthMode('verify-email');
+      setToast(error.message);
+    } finally {
+      setAuthBusy(false);
     }
-
-    if (authMode === 'register') {
-      if (!name || !email || !password) {
-        setToast('Vui lòng nhập đầy đủ họ tên, email và mật khẩu');
-        return;
-      }
-      const accounts = JSON.parse(localStorage.getItem('fitbody-accounts') || '[]');
-      if (accounts.some((account) => account.email === email)) {
-        setToast('Email này đã được đăng ký');
-        return;
-      }
-      const account = { name, email, phone, password };
-      localStorage.setItem('fitbody-accounts', JSON.stringify([...accounts, account]));
-      setCurrentUser({ name, email, phone, avatar: name.charAt(0).toUpperCase(), provider: 'Email' });
-      setAuthModal(false);
-      setToast('Tạo tài khoản thành công');
-      return;
-    }
-
-    const accounts = JSON.parse(localStorage.getItem('fitbody-accounts') || '[]');
-    const account = accounts.find((item) => item.email === email && item.password === password);
-    if (!account) {
-      setToast('Email hoặc mật khẩu không đúng');
-      return;
-    }
-    setCurrentUser({ name: account.name, email: account.email, phone: account.phone || '', avatar: account.name.charAt(0).toUpperCase(), provider: 'Email' });
-    setAuthModal(false);
-    setToast('Đăng nhập thành công');
   }
 
   function loginWithGoogle() {
-    const googleUser = {
-      name: 'Người dùng Google',
-      email: 'google.user@gmail.com',
-      phone: '',
-      avatar: 'G',
-      provider: 'Google',
-    };
-    setCurrentUser(googleUser);
-    if (!linkedAccounts.includes('Google')) setLinkedAccounts((previous) => [...previous, 'Google']);
-    setAuthModal(false);
-    setToast('Đã đăng nhập bằng Google');
+    window.location.assign('/api/auth/google/start');
   }
 
-  function logout() {
+  async function logout() {
+    cloudUserIdRef.current = null;
+    window.clearTimeout(cloudSyncTimerRef.current);
+    try {
+      await apiRequest('/auth/logout', { method: 'POST' });
+    } catch (error) {
+      setToast(error.message);
+    }
     setCurrentUser(null);
+    setSaved([]);
+    setHistory([]);
+    setActiveSession(null);
+    setSessions([]);
     setActiveNav('Tổng quan');
-    setToast('Đã đăng xuất');
+    setToast('Đã đăng xuất.');
+  }
+
+  async function saveProfile() {
+    try {
+      const { user } = await apiRequest('/auth/profile', {
+        method: 'PUT',
+        body: { name: currentUser.name, phone: currentUser.phone || '' },
+      });
+      setCurrentUser(user);
+      setToast('Đã lưu thông tin cá nhân.');
+    } catch (error) {
+      setToast(error.message);
+    }
+  }
+
+  async function startTotpSetup() {
+    try {
+      const result = await apiRequest('/auth/totp/setup', { method: 'POST', body: {} });
+      setTotpSetup(result);
+      setTotpCode('');
+    } catch (error) {
+      setToast(error.message);
+    }
+  }
+
+  async function confirmTotpSetup(event) {
+    event.preventDefault();
+    try {
+      const result = await apiRequest('/auth/totp/confirm', { method: 'POST', body: { code: totpCode } });
+      setRecoveryCodes(result.recoveryCodes);
+      setTotpSetup(null);
+      setTotpCode('');
+      setCurrentUser((user) => ({ ...user, twoFactorEnabled: true }));
+      setToast('Đã bật xác thực hai bước. Hãy lưu mã khôi phục.');
+    } catch (error) {
+      setToast(error.message);
+    }
+  }
+
+  async function disableTotp() {
+    try {
+      const result = await apiRequest('/auth/totp/disable', { method: 'POST', body: { code: totpCode } });
+      setCurrentUser((user) => ({ ...user, twoFactorEnabled: false }));
+      setTotpCode('');
+      setToast(result.message);
+    } catch (error) {
+      setToast(error.message);
+    }
+  }
+
+  async function revokeOtherSessions() {
+    try {
+      const result = await apiRequest('/auth/sessions/revoke-others', { method: 'POST', body: {} });
+      const { sessions: activeSessions } = await apiRequest('/auth/sessions');
+      setSessions(activeSessions);
+      setToast(`${result.message} (${result.revoked})`);
+    } catch (error) {
+      setToast(error.message);
+    }
+  }
+
+  async function revokeAllSessions() {
+    try {
+      await apiRequest('/auth/sessions/revoke-all', { method: 'POST', body: {} });
+    } catch (error) {
+      setToast(error.message);
+    }
+    cloudUserIdRef.current = null;
+    setCurrentUser(null);
+    setSaved([]);
+    setHistory([]);
+    setActiveSession(null);
+    setSessions([]);
+    setActiveNav('Tổng quan');
+    setToast('Đã đăng xuất khỏi tất cả thiết bị.');
   }
 
   function updateProfile(field, value) {
-    setCurrentUser((previous) => ({ ...previous, [field]: value, avatar: field === 'name' ? value.trim().charAt(0).toUpperCase() || 'U' : previous.avatar }));
-  }
-
-  function toggleLinkedAccount(provider) {
-    setLinkedAccounts((previous) => previous.includes(provider)
-      ? previous.filter((item) => item !== provider)
-      : [...previous, provider]);
+    setCurrentUser((previous) => ({
+      ...previous,
+      [field]: value,
+      avatar: field === 'name' ? value.trim().charAt(0).toUpperCase() || 'U' : previous.avatar,
+    }));
   }
 
   return <div className="app-shell">
@@ -498,24 +675,64 @@ function App() {
                   <div className="profile-photo"><div className="profile-photo-avatar">{currentUser.avatar}</div><button onClick={() => setToast('Tính năng tải ảnh sẽ được bổ sung')}><Plus size={14} /> Đổi ảnh</button></div>
                   <div className="profile-fields">
                     <label><span>Tên hiển thị</span><div className="settings-input"><User size={15} /><input value={currentUser.name || ''} onChange={(event) => updateProfile('name', event.target.value)} /></div></label>
-                    <label><span>Email</span><div className="settings-input"><Mail size={15} /><input value={currentUser.email || ''} onChange={(event) => updateProfile('email', event.target.value)} /></div></label>
+                    <label><span>Email {currentUser.emailVerified ? '· Đã xác minh' : '· Chưa xác minh'}</span><div className="settings-input"><Mail size={15} /><input value={currentUser.email || ''} readOnly /></div></label>
                     <label><span>Số điện thoại</span><div className="settings-input"><Phone size={15} /><input value={currentUser.phone || ''} onChange={(event) => updateProfile('phone', event.target.value)} placeholder="Chưa cập nhật" /></div></label>
                   </div>
                 </div>
-                <div className="settings-card-actions"><button className="primary-settings-button" onClick={() => setToast('Đã lưu thông tin cá nhân')}>Lưu thay đổi</button></div>
+                <div className="settings-card-actions"><button className="primary-settings-button" onClick={saveProfile}>Lưu thay đổi</button></div>
               </section>
 
               <section className="settings-card">
                 <div className="settings-card-heading"><div><span className="settings-card-icon"><Shield size={18} /></span><div><h2>Bảo mật đăng nhập</h2><p>Mật khẩu, xác thực và thiết bị truy cập</p></div></div></div>
                 <div className="security-list">
-                  <button className="security-row" onClick={() => openAuth('change-password')}><span className="security-row-icon"><Lock size={17} /></span><span><strong>Đổi mật khẩu</strong><small>Cập nhật mật khẩu đăng nhập</small></span><ChevronRight size={16} /></button>
-                  <button className="security-row" onClick={() => { setTwoFactorEnabled((value) => !value); setToast(twoFactorEnabled ? 'Đã tắt xác thực 2 yếu tố' : 'Đã bật xác thực 2 yếu tố'); }}><span className="security-row-icon"><Shield size={17} /></span><span><strong>Xác thực 2 yếu tố (2FA)</strong><small>{twoFactorEnabled ? 'Đang bật bảo vệ hai lớp' : 'Chưa bật bảo vệ hai lớp'}</small></span><span className={`toggle ${twoFactorEnabled ? 'on' : ''}`}><i /></span></button>
-                  <button className="security-row" onClick={() => setToast('Thiết bị này đang đăng nhập hiện tại')}><span className="security-row-icon"><Monitor size={17} /></span><span><strong>Thiết bị đang đăng nhập</strong><small>Windows · Chrome · Phiên hiện tại</small></span><span className="device-status">Đang hoạt động</span></button>
+                  {currentUser.providers.includes('Email') && <button className="security-row" onClick={() => openAuth('change-password')}><span className="security-row-icon"><Lock size={17} /></span><span><strong>Đổi mật khẩu</strong><small>Mật khẩu được băm Argon2id trên máy chủ</small></span><ChevronRight size={16} /></button>}
+                  <div className="security-row">
+                    <span className="security-row-icon"><Shield size={17} /></span>
+                    <span><strong>Xác thực 2 yếu tố (2FA)</strong><small>{currentUser.twoFactorEnabled ? 'Đang bật bằng ứng dụng Authenticator' : 'Bảo vệ bằng mã TOTP và mã khôi phục'}</small></span>
+                    {!currentUser.twoFactorEnabled && <button className="security-action-button" onClick={startTotpSetup}>Thiết lập</button>}
+                  </div>
+                  {totpSetup && <div className="totp-setup">
+                    <img src={totpSetup.qrCode} alt="QR code thiết lập ứng dụng Authenticator" />
+                    <p>Quét mã bằng ứng dụng Authenticator. Nếu không quét được, nhập khóa: <code>{totpSetup.secret}</code></p>
+                    <form onSubmit={confirmTotpSetup}>
+                      <label><span>Mã 6 số trong ứng dụng</span><input value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required /></label>
+                      <button className="primary-settings-button" type="submit">Xác nhận và bật 2FA</button>
+                    </form>
+                  </div>}
+                  {currentUser.twoFactorEnabled && <div className="totp-disable">
+                    <label><span>Mã Authenticator để tắt 2FA</span><input value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} /></label>
+                    <button className="security-action-button" onClick={disableTotp}>Tắt 2FA</button>
+                  </div>}
+                  {recoveryCodes.length > 0 && <div className="recovery-codes">
+                    <strong>Mã khôi phục một lần — hãy lưu tại nơi an toàn</strong>
+                    <div>{recoveryCodes.map((code) => <code key={code}>{code}</code>)}</div>
+                    <button className="security-action-button" onClick={() => setRecoveryCodes([])}>Đã lưu mã khôi phục</button>
+                  </div>}
                 </div>
                 <div className="linked-section">
-                  <h3>Tài khoản mạng xã hội</h3>
-                  <div className="linked-grid">
-                    {['Google', 'Apple', 'Facebook'].map((provider) => <button key={provider} className="linked-account" onClick={() => toggleLinkedAccount(provider)}><span className={`social-mark ${provider.toLowerCase()}`}>{provider === 'Google' ? 'G' : provider === 'Apple' ? '●' : 'f'}</span><span><strong>{provider}</strong><small>{linkedAccounts.includes(provider) ? 'Đã liên kết' : 'Chưa liên kết'}</small></span><span className={linkedAccounts.includes(provider) ? 'linked-remove' : 'linked-add'}>{linkedAccounts.includes(provider) ? 'Hủy liên kết' : 'Liên kết'}</span></button>)}
+                  <h3>Đăng nhập liên kết</h3>
+                  <div className="linked-grid"><div className="linked-account"><span className="social-mark google">G</span><span><strong>Google</strong><small>{currentUser.providers.includes('Google') ? 'Đã liên kết' : 'Chưa liên kết'}</small></span></div></div>
+                </div>
+                <div className="linked-section">
+                  <h3>Phiên đăng nhập &amp; thiết bị</h3>
+                  <div className="session-list">
+                    {sessions.map((session) => <div className="session-item" key={session.id}>
+                      <Monitor size={17} />
+                      <span><strong>{session.userAgent || 'Thiết bị không xác định'} {session.current && '· Phiên hiện tại'}</strong><small>Hoạt động gần nhất: {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(session.lastSeenAt))}</small></span>
+                      {!session.current && <button className="security-action-button" onClick={async () => {
+                        try {
+                          await apiRequest(`/auth/sessions/${session.id}`, { method: 'DELETE' });
+                          setSessions((previous) => previous.filter((item) => item.id !== session.id));
+                        } catch (error) {
+                          setToast(error.message);
+                        }
+                      }}>Đăng xuất</button>}
+                    </div>)}
+                    {!sessions.length && <small className="session-empty">Chưa tải được thông tin phiên đăng nhập.</small>}
+                  </div>
+                  <div className="settings-card-actions">
+                    <button className="security-action-button" onClick={revokeOtherSessions}>Đăng xuất thiết bị khác</button>
+                    <button className="security-action-button danger" onClick={revokeAllSessions}>Đăng xuất tất cả thiết bị</button>
                   </div>
                 </div>
               </section>
@@ -554,29 +771,54 @@ function App() {
     {authModal && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthModal(false); }}>
       <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
         <button className="exercise-modal-close" onClick={() => setAuthModal(false)} aria-label="Đóng cửa sổ"><X size={19} /></button>
-        {authMode === 'change-password' ? <>
-          <div className="auth-brand"><div className="brand-mark"><Lock size={19} /></div><span>FITBODY</span></div>
-          <div className="auth-heading"><div className="section-kicker">BẢO MẬT TÀI KHOẢN</div><h2 id="auth-modal-title">Đổi mật khẩu</h2><p>Tạo mật khẩu mới dài ít nhất 6 ký tự.</p></div>
-          <form className="auth-form" onSubmit={submitAuth}>
-            <label><span>Mật khẩu mới</span><div className="auth-input"><Lock size={16} /><input name="password" type={showPassword ? 'text' : 'password'} placeholder="Nhập mật khẩu mới" /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
-            <label><span>Xác nhận mật khẩu mới</span><div className="auth-input"><Lock size={16} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} placeholder="Nhập lại mật khẩu mới" /></div></label>
-            <button className="auth-submit" type="submit">Cập nhật mật khẩu <ArrowRight size={16} /></button>
-          </form>
-        </> : <>
-          <div className="auth-brand"><div className="brand-mark"><Dumbbell size={19} strokeWidth={2.8} /></div><span>FITBODY</span></div>
-          <div className="auth-heading"><div className="section-kicker">{authMode === 'login' ? 'CHÀO MỪNG TRỞ LẠI' : 'BẮT ĐẦU CÙNG FITBODY'}</div><h2 id="auth-modal-title">{authMode === 'login' ? 'Đăng nhập tài khoản' : 'Tạo tài khoản mới'}</h2><p>{authMode === 'login' ? 'Tiếp tục hành trình rèn luyện của bạn.' : 'Lưu tiến độ tập luyện và đồng bộ trải nghiệm của bạn.'}</p></div>
-          {authMode === 'login' && <button className="google-button" type="button" onClick={loginWithGoogle}><span className="google-g">G</span> Tiếp tục với Google</button>}
-          {authMode === 'login' && <div className="auth-divider"><span />HOẶC<span /></div>}
-          <form className="auth-form" onSubmit={submitAuth}>
-            {authMode === 'register' && <label><span>Họ và tên</span><div className="auth-input"><User size={16} /><input name="name" type="text" placeholder="Nguyễn Văn A" /></div></label>}
-            <label><span>Email</span><div className="auth-input"><Mail size={16} /><input name="email" type="email" placeholder="ban@example.com" /></div></label>
-            {authMode === 'register' && <label><span>Số điện thoại <small>(không bắt buộc)</small></span><div className="auth-input"><Phone size={16} /><input name="phone" type="tel" placeholder="0901 234 567" /></div></label>}
-            <label><span>Mật khẩu</span><div className="auth-input"><Lock size={16} /><input name="password" type={showPassword ? 'text' : 'password'} placeholder={authMode === 'login' ? 'Nhập mật khẩu' : 'Tối thiểu 6 ký tự'} /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
-            {authMode === 'login' && <div className="auth-options"><label><input type="checkbox" /> Ghi nhớ đăng nhập</label><button type="button" onClick={() => setToast('Liên hệ hỗ trợ để đặt lại mật khẩu')}>Quên mật khẩu?</button></div>}
-            <button className="auth-submit" type="submit">{authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'} <ArrowRight size={16} /></button>
-          </form>
-          <div className="auth-switch">{authMode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'} <button type="button" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}</button></div>
-        </>}
+        <div className="auth-brand"><div className="brand-mark"><Dumbbell size={19} strokeWidth={2.8} /></div><span>FITBODY</span></div>
+        <div className="auth-heading">
+          <div className="section-kicker">{authMode === 'change-password' ? 'BẢO MẬT TÀI KHOẢN' : authMode === 'register' ? 'TẠO TÀI KHOẢN AN TOÀN' : 'ĐĂNG NHẬP AN TOÀN'}</div>
+          <h2 id="auth-modal-title">{({
+            login: 'Đăng nhập tài khoản',
+            register: 'Tạo tài khoản mới',
+            'change-password': 'Đổi mật khẩu',
+            'forgot-password': 'Quên mật khẩu?',
+            'reset-password': 'Đặt mật khẩu mới',
+            'verify-email': 'Xác minh email',
+            'two-factor': 'Xác thực hai bước',
+          })[authMode]}</h2>
+          <p>{({
+            login: 'Tiếp tục hành trình rèn luyện của bạn.',
+            register: 'Mật khẩu được bảo vệ bằng Argon2id. Xác minh email để kích hoạt tài khoản.',
+            'change-password': 'Nhập mật khẩu hiện tại và mật khẩu mới (tối thiểu 12 ký tự).',
+            'forgot-password': 'Nhập email của bạn. Nếu tài khoản tồn tại, chúng tôi sẽ gửi liên kết đặt lại.',
+            'reset-password': 'Liên kết đặt lại chỉ dùng một lần và có thời hạn.',
+            'verify-email': 'Nhập email đã đăng ký để gửi lại hướng dẫn xác minh.',
+            'two-factor': 'Nhập mã 6 số từ ứng dụng Authenticator hoặc một mã khôi phục.',
+          })[authMode]}</p>
+        </div>
+        {authMode === 'login' && <button className="google-button" type="button" onClick={loginWithGoogle}><span className="google-g">G</span> Tiếp tục với Google</button>}
+        {authMode === 'login' && <div className="auth-divider"><span />HOẶC<span /></div>}
+        <form className="auth-form" onSubmit={submitAuth}>
+          {authMode === 'register' && <label><span>Họ và tên</span><div className="auth-input"><User size={16} /><input name="name" type="text" autoComplete="name" minLength={1} maxLength={100} required /></div></label>}
+          {['login', 'register', 'forgot-password', 'verify-email'].includes(authMode) && <label><span>Email</span><div className="auth-input"><Mail size={16} /><input name="email" type="email" autoComplete="email" placeholder="ban@example.com" required /></div></label>}
+          {authMode === 'register' && <label><span>Số điện thoại <small>(không bắt buộc)</small></span><div className="auth-input"><Phone size={16} /><input name="phone" type="tel" autoComplete="tel" maxLength={32} placeholder="0901 234 567" /></div></label>}
+          {authMode === 'change-password' && <label><span>Mật khẩu hiện tại</span><div className="auth-input"><Lock size={16} /><input name="currentPassword" type="password" autoComplete="current-password" required /></div></label>}
+          {['login', 'register', 'reset-password', 'change-password'].includes(authMode) && <label><span>{authMode === 'change-password' || authMode === 'reset-password' ? 'Mật khẩu mới' : 'Mật khẩu'}</span><div className="auth-input"><Lock size={16} /><input name="password" type={showPassword ? 'text' : 'password'} autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} minLength={authMode === 'login' ? 1 : 12} maxLength={128} placeholder={authMode === 'login' ? 'Nhập mật khẩu' : 'Tối thiểu 12 ký tự'} required /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>}
+          {['reset-password', 'change-password'].includes(authMode) && <label><span>Xác nhận mật khẩu mới</span><div className="auth-input"><Lock size={16} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={12} maxLength={128} required /></div></label>}
+          {authMode === 'two-factor' && <label><span>Mã xác thực</span><div className="auth-input"><Shield size={16} /><input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={32} required /></div></label>}
+          {authMode === 'login' && <div className="auth-options"><span>Phiên đăng nhập được bảo vệ</span><button type="button" onClick={() => setAuthMode('forgot-password')}>Quên mật khẩu?</button></div>}
+          <button className="auth-submit" type="submit" disabled={authBusy}>
+            {authBusy ? 'Đang xử lý…' : ({
+              login: 'Đăng nhập',
+              register: 'Gửi email xác minh',
+              'change-password': 'Cập nhật mật khẩu',
+              'forgot-password': 'Gửi liên kết đặt lại',
+              'reset-password': 'Lưu mật khẩu mới',
+              'verify-email': 'Gửi lại email xác minh',
+              'two-factor': 'Xác nhận mã',
+            })[authMode]} <ArrowRight size={16} />
+          </button>
+        </form>
+        {['login', 'register'].includes(authMode)
+          ? <div className="auth-switch">{authMode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'} <button type="button" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}</button></div>
+          : <div className="auth-switch"><button type="button" onClick={() => { setAuthMode('login'); setAuthChallenge(null); }}>Quay lại đăng nhập</button></div>}
       </section>
     </div>}
     {showOutfitModal && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeOutfitModal(); }}>

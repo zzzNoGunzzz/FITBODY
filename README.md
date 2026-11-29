@@ -1,34 +1,43 @@
-# FITBODY — theo dõi tập luyện tại nhà
+# FITBODY
 
-Giao diện desktop-first được xây dựng với React + Vite. Trang Tổng quan theo dõi tiến độ tuần và giúp tiếp tục buổi tập; người dùng cũng có thể chọn nhóm cơ trên bản đồ cơ thể hoặc từ danh sách bài tập.
+Ứng dụng React/Vite có API Node.js/Express và PostgreSQL. API phục vụ luôn bản build frontend trên Azure App Service; phiên đăng nhập dùng cookie `HttpOnly`, CSRF token, giới hạn tốc độ, mật khẩu Argon2id, xác minh email, OAuth Google và TOTP 2FA. Hồ sơ, danh sách bài tập, lịch sử, buổi đang tập và trang phục được lưu theo tài khoản trong PostgreSQL.
 
-## Chạy ứng dụng
+## Chạy local
 
-Yêu cầu Node.js 18+.
+Yêu cầu Node.js 22+, PostgreSQL và một máy chủ SMTP để thử luồng đăng ký/xác minh email.
+
+1. Cài dependencies: `npm install`.
+2. Tạo database PostgreSQL `fitbody`.
+3. Sao chép `.env.example` thành `.env`; đặt `DATABASE_URL`, `PGSSLMODE=disable` cho PostgreSQL local và cấu hình SMTP.
+4. Chạy schema: `npm run db:migrate`.
+5. Chạy frontend và API: `npm run dev`. Vite dùng `http://localhost:5173`, API dùng cổng `3000`.
+
+Để thử Google OAuth, tạo OAuth client dạng Web và đặt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`. Callback local mặc định là `http://localhost:3000/api/auth/google/callback`; đăng ký URL này trong Google Cloud Console.
+
+Tạo khóa mã hóa TOTP 32 byte bằng Node.js:
 
 ```bash
-npm install
-npm run dev
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 ```
 
-Mở địa chỉ local mà Vite hiển thị trong terminal. Tạo bản build bằng `npm run build`.
+Đặt kết quả vào `AUTH_ENCRYPTION_KEY`. Không dùng lại khóa này ở môi trường khác và không commit `.env`.
 
-## Tính năng hiện tại
+## Triển khai Azure (chưa tự động provision/deploy)
 
-- Chọn nhóm cơ: ngực, vai, tay, bụng/core, chân và lưng.
-- Trang Tổng quan hiển thị kế hoạch hôm nay, số buổi và thời gian tập trong tuần, chuỗi duy trì, nhóm cơ gần nhất và danh sách tập tiếp nối nhanh.
-- Trình tập điều khiển nhân vật theo profile chuyển động nội bộ, đếm số lần/giây và số hiệp, nghỉ giữa hiệp, rồi chuyển sang bài tiếp theo; có thể tạm dừng, bỏ qua, thu nhỏ hoặc hủy. Profile hiện được định nghĩa cục bộ, chưa nhận phân tích từ dịch vụ AI bên ngoài.
-- Các profile lưu mục tiêu góc theo pha và dải dung sai để kiểm tra tư thế trong môi trường phát triển; hiện mới có kiểm tra góc khuỷu và trục thân cho hít đất thường và hít đất tường. Các giá trị là mốc dựng hình, không bảo đảm chính xác tuyệt đối cho mọi hình thể.
-- Nhân vật 3D tập luyện có khớp vai, khuỷu, cổ tay, hông, gối, cổ chân, các đốt ngón tay và ngón chân; ngón tay co nhẹ theo động tác nắm, ngón chân gập theo điểm tì và nhịp tập. Phòng tập dùng Rapier với gravity, collider sàn/tường/dụng cụ, controller có ma sát và mô phỏng bước cố định 60 Hz. Hoạt ảnh nhân vật vẫn là rig động học dựng thủ công, không phải mô phỏng sinh cơ học hay dữ liệu motion-capture, và không thay thế hướng dẫn kỹ thuật chuyên môn.
-- Buổi tập chỉ được ghi nhận hoàn thành khi chạy hết danh sách; các chỉ số tuần được tính từ những buổi đã hoàn thành.
-- Trang Lịch sử tập lọc theo tuần/tháng và nhóm cơ, xem chi tiết bài tập, tập lại buổi cũ và xem biểu đồ phút tập theo ngày.
-- Buổi tập đang diễn ra được lưu để tiếp tục sau khi mở lại ứng dụng; có thể hủy thành buổi làm dở.
-- Mô hình 3D chàng trai cơ bắp có thể xoay bằng cách kéo hoặc dùng nút điều khiển; chọn nhóm cơ trực tiếp trên mô hình hoặc từ danh sách.
-- Trang phục mặc định là áo thun trắng và quần đùi trắng.
-- Mục "Trang phục" riêng trong thanh bên, bên dưới "Lịch sử tập", để xem trước và đổi trang phục; lựa chọn được lưu trên thiết bị.
-- Gợi ý ít nhất 20 bài tập cho mỗi nhóm cơ, lọc theo độ khó và tìm kiếm.
-- Nhấn vào bài tập để xem mô tả, nhóm cơ tác động, dụng cụ cần thiết và tìm video hướng dẫn trên YouTube.
-- Thêm/xóa bài tập khỏi danh sách; lựa chọn được lưu cục bộ bằng `localStorage`.
-- Giao diện tiếng Việt, nền tối và điểm nhấn vàng/cam theo ảnh tham chiếu.
-- Đăng ký, đăng nhập bằng email/mật khẩu và nút đăng nhập Google mẫu; dữ liệu tài khoản được lưu cục bộ trên trình duyệt.
-- Trang Cài đặt với thông tin cá nhân, đổi mật khẩu, 2FA, thiết bị đăng nhập, liên kết mạng xã hội và khu vực gói dịch vụ/thanh toán.
+1. Tạo Azure Database for PostgreSQL Flexible Server và database `fitbody`; cho phép kết nối từ App Service theo mạng riêng hoặc firewall giới hạn. Bắt buộc TLS cho PostgreSQL.
+2. Tạo Azure App Service Linux với Node.js 22, bật HTTPS-only và cấu hình startup command `npm start`.
+3. Cấu hình build khi deploy (`npm ci`, `npm run build`) và chạy migration `npm run db:migrate` một lần với cùng cấu hình database.
+4. Đặt Application Settings/secret settings: `NODE_ENV=production`, `APP_ORIGIN=https://<domain>`, `DATABASE_URL`, `AUTH_ENCRYPTION_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`. Không đặt `PGSSLMODE=disable`.
+5. Tạo Google OAuth Web client với callback `https://<domain>/api/auth/google/callback`, rồi cấu hình `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` trên App Service.
+6. Kiểm tra `https://<domain>/api/health`, sau đó thử đăng ký, xác minh email, đăng nhập, đặt lại mật khẩu, bật 2FA và đăng xuất phiên.
+
+App Service cần kết nối ra máy chủ SMTP đã cấu hình. Bật `TRUST_PROXY=true` nếu App Service của bạn đặt ứng dụng sau reverse proxy và đã giới hạn proxy tin cậy. Không mở PostgreSQL công khai cho toàn Internet.
+
+## Lưu ý bảo mật và chuyển đổi dữ liệu
+
+- Session ID là token ngẫu nhiên trong cookie `HttpOnly`; database chỉ lưu hash token. Cookie `Secure` được bật production; POST/PUT/DELETE cần CSRF double-submit token và origin hợp lệ.
+- Mật khẩu phải dài 12–128 ký tự, được băm Argon2id. Email xác minh hết hạn sau 24 giờ, đặt lại mật khẩu sau 1 giờ; token dùng một lần.
+- Khóa TOTP được mã hóa AES-256-GCM; mã khôi phục chỉ hiện lúc tạo và được lưu dưới dạng hash. Lưu chúng an toàn trước khi đóng màn hình.
+- Profile Google, xác minh email, đặt lại mật khẩu và đăng ký cần cấu hình OAuth/SMTP thực. Server trả lỗi cấu hình rõ ràng thay vì giả lập thành công.
+- Tài khoản mẫu và mật khẩu cũ lưu trong `localStorage` không được nhập vào database. Dữ liệu tập local hiện có được dùng làm dữ liệu ban đầu khi tài khoản online mới chưa có dữ liệu; sau đó dữ liệu được tải/lưu theo user đăng nhập.
+- Migration hiện chỉ tạo schema, không seed tài khoản/dữ liệu.

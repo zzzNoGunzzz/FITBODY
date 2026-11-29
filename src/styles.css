@@ -322,3 +322,30 @@
 .workout-player-footer{display:flex;align-items:center;gap:7px;padding:13px 24px;border-top:1px solid #30302d;color:#85837c;font-size:9px}
 .workout-player-footer svg{color:#65c797}
 @media(max-width:700px){.workout-player-backdrop{padding:10px}.workout-player{max-height:calc(100vh - 20px)}.workout-player-header{padding:15px 16px 12px}.workout-player-content{grid-template-columns:1fr;gap:10px;padding:14px 16px}.workout-player-model,.workout-player-model .human-3d-view,.workout-player-model .human-3d-stage{min-height:270px}.workout-player-details{padding:4px 0 8px}.workout-player-count{margin:17px 0 10px}.workout-player-actions{margin-top:0}.workout-player-footer{padding:11px 16px}}
+.auth-submit:disabled{opacity:.65;cursor:wait}
+.auth-options>span{color:#96948f}
+.profile-fields input[readonly]{color:#8e8c86;cursor:not-allowed}
+.security-action-button{padding:7px 10px;border:1px solid #49402a;border-radius:7px;background:#282419;color:#edca5b;font-size:9px;font-weight:700;white-space:nowrap}
+.security-action-button:hover{border-color:#88723b;background:#302a1b}
+.security-action-button.danger{border-color:#51362f;background:#2c211e;color:#e39a84}
+.security-row .security-action-button{margin-left:auto}
+.totp-setup,.totp-disable,.recovery-codes{padding:14px 16px;border-bottom:1px solid #30302e;background:#191918}
+.totp-setup img{display:block;width:180px;height:180px;margin:2px auto 10px;border-radius:8px;background:#fff}
+.totp-setup p,.recovery-codes>strong{display:block;margin:0 0 10px;color:#c5c1b6;font-size:9px;line-height:1.55}
+.totp-setup p code{word-break:break-all;color:#f0d26c}
+.totp-setup form{display:flex;align-items:flex-end;gap:9px}
+.totp-setup form label,.totp-disable label{display:grid;flex:1;gap:6px;color:#aaa;font-size:9px}
+.totp-setup input,.totp-disable input{height:36px;padding:0 10px;border:1px solid #383834;border-radius:7px;background:#222220;color:#f3f1e9;font-size:12px;letter-spacing:2px}
+.totp-setup .primary-settings-button{height:36px;padding:0 11px;white-space:nowrap}
+.totp-disable{display:flex;align-items:flex-end;gap:9px}
+.recovery-codes>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+.recovery-codes code{padding:7px;border:1px solid #38362f;border-radius:6px;background:#22211d;color:#f0d26c;font-size:10px;text-align:center}
+.session-list{display:grid}
+.session-item{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #2b2b29;color:#c3c0b7}
+.session-item>svg{flex-shrink:0;color:#b29b4d}
+.session-item>span{display:grid;gap:4px;flex:1;min-width:0}
+.session-item strong{overflow-wrap:anywhere;color:#d9d6cd;font-size:9px;font-weight:600}
+.session-item small,.session-empty{color:#85837c;font-size:8px}
+.session-empty{display:block;padding:12px 0}
+.linked-section .settings-card-actions{padding:12px 0 0;gap:8px;flex-wrap:wrap}
+@media(max-width:600px){.totp-setup form,.totp-disable{align-items:stretch;flex-direction:column}.totp-setup form .primary-settings-button{width:100%}.session-item{align-items:flex-start;flex-wrap:wrap}.session-item>span{min-width:calc(100% - 35px)}.session-item>.security-action-button{margin-left:27px}}
