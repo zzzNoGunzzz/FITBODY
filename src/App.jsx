@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Home, Lock, LogOut, Mail, Monitor, Move, Phone, Plus, Search, Settings, Shield, Shirt, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Home, Lock, LogOut, Mail, Minus, Monitor, Move, Phone, Plus, RotateCcw, Search, Settings, Shield, Shirt, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 import { apiRequest } from './api.js';
 import Dashboard from './Dashboard.jsx';
 import HumanModel3D from './HumanModel3D.jsx';
 import WorkoutHistory from './WorkoutHistory.jsx';
 import WorkoutPlayer from './WorkoutPlayer.jsx';
+import { formatExerciseSets, getExercisePlan, getRepPresets, normalizeWorkoutProgress } from './workoutLogic.js';
 
 const GROUPS = [
   { id: 'chest', label: 'Ngực', en: 'CHEST', x: 50, y: 28, side: 'front', icon: '⬤', exercises: [
@@ -192,6 +193,7 @@ const OUTFITS = [
 
 const HISTORY_STORAGE_KEY = 'fitbody-workout-history';
 const ACTIVE_SESSION_STORAGE_KEY = 'fitbody-active-session';
+const EXERCISE_CONFIGS_STORAGE_KEY = 'fitbody-exercise-configs';
 const WEEKLY_GOAL = 4;
 
 function getLocalDateKey(date) {
@@ -243,6 +245,13 @@ function App() {
     const storedOutfit = localStorage.getItem('fitbody-outfit-style-v2');
     return OUTFITS.some((item) => item.id === storedOutfit) ? storedOutfit : OUTFITS[0].id;
   });
+  const [exerciseConfigs, setExerciseConfigs] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(EXERCISE_CONFIGS_STORAGE_KEY) || '{}') || {};
+    } catch {
+      return {};
+    }
+  });
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('fitbody-workout') || '[]'));
   const [history, setHistory] = useState(() => JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]'));
@@ -288,6 +297,7 @@ function App() {
     else localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
   }, [activeSession]);
   useEffect(() => { localStorage.setItem('fitbody-outfit-style-v2', outfit); }, [outfit]);
+  useEffect(() => { localStorage.setItem(EXERCISE_CONFIGS_STORAGE_KEY, JSON.stringify(exerciseConfigs)); }, [exerciseConfigs]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     let active = true;
@@ -370,10 +380,55 @@ function App() {
     setActiveNav(returnNav);
   }
 
+  function findBaseExercise(exercise) {
+    for (const group of GROUPS) {
+      const found = group.exercises.find((item) => item.name === exercise.name);
+      if (found) return { ...found, group: group.label };
+    }
+    return exercise;
+  }
+
+  function updateExerciseConfig(exercise, patch) {
+    const base = findBaseExercise(exercise);
+    const currentPlan = getExercisePlan(base, exerciseConfigs[exercise.name]);
+    const nextConfig = {
+      sets: Math.max(1, Math.min(20, patch.sets ?? currentPlan.sets)),
+      count: Math.max(1, Math.min(300, patch.count ?? currentPlan.count)),
+    };
+    setExerciseConfigs((prev) => ({ ...prev, [exercise.name]: nextConfig }));
+    setSaved((prev) => prev.map((item) => (
+      item.name === exercise.name
+        ? { ...item, sets: formatExerciseSets(base, nextConfig) }
+        : item
+    )));
+  }
+
+  function resetExerciseConfig(exercise) {
+    const base = findBaseExercise(exercise);
+    setExerciseConfigs((prev) => {
+      const next = { ...prev };
+      delete next[exercise.name];
+      return next;
+    });
+    setSaved((prev) => prev.map((item) => (
+      item.name === exercise.name
+        ? { ...item, sets: base.sets }
+        : item
+    )));
+  }
+
   function toggleSave(exercise) {
     const exists = saved.some((item) => item.name === exercise.name);
-    setSaved(exists ? saved.filter((item) => item.name !== exercise.name) : [...saved, { ...exercise, group: selectedGroup.label }]);
-    setToast(exists ? 'Đã xóa khỏi danh sách tập' : 'Đã thêm vào danh sách tập');
+    if (exists) {
+      setSaved(saved.filter((item) => item.name !== exercise.name));
+      setToast('Đã xóa khỏi danh sách tập');
+    } else {
+      const base = findBaseExercise(exercise);
+      const customConfig = exerciseConfigs[exercise.name];
+      const formattedSets = customConfig ? formatExerciseSets(base, customConfig) : base.sets;
+      setSaved([...saved, { ...base, group: exercise.group || selectedGroup.label, sets: formattedSets }]);
+      setToast('Đã thêm vào danh sách tập');
+    }
   }
 
   function startWorkout(exercises = saved) {
@@ -388,23 +443,19 @@ function App() {
     }
     const startedAt = Date.now();
     const sessionId = `${startedAt}`;
-    const exerciseList = exercises.map((exercise) => ({ ...exercise }));
+    const exerciseList = exercises.map((exercise) => {
+      const base = findBaseExercise(exercise);
+      const config = exerciseConfigs[exercise.name];
+      const source = config ? base : exercise;
+      return { ...exercise, sets: formatExerciseSets(source, config) };
+    });
     const sessionGroups = [...new Set(exerciseList.map((exercise) => exercise.group).filter(Boolean))];
     setActiveSession({
       id: sessionId,
       startedAt,
       exercises: exerciseList,
       groups: sessionGroups,
-      progress: {
-        exerciseIndex: 0,
-        setIndex: 1,
-        count: 0,
-        elapsedInRep: 0,
-        phase: 'exercise',
-        restSeconds: 0,
-        pendingExerciseIndex: null,
-        pendingSetIndex: null,
-      },
+      progress: normalizeWorkoutProgress(null, exerciseList),
     });
     setHistory((previous) => [{
       id: sessionId,
@@ -421,7 +472,20 @@ function App() {
   }
 
   const updateWorkoutProgress = useCallback((progress) => {
-    setActiveSession((previous) => previous ? { ...previous, progress } : previous);
+    setActiveSession((previous) => {
+      if (!previous) return previous;
+      const exercises = Array.isArray(progress?.items) && progress.items.length === previous.exercises.length
+        ? previous.exercises.map((exercise, idx) => {
+            const item = progress.items[idx];
+            if (!item) return exercise;
+            return {
+              ...exercise,
+              sets: formatExerciseSets(exercise, { sets: item.targetSets, count: item.targetCount }),
+            };
+          })
+        : previous.exercises;
+      return { ...previous, exercises, progress };
+    });
   }, []);
 
   function completeWorkout() {
@@ -758,12 +822,59 @@ function App() {
 
           <section className="suggestions-panel panel"><div className="suggestion-head"><div><div className="section-kicker">GỢI Ý CHO BẠN</div><h2>{selectedGroup.label}<span className="exercise-count">{exercises.length} bài</span></h2></div><div className="target-icon"><Target size={19} /></div></div><p className="suggestion-subtitle">Bài tập tại nhà · Không cần phòng gym</p>
             <div className="suggestion-controls"><label className="search-box"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm bài tập..." /><kbd>⌘ K</kbd></label><select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Lọc theo độ khó"><option>Tất cả</option><option>Cơ bản</option><option>Dễ</option><option>Trung bình</option></select></div>
-            <div className="exercise-list">{exercises.length ? exercises.map((exercise, index) => { const isSaved = saved.some((item) => item.name === exercise.name); return <article className="exercise-card" key={exercise.name}><div className="exercise-index">0{index + 1}</div><button className="exercise-details-button" onClick={() => setSelectedExercise({ ...exercise, group: selectedGroup.label })} aria-label={`Xem chi tiết bài ${exercise.name}`}><div className="exercise-body"><div className="exercise-title-row"><h3>{exercise.name}</h3><span className={`level level-${exercise.level === 'Trung bình' ? 'mid' : 'easy'}`}>{exercise.level}</span></div><p>{exercise.detail}</p><div className="exercise-meta"><span><Dumbbell size={13} />{exercise.sets}</span><span><Clock3 size={13} />{exercise.time}</span></div><div className="equipment-label">{exercise.equipment}</div></div></button><button className={`add-exercise ${isSaved ? 'added' : ''}`} onClick={() => toggleSave(exercise)} aria-label={isSaved ? 'Xóa khỏi danh sách tập' : 'Thêm vào danh sách tập'}>{isSaved ? <Check size={17} /> : <Plus size={18} />}</button></article>; }) : <div className="empty-state"><Search size={23} /><strong>Chưa tìm thấy bài tập</strong><span>Thử từ khóa khác hoặc đổi bộ lọc nhé.</span></div>}</div>
+            <div className="exercise-list">{exercises.length ? exercises.map((exercise, index) => {
+              const isSaved = saved.some((item) => item.name === exercise.name);
+              const customConfig = exerciseConfigs[exercise.name];
+              const displayedSets = customConfig ? formatExerciseSets(exercise, customConfig) : exercise.sets;
+              return <article className="exercise-card" key={exercise.name}>
+                <div className="exercise-index">0{index + 1}</div>
+                <button className="exercise-details-button" onClick={() => setSelectedExercise({ ...exercise, group: selectedGroup.label })} aria-label={`Xem chi tiết bài ${exercise.name}`}>
+                  <div className="exercise-body">
+                    <div className="exercise-title-row"><h3>{exercise.name}</h3><span className={`level level-${exercise.level === 'Trung bình' ? 'mid' : 'easy'}`}>{exercise.level}</span></div>
+                    <p>{exercise.detail}</p>
+                    <div className="exercise-meta"><span className={customConfig ? 'is-customized' : ''}><Dumbbell size={13} />{displayedSets}</span><span><Clock3 size={13} />{exercise.time}</span></div>
+                    <div className="equipment-label">{exercise.equipment}</div>
+                  </div>
+                </button>
+                <div className="exercise-card-actions">
+                  <button className={`config-exercise ${customConfig ? 'customized' : ''}`} onClick={() => setSelectedExercise({ ...exercise, group: selectedGroup.label })} title="Chọn số rep & số hiệp" aria-label={`Cấu hình số rep cho ${exercise.name}`}><SlidersHorizontal size={14} /></button>
+                  <button className={`add-exercise ${isSaved ? 'added' : ''}`} onClick={() => toggleSave(exercise)} aria-label={isSaved ? 'Xóa khỏi danh sách tập' : 'Thêm vào danh sách tập'}>{isSaved ? <Check size={17} /> : <Plus size={18} />}</button>
+                </div>
+              </article>;
+            }) : <div className="empty-state"><Search size={23} /><strong>Chưa tìm thấy bài tập</strong><span>Thử từ khóa khác hoặc đổi bộ lọc nhé.</span></div>}</div>
             <button className="see-all" onClick={() => setToast(`Đang hiển thị gợi ý cho nhóm cơ ${selectedGroup.label}`)}>Khám phá nhóm cơ {selectedGroup.label}<ArrowRight size={16} /></button>
           </section>
         </section>
 
-        <section className="bottom-row"><div className="saved-panel panel"><div className="saved-title"><div className="saved-icon"><Dumbbell size={16} /></div><div><h3>Danh sách tập của bạn</h3><p>Các bài tập bạn đã chọn cho buổi tập</p></div><span className="saved-count">{saved.length}</span></div>{saved.length ? <div className="saved-chips">{saved.slice(0, 4).map((item) => <span key={item.name}>{item.name}<button onClick={() => toggleSave(item)} aria-label={`Xóa ${item.name}`}><X size={12} /></button></span>)}{saved.length > 4 && <span className="more-chip">+{saved.length - 4} bài khác</span>}</div> : <div className="saved-empty">Nhấn <span className="plus-inline"><Plus size={12} /></span> ở bài tập gợi ý để thêm vào danh sách.</div>}</div><div className="session-card"><div className="session-symbol"><Timer size={19} /></div><div className="session-copy"><strong>{activeSession ? 'Buổi tập đang diễn ra' : 'Sẵn sàng bắt đầu?'}</strong><span>{activeSession ? `${activeSession.exercises.length} bài tập đang thực hiện` : saved.length ? `${saved.length} bài tập đã được chọn` : 'Chọn bài tập để lên kế hoạch buổi tập'}</span></div><button onClick={() => activeSession ? setShowWorkoutPlayer(true) : saved.length ? startWorkout(saved) : setToast('Hãy thêm ít nhất một bài tập trước nhé')}>{activeSession ? 'Tiếp tục' : saved.length ? 'Bắt đầu tập' : 'Tạo buổi tập'} <ArrowRight size={15} /></button></div></section>
+        <section className="bottom-row">
+          <div className="saved-panel panel">
+            <div className="saved-title">
+              <div className="saved-icon"><Dumbbell size={16} /></div>
+              <div><h3>Danh sách tập của bạn</h3><p>Chạm vào bài tập để chỉnh số rep &amp; số hiệp</p></div>
+              <span className="saved-count">{saved.length}</span>
+            </div>
+            {saved.length ? <div className="saved-chips">
+              {saved.map((item) => {
+                const plan = getExercisePlan(findBaseExercise(item), exerciseConfigs[item.name]);
+                return <span className="saved-chip" key={item.name}>
+                  <button type="button" className="saved-chip-edit" onClick={() => setSelectedExercise(findBaseExercise(item))} title="Chỉnh số hiệp & số lần">
+                    <strong>{item.name}</strong>
+                    <em>{plan.sets}×{plan.count} {plan.unit}</em>
+                  </button>
+                  <button type="button" className="saved-chip-remove" onClick={() => toggleSave(item)} aria-label={`Xóa ${item.name}`}><X size={12} /></button>
+                </span>;
+              })}
+            </div> : <div className="saved-empty">Nhấn <span className="plus-inline"><Plus size={12} /></span> ở bài tập gợi ý để thêm vào danh sách.</div>}
+          </div>
+          <div className="session-card">
+            <div className="session-symbol"><Timer size={19} /></div>
+            <div className="session-copy">
+              <strong>{activeSession ? 'Buổi tập đang diễn ra' : 'Sẵn sàng bắt đầu?'}</strong>
+              <span>{activeSession ? `${activeSession.exercises.length} bài tập đang thực hiện` : saved.length ? `${saved.length} bài · ${saved.reduce((sum, item) => sum + getExercisePlan(findBaseExercise(item), exerciseConfigs[item.name]).sets, 0)} hiệp tổng cộng` : 'Chọn bài tập để lên kế hoạch buổi tập'}</span>
+            </div>
+            <button onClick={() => activeSession ? setShowWorkoutPlayer(true) : saved.length ? startWorkout(saved) : setToast('Hãy thêm ít nhất một bài tập trước nhé')}>{activeSession ? 'Tiếp tục' : saved.length ? 'Bắt đầu tập' : 'Tạo buổi tập'} <ArrowRight size={15} /></button>
+          </div>
+        </section>
         <footer className="page-footer"><span>FITBODY <span className="footer-separator">·</span> Tập luyện theo cách của bạn</span><span><span className="footer-dot" /> Lưu tự động trên thiết bị</span></footer>
         </>}
       </div>
@@ -834,21 +945,62 @@ function App() {
         <button className="modal-save-button" onClick={closeOutfitModal}>Hoàn tất</button>
       </section>
     </div>}
-    {selectedExercise && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedExercise(null); }}>
-      <section className="exercise-modal" role="dialog" aria-modal="true" aria-labelledby="exercise-modal-title">
-        <button className="exercise-modal-close" onClick={() => setSelectedExercise(null)} aria-label="Đóng chi tiết bài tập"><X size={19} /></button>
-        <div className="section-kicker">CHI TIẾT BÀI TẬP · {selectedExercise.group.toUpperCase()}</div>
-        <h2 id="exercise-modal-title">{selectedExercise.name}</h2>
-        <div className="exercise-modal-meta"><span><Dumbbell size={14} />{selectedExercise.sets}</span><span><Clock3 size={14} />{selectedExercise.time}</span><span>{selectedExercise.level}</span></div>
-        <div className="exercise-modal-section"><h3>Mô tả bài tập</h3><p>{selectedExercise.description || EXERCISE_DESCRIPTIONS[selectedExercise.name]}</p></div>
-        <div className="exercise-modal-section"><h3>Nhóm cơ tác động</h3><div className="muscle-tags">{selectedExercise.detail.split(' · ').map((muscle) => <span key={muscle}>{muscle}</span>)}</div></div>
-        <div className="exercise-modal-section"><h3>Dụng cụ</h3><p>{selectedExercise.equipment}</p></div>
-        <div className="exercise-modal-section video-guides"><h3><Youtube size={17} /> Video hướng dẫn trên YouTube</h3><div className="video-guide-links">
-          {[{ label: 'Hướng dẫn tiếng Việt', query: `${selectedExercise.name} hướng dẫn tập đúng kỹ thuật` }, { label: 'Video hướng dẫn kỹ thuật', query: `${selectedExercise.name} exercise tutorial proper form` }].map(({ label, query: videoQuery }) => <a key={label} href={`https://www.youtube.com/results?search_query=${encodeURIComponent(videoQuery)}`} target="_blank" rel="noreferrer"><span className="video-play">▶</span><span>{label}<small>Mở kết quả video trên YouTube</small></span><ExternalLink size={15} /></a>)}
-        </div></div>
-        <button className="modal-save-button" onClick={() => toggleSave(selectedExercise)}>{saved.some((item) => item.name === selectedExercise.name) ? <Check size={16} /> : <Plus size={16} />}{saved.some((item) => item.name === selectedExercise.name) ? 'Đã thêm vào danh sách tập' : 'Thêm vào danh sách tập'}</button>
-      </section>
-    </div>}
+    {selectedExercise && (() => {
+      const baseExercise = findBaseExercise(selectedExercise);
+      const activeConfig = exerciseConfigs[selectedExercise.name];
+      const currentPlan = getExercisePlan(baseExercise, activeConfig);
+      const presets = getRepPresets(currentPlan);
+      const isSavedExercise = saved.some((item) => item.name === selectedExercise.name);
+      return <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedExercise(null); }}>
+        <section className="exercise-modal" role="dialog" aria-modal="true" aria-labelledby="exercise-modal-title">
+          <button className="exercise-modal-close" onClick={() => setSelectedExercise(null)} aria-label="Đóng chi tiết bài tập"><X size={19} /></button>
+          <div className="section-kicker">CHI TIẾT BÀI TẬP · {(selectedExercise.group || baseExercise.group || 'BÀI TẬP').toUpperCase()}</div>
+          <h2 id="exercise-modal-title">{selectedExercise.name}</h2>
+          <div className="exercise-modal-meta"><span><Dumbbell size={14} />{formatExerciseSets(baseExercise, activeConfig)}</span><span><Clock3 size={14} />{selectedExercise.time}</span><span>{selectedExercise.level}</span></div>
+          <div className="exercise-modal-section"><h3>Mô tả bài tập</h3><p>{selectedExercise.description || EXERCISE_DESCRIPTIONS[selectedExercise.name]}</p></div>
+          <div className="exercise-modal-section"><h3>Nhóm cơ tác động</h3><div className="muscle-tags">{selectedExercise.detail.split(' · ').map((muscle) => <span key={muscle}>{muscle}</span>)}</div></div>
+          <div className="exercise-modal-section"><h3>Dụng cụ</h3><p>{selectedExercise.equipment}</p></div>
+          <div className="exercise-modal-section exercise-config-section">
+            <div className="exercise-config-header">
+              <h3><SlidersHorizontal size={15} /> Chọn số rep &amp; số hiệp</h3>
+              {activeConfig && <button type="button" className="exercise-config-reset" onClick={() => resetExerciseConfig(selectedExercise)}><RotateCcw size={12} /> Mặc định</button>}
+            </div>
+            <div className="exercise-config-grid">
+              <div className="exercise-stepper-card">
+                <span className="exercise-stepper-label">Số hiệp</span>
+                <div className="exercise-stepper-controls">
+                  <button type="button" onClick={() => updateExerciseConfig(selectedExercise, { sets: Math.max(1, currentPlan.sets - 1) })} aria-label="Giảm số hiệp"><Minus size={14} /></button>
+                  <input type="number" min="1" max="20" value={currentPlan.sets} onChange={(event) => updateExerciseConfig(selectedExercise, { sets: Math.max(1, Number(event.target.value) || 1) })} aria-label="Số hiệp" />
+                  <button type="button" onClick={() => updateExerciseConfig(selectedExercise, { sets: Math.min(20, currentPlan.sets + 1) })} aria-label="Tăng số hiệp"><Plus size={14} /></button>
+                </div>
+                <small>hiệp</small>
+              </div>
+              <div className="exercise-stepper-card">
+                <span className="exercise-stepper-label">{currentPlan.isHold ? 'Thời gian giữ' : 'Số lần mỗi hiệp'}</span>
+                <div className="exercise-stepper-controls">
+                  <button type="button" onClick={() => updateExerciseConfig(selectedExercise, { count: Math.max(1, currentPlan.count - 1) })} aria-label="Giảm số lần"><Minus size={14} /></button>
+                  <input type="number" min="1" max="300" value={currentPlan.count} onChange={(event) => updateExerciseConfig(selectedExercise, { count: Math.max(1, Number(event.target.value) || 1) })} aria-label="Số lần mỗi hiệp" />
+                  <button type="button" onClick={() => updateExerciseConfig(selectedExercise, { count: Math.min(300, currentPlan.count + 1) })} aria-label="Tăng số lần"><Plus size={14} /></button>
+                </div>
+                <small>{currentPlan.unit}{currentPlan.perSide ? ' / bên' : ''}</small>
+              </div>
+            </div>
+            <div className="exercise-preset-row">
+              <span>Chọn nhanh:</span>
+              {presets.map((preset) => (
+                <button key={preset} type="button" className={currentPlan.count === preset ? 'active' : ''} onClick={() => updateExerciseConfig(selectedExercise, { count: preset })}>
+                  {preset} {currentPlan.unit}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="exercise-modal-section video-guides"><h3><Youtube size={17} /> Video hướng dẫn trên YouTube</h3><div className="video-guide-links">
+            {[{ label: 'Hướng dẫn tiếng Việt', query: `${selectedExercise.name} hướng dẫn tập đúng kỹ thuật` }, { label: 'Video hướng dẫn kỹ thuật', query: `${selectedExercise.name} exercise tutorial proper form` }].map(({ label, query: videoQuery }) => <a key={label} href={`https://www.youtube.com/results?search_query=${encodeURIComponent(videoQuery)}`} target="_blank" rel="noreferrer"><span className="video-play">▶</span><span>{label}<small>Mở kết quả video trên YouTube</small></span><ExternalLink size={15} /></a>)}
+          </div></div>
+          <button className="modal-save-button" onClick={() => toggleSave(selectedExercise)}>{isSavedExercise ? <Check size={16} /> : <Plus size={16} />}{isSavedExercise ? 'Đã thêm vào danh sách tập' : 'Thêm vào danh sách tập'}</button>
+        </section>
+      </div>;
+    })()}
     {showWorkoutPlayer && activeSession && <WorkoutPlayer
       session={activeSession}
       outfit={outfit}
