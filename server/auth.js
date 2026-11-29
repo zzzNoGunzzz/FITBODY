@@ -37,6 +37,13 @@ const recoveryLimiter = rateLimit({
   legacyHeaders: false,
   store: new PostgresRateLimitStore('recovery'),
 });
+const passwordChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: new PostgresRateLimitStore('password-change'),
+});
 const googleClient = new OAuth2Client(
   process.env.GOOGLE_CLIENT_ID,
   process.env.GOOGLE_CLIENT_SECRET,
@@ -382,24 +389,47 @@ router.post('/password/reset', csrfProtection, recoveryLimiter, async (request, 
   }
 });
 
-router.post('/password/change', csrfProtection, requireUser, async (request, response, next) => {
+router.post('/password/change', csrfProtection, requireUser, passwordChangeLimiter, async (request, response, next) => {
   const currentPassword = request.body.currentPassword;
   const newPassword = request.body.newPassword;
   if (!validPassword(newPassword)) return response.status(400).json({ error: 'Mật khẩu mới cần có ít nhất 12 ký tự.' });
+  if (typeof currentPassword !== 'string' || currentPassword.length > 128) {
+    return response.status(400).json({ error: 'Mật khẩu hiện tại không hợp lệ.' });
+  }
   if (!request.user.password_hash) return response.status(400).json({ error: 'Tài khoản này chưa có mật khẩu email.' });
   try {
-    const matches = await argon2.verify(request.user.password_hash, String(currentPassword || ''));
+    const matches = await argon2.verify(request.user.password_hash, currentPassword);
     if (!matches) return response.status(401).json({ error: 'Mật khẩu hiện tại không đúng.' });
     const passwordHash = await argon2.hash(newPassword, { type: argon2.argon2id });
-    await pool.query(
-      'UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2',
-      [passwordHash, request.user.id],
-    );
-    await pool.query(
-      'DELETE FROM user_sessions WHERE user_id = $1 AND token_hash <> $2',
-      [request.user.id, request.sessionHash],
-    );
-    await pool.query('DELETE FROM login_challenges WHERE user_id = $1', [request.user.id]);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        `UPDATE users SET password_hash = $1, updated_at = now()
+         WHERE id = $2 AND password_hash = $3
+         RETURNING id`,
+        [passwordHash, request.user.id, request.user.password_hash],
+      );
+      if (!updated.rowCount) {
+        await client.query('ROLLBACK');
+        return response.status(409).json({ error: 'Mật khẩu đã thay đổi. Hãy đăng nhập lại.' });
+      }
+      await client.query(
+        'DELETE FROM user_sessions WHERE user_id = $1 AND token_hash <> $2',
+        [request.user.id, request.sessionHash],
+      );
+      await client.query('DELETE FROM login_challenges WHERE user_id = $1', [request.user.id]);
+      await client.query(
+        "DELETE FROM auth_tokens WHERE user_id = $1 AND purpose = 'password-reset'",
+        [request.user.id],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
     response.json({ message: 'Mật khẩu đã đổi; các phiên khác đã đăng xuất.' });
   } catch (error) {
     next(error);

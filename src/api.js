@@ -1,7 +1,12 @@
 function readCookie(name) {
   const prefix = `${name}=`;
   const cookie = document.cookie.split('; ').find((value) => value.startsWith(prefix));
-  return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : '';
+  if (!cookie) return '';
+  try {
+    return decodeURIComponent(cookie.slice(prefix.length));
+  } catch {
+    return '';
+  }
 }
 
 async function getCsrfToken() {
