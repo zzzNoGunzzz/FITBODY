@@ -45,6 +45,7 @@
 .human-3d-controls{position:absolute;right:9px;bottom:24px;display:flex;gap:5px}
 .human-3d-controls button{display:grid;place-items:center;width:28px;height:28px;border:1px solid #403a2b;border-radius:8px;background:#201e1acc;color:#dfc363;backdrop-filter:blur(5px)}
 .human-3d-controls button:hover{background:#ffc522;color:#171717}
+.muscle-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:rgba(255,197,34,0.1);color:var(--yellow);font-size:20px;flex-shrink:0}
 .muscle-item.active{background:#262625;border-color:#3a3a38;color:#d4d2cc}
 .muscle-item.active .muscle-icon{background:#30302e;color:#b9b6ad}
 .human-3d-error{position:absolute;inset:0;display:grid;place-items:center;padding:24px;color:#c7c3b9;text-align:center;font-size:11px}
