@@ -319,8 +319,43 @@ function createWorkoutRig(outfit) {
     wrist.position.y = -0.74;
     elbow.add(wrist);
     addEllipsoid(wrist, skinLight, [0, 0, 0], [0.12, 0.12, 0.12], 'arms');
-    addEllipsoid(wrist, skin, [0, -0.16, 0.015], [0.13, 0.19, 0.12], 'arms');
-    arms.push({ side, shoulder, elbow, wrist });
+    addEllipsoid(wrist, skin, [0, -0.15, 0.02], [0.17, 0.16, 0.085], 'arms');
+    const fingers = [];
+    const fingerLengths = [0.2, 0.24, 0.22, 0.17];
+    const fingerRadii = [0.027, 0.03, 0.028, 0.023];
+    for (let fingerIndex = 0; fingerIndex < fingerLengths.length; fingerIndex += 1) {
+      const rootJoint = new THREE.Group();
+      rootJoint.position.set((fingerIndex - 1.5) * 0.075, -0.25, 0.025);
+      wrist.add(rootJoint);
+      const proximalLength = fingerLengths[fingerIndex] * 0.44;
+      const middleLength = fingerLengths[fingerIndex] * 0.32;
+      const distalLength = fingerLengths[fingerIndex] * 0.24;
+      const radius = fingerRadii[fingerIndex];
+      addLimb(rootJoint, [0, 0, 0], [0, -proximalLength, 0], radius, skinLight, 'arms');
+      const middleJoint = new THREE.Group();
+      middleJoint.position.y = -proximalLength;
+      rootJoint.add(middleJoint);
+      addEllipsoid(middleJoint, skin, [0, 0, 0], [radius, radius, radius], 'arms');
+      addLimb(middleJoint, [0, 0, 0], [0, -middleLength, 0], radius * 0.82, skinLight, 'arms');
+      const distalJoint = new THREE.Group();
+      distalJoint.position.y = -middleLength;
+      middleJoint.add(distalJoint);
+      addEllipsoid(distalJoint, skin, [0, 0, 0], [radius * 0.78, radius * 0.78, radius * 0.78], 'arms');
+      addLimb(distalJoint, [0, 0, 0], [0, -distalLength, 0], radius * 0.68, skinLight, 'arms');
+      fingers.push({ joints: [rootJoint, middleJoint, distalJoint], index: fingerIndex, isThumb: false });
+    }
+    const thumbRoot = new THREE.Group();
+    thumbRoot.position.set(side * 0.145, -0.12, 0.02);
+    thumbRoot.rotation.z = side * -0.55;
+    wrist.add(thumbRoot);
+    addLimb(thumbRoot, [0, 0, 0], [0, -0.1, 0], 0.035, skinLight, 'arms');
+    const thumbTip = new THREE.Group();
+    thumbTip.position.y = -0.1;
+    thumbRoot.add(thumbTip);
+    addEllipsoid(thumbTip, skin, [0, 0, 0], [0.03, 0.03, 0.03], 'arms');
+    addLimb(thumbTip, [0, 0, 0], [0, -0.085, 0], 0.027, skinLight, 'arms');
+    fingers.push({ joints: [thumbRoot, thumbTip], index: 4, isThumb: true, neutralZ: side * -0.55 });
+    arms.push({ side, shoulder, elbow, wrist, fingers });
 
     const hip = new THREE.Group();
     hip.position.set(side * 0.25, -0.12, 0);
@@ -336,8 +371,28 @@ function createWorkoutRig(outfit) {
     const ankle = new THREE.Group();
     ankle.position.y = -0.91;
     knee.add(ankle);
-    addEllipsoid(ankle, dark, [0, -0.08, 0.14], [0.17, 0.14, 0.3], 'legs');
-    legs.push({ side, hip, knee, ankle });
+    const foot = new THREE.Group();
+    foot.position.set(0, -0.08, 0.02);
+    ankle.add(foot);
+    addEllipsoid(foot, skinLight, [0, 0, 0.14], [0.17, 0.13, 0.29], 'legs');
+    const toes = [];
+    for (let toeIndex = 0; toeIndex < 5; toeIndex += 1) {
+      const toeRoot = new THREE.Group();
+      toeRoot.position.set((toeIndex - 2) * 0.058, -0.005, 0.34);
+      foot.add(toeRoot);
+      const isBigToe = side < 0 ? toeIndex === 4 : toeIndex === 0;
+      const proximalLength = isBigToe ? 0.105 : 0.073 + (2 - Math.abs(toeIndex - 2)) * 0.008;
+      const distalLength = isBigToe ? 0.065 : 0.048;
+      const toeRadius = isBigToe ? 0.035 : 0.025;
+      addLimb(toeRoot, [0, 0, 0], [0, 0, proximalLength], toeRadius, skinLight, 'legs');
+      const toeJoint = new THREE.Group();
+      toeJoint.position.z = proximalLength;
+      toeRoot.add(toeJoint);
+      addEllipsoid(toeJoint, skin, [0, 0, 0], [toeRadius, toeRadius, toeRadius], 'legs');
+      addLimb(toeJoint, [0, 0, 0], [0, 0, distalLength], toeRadius * 0.78, skinLight, 'legs');
+      toes.push({ root: toeRoot, joint: toeJoint, index: toeIndex, isBigToe });
+    }
+    legs.push({ side, hip, knee, ankle, foot, toes });
   }
 
   const floor = new THREE.Mesh(
@@ -354,7 +409,6 @@ function createWorkoutRig(outfit) {
   );
   wall.position.set(0, 3.4, 1.25);
   wall.visible = false;
-  root.add(wall);
   return { root, pelvis, torso, neck, arms, legs, floor, wall };
 }
 
@@ -443,15 +497,44 @@ function animateWorkoutRig(rig, animation, camera, controls) {
   rig.pelvis.rotation.set(0, 0, 0);
   rig.torso.rotation.set(0, 0, 0);
   rig.neck.rotation.set(0, 0, 0);
-  rig.arms.forEach(({ shoulder, elbow, wrist }) => {
+  rig.arms.forEach(({ shoulder, elbow, wrist, fingers }) => {
     shoulder.rotation.set(0, 0, 0);
     elbow.rotation.set(0, 0, 0);
     wrist.rotation.set(0, 0, 0);
+    fingers.forEach(({ joints, neutralZ }) => {
+      joints.forEach((joint) => joint.rotation.set(0, 0, 0));
+      joints[0].rotation.z = neutralZ || 0;
+    });
   });
-  rig.legs.forEach(({ hip, knee, ankle }) => {
+  rig.legs.forEach(({ hip, knee, ankle, toes }) => {
     hip.rotation.set(0, 0, 0);
     knee.rotation.set(0, 0, 0);
     ankle.rotation.set(0, 0, 0);
+    toes.forEach(({ root: toeRoot, joint }) => {
+      toeRoot.rotation.set(0, 0, 0);
+      joint.rotation.set(0, 0, 0);
+    });
+  });
+
+  const isGripExercise = /curl|cuốn|kéo|nắm|chai nước|tạ/.test(exercise);
+  rig.arms.forEach(({ fingers }) => {
+    fingers.forEach(({ joints, index, isThumb, neutralZ }) => {
+      const baseFlex = isGripExercise ? 0.3 : isThumb ? 0.13 : 0.06;
+      const flex = baseFlex + movement * (isGripExercise ? 0.16 : 0.05);
+      joints.forEach((joint, jointIndex) => {
+        joint.rotation.x = flex * (jointIndex === 0 ? 1 : jointIndex === 1 ? 0.78 : 0.62);
+      });
+      if (!isThumb) joints[0].rotation.z = (neutralZ || 0) + (index - 1.5) * 0.025;
+    });
+  });
+  const forefootSupport = motion === 'pushup' || motion === 'plank' || motion === 'pike' || motion === 'prone';
+  rig.legs.forEach(({ toes }) => {
+    toes.forEach(({ root: toeRoot, joint, index, isBigToe }) => {
+      const toeFlex = movement * (forefootSupport ? 0.08 : /nhón gót/.test(exercise) ? 0.24 : 0.12);
+      toeRoot.rotation.x = toeFlex;
+      toeRoot.rotation.y = (index - 2) * 0.018;
+      joint.rotation.x = toeFlex * (isBigToe ? 0.52 : 0.4);
+    });
   });
 
   if (motion === 'wall-pushup') {
@@ -698,6 +781,7 @@ function HumanModel3D({
       object.userData.demoSide = object.position.x < 0 ? -1 : 1;
     });
     scene.add(model);
+    if (rig) scene.add(rig.wall);
     modelRef.current = model;
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -749,6 +833,7 @@ function HumanModel3D({
           );
         };
         fixedBox([0, -0.09, 0], [32, 0.09, 30]);
+        fixedBox([0, 3.4, 1.25], [2.5, 3.4, 0.06]);
         fixedBox([-19.5, 6, -18], [1.5, 6, 0.12]);
         fixedBox([19.5, 6, -18], [1.5, 6, 0.12]);
         fixedBox([0, 2.4, -18], [21, 2.4, 0.12]);
@@ -778,7 +863,7 @@ function HumanModel3D({
         const pelvisOffset = new THREE.Vector3(0, CHARACTER_BODY_OFFSET, 0).applyQuaternion(rig.root.quaternion);
         const bodyPosition = rig.root.position.clone().add(pelvisOffset);
         const bodyDescription = RAPIER.RigidBodyDesc.kinematicPositionBased()
-          .setTranslation(bodyPosition.x, bodyPosition.y + 1, bodyPosition.z)
+          .setTranslation(bodyPosition.x, bodyPosition.y, bodyPosition.z)
           .setRotation(orientation);
         const body = world.createRigidBody(bodyDescription);
         const collider = world.createCollider(
@@ -788,10 +873,13 @@ function HumanModel3D({
           body,
         );
         const controller = world.createCharacterController(CHARACTER_GROUND_CLEARANCE);
+        controller.setUp({ x: 0, y: 1, z: 0 });
         controller.setSlideEnabled(true);
+        controller.setMaxSlopeClimbAngle(Math.PI / 4);
+        controller.setMinSlopeSlideAngle(Math.PI / 4);
         controller.setApplyImpulsesToDynamicBodies(true);
         controller.setCharacterMass(65);
-        controller.enableSnapToGround(1);
+        controller.enableSnapToGround(0.1);
 
         function createDumbbell(position, rotation = 0) {
           const body = world.createRigidBody(
