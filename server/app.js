@@ -15,7 +15,7 @@ const buildDirectory = path.join(projectDirectory, 'public');
 
 if (process.env.NODE_ENV === 'production') {
   const required = ['AUTH_ENCRYPTION_KEY', 'DATABASE_URL'];
-  if (isProductionDeployment()) required.push('APP_ORIGIN', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM');
+  if (isProductionDeployment()) required.push('APP_ORIGIN');
   if (process.env.VERCEL_ENV === 'preview' && !process.env.VERCEL_URL) required.push('VERCEL_URL');
   const missing = required.filter((name) => !process.env[name]);
   if (missing.length) {
