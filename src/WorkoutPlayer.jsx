@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import HumanModel3D from './HumanModel3D.jsx';
+import { WorkoutMusicStrip } from './MusicPlayerBar.jsx';
 import { getExerciseMotionProfile } from './exerciseMotionProfiles.js';
 import {
   advanceRep,
@@ -32,7 +33,7 @@ import {
 const RING_RADIUS = 52;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMinimize }) {
+function WorkoutPlayer({ session, outfit, music, onProgress, onComplete, onCancel, onMinimize }) {
   const exercises = session.exercises || [];
   const [progress, setProgress] = useState(() => normalizeWorkoutProgress(session.progress, exercises));
   const [paused, setPaused] = useState(false);
@@ -452,6 +453,8 @@ function WorkoutPlayer({ session, outfit, onProgress, onComplete, onCancel, onMi
             </div>
           </div>
         </div>
+
+        <WorkoutMusicStrip music={music} />
 
         <footer className="workout-player-footer">
           <CheckCircle2 size={15} />

@@ -5,6 +5,9 @@ import Dashboard from './Dashboard.jsx';
 import HumanModel3D from './HumanModel3D.jsx';
 import WorkoutHistory from './WorkoutHistory.jsx';
 import WorkoutPlayer from './WorkoutPlayer.jsx';
+import { TopbarMusicWidget } from './MusicPlayerBar.jsx';
+import { getNextTrackIndex, getPrevTrackIndex, MUSIC_MODES } from './musicLogic.js';
+import { BACKGROUND_TRACKS } from './musicTracks.js';
 import { formatExerciseSets, getExercisePlan, getRepPresets, normalizeWorkoutProgress } from './workoutLogic.js';
 
 const GROUPS = [
@@ -194,6 +197,7 @@ const OUTFITS = [
 const HISTORY_STORAGE_KEY = 'fitbody-workout-history';
 const ACTIVE_SESSION_STORAGE_KEY = 'fitbody-active-session';
 const EXERCISE_CONFIGS_STORAGE_KEY = 'fitbody-exercise-configs';
+const MUSIC_PREFS_STORAGE_KEY = 'fitbody-music-prefs';
 const WEEKLY_GOAL = 4;
 
 function getLocalDateKey(date) {
@@ -265,6 +269,26 @@ function App() {
   const [filter, setFilter] = useState('Tất cả');
   const cloudUserIdRef = useRef(null);
   const cloudSyncTimerRef = useRef(null);
+  const audioRef = useRef(null);
+  const resumePlaybackOnSrcRef = useRef(false);
+  const [musicPrefs, setMusicPrefs] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(MUSIC_PREFS_STORAGE_KEY) || '{}') || {};
+      return {
+        trackIndex: Math.max(0, Math.min(BACKGROUND_TRACKS.length - 1, Number(parsed.trackIndex) || 0)),
+        mode: MUSIC_MODES.some((item) => item.id === parsed.mode) ? parsed.mode : 'rotate-all',
+        volume: typeof parsed.volume === 'number' ? Math.max(0, Math.min(1, parsed.volume)) : 0.45,
+        muted: Boolean(parsed.muted),
+        autoPlayOnWorkout: parsed.autoPlayOnWorkout !== false,
+      };
+    } catch {
+      return { trackIndex: 0, mode: 'rotate-all', volume: 0.45, muted: false, autoPlayOnWorkout: true };
+    }
+  });
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [musicCurrentTime, setMusicCurrentTime] = useState(0);
+  const [musicDuration, setMusicDuration] = useState(0);
+  const currentTrack = BACKGROUND_TRACKS[musicPrefs.trackIndex] || BACKGROUND_TRACKS[0];
   const selectedGroup = GROUPS.find((group) => group.id === selectedId) || GROUPS[0];
   const weeklyStats = useMemo(() => getWorkoutStats(history), [history]);
   const exercises = useMemo(() => selectedGroup.exercises.filter((exercise) => {
@@ -298,6 +322,23 @@ function App() {
   }, [activeSession]);
   useEffect(() => { localStorage.setItem('fitbody-outfit-style-v2', outfit); }, [outfit]);
   useEffect(() => { localStorage.setItem(EXERCISE_CONFIGS_STORAGE_KEY, JSON.stringify(exerciseConfigs)); }, [exerciseConfigs]);
+  useEffect(() => { localStorage.setItem(MUSIC_PREFS_STORAGE_KEY, JSON.stringify(musicPrefs)); }, [musicPrefs]);
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = musicPrefs.volume;
+    audio.muted = musicPrefs.muted;
+  }, [musicPrefs.volume, musicPrefs.muted]);
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.load();
+    setMusicCurrentTime(0);
+    if (resumePlaybackOnSrcRef.current) {
+      resumePlaybackOnSrcRef.current = false;
+      audio.play().then(() => setMusicPlaying(true)).catch(() => setMusicPlaying(false));
+    }
+  }, [musicPrefs.trackIndex]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     let active = true;
@@ -431,8 +472,103 @@ function App() {
     }
   }
 
+  function toggleMusicPlay() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      audio.volume = musicPrefs.volume;
+      audio.muted = musicPrefs.muted;
+      audio.play().then(() => setMusicPlaying(true)).catch(() => {
+        setMusicPlaying(false);
+        setToast('Trình duyệt chưa cho phép phát nhạc tự động. Hãy bấm lại nút phát.');
+      });
+    } else {
+      audio.pause();
+      setMusicPlaying(false);
+    }
+  }
+
+  function startWorkoutMusicIfEnabled() {
+    if (!musicPrefs.autoPlayOnWorkout) return;
+    const audio = audioRef.current;
+    if (audio && audio.paused) {
+      audio.volume = musicPrefs.volume;
+      audio.muted = musicPrefs.muted;
+      audio.play().then(() => setMusicPlaying(true)).catch(() => {});
+    }
+  }
+
+  function selectMusicTrack(index, forcePlay = true) {
+    const targetIndex = ((index % BACKGROUND_TRACKS.length) + BACKGROUND_TRACKS.length) % BACKGROUND_TRACKS.length;
+    if (targetIndex === musicPrefs.trackIndex) {
+      const audio = audioRef.current;
+      if (audio) {
+        audio.currentTime = 0;
+        if (forcePlay || musicPlaying) {
+          audio.play().then(() => setMusicPlaying(true)).catch(() => {});
+        }
+      }
+      return;
+    }
+    resumePlaybackOnSrcRef.current = forcePlay || musicPlaying;
+    setMusicPrefs((prev) => ({ ...prev, trackIndex: targetIndex }));
+  }
+
+  function nextMusicTrack(fromAutoEnd = false) {
+    const nextIdx = getNextTrackIndex(musicPrefs.trackIndex, BACKGROUND_TRACKS.length, musicPrefs.mode);
+    if (fromAutoEnd && nextIdx === musicPrefs.trackIndex) {
+      const audio = audioRef.current;
+      if (audio) {
+        audio.currentTime = 0;
+        audio.play().then(() => setMusicPlaying(true)).catch(() => {});
+      }
+      return;
+    }
+    selectMusicTrack(nextIdx, fromAutoEnd ? true : musicPlaying || true);
+  }
+
+  function prevMusicTrack() {
+    const prevIdx = getPrevTrackIndex(musicPrefs.trackIndex, BACKGROUND_TRACKS.length);
+    selectMusicTrack(prevIdx, true);
+  }
+
+  function cycleMusicMode() {
+    const currentModeIdx = MUSIC_MODES.findIndex((item) => item.id === musicPrefs.mode);
+    const nextMode = MUSIC_MODES[(currentModeIdx + 1) % MUSIC_MODES.length].id;
+    setMusicPrefs((prev) => ({ ...prev, mode: nextMode }));
+  }
+
+  const musicController = {
+    tracks: BACKGROUND_TRACKS,
+    trackIndex: musicPrefs.trackIndex,
+    currentTrack,
+    isPlaying: musicPlaying,
+    mode: musicPrefs.mode,
+    volume: musicPrefs.volume,
+    muted: musicPrefs.muted,
+    currentTime: musicCurrentTime,
+    duration: musicDuration,
+    autoPlayOnWorkout: musicPrefs.autoPlayOnWorkout,
+    togglePlay: toggleMusicPlay,
+    nextTrack: () => nextMusicTrack(false),
+    prevTrack: prevMusicTrack,
+    selectTrack: (idx) => selectMusicTrack(idx, true),
+    setMode: (nextMode) => setMusicPrefs((prev) => ({ ...prev, mode: nextMode })),
+    cycleMode: cycleMusicMode,
+    setVolume: (nextVol) => setMusicPrefs((prev) => ({ ...prev, volume: nextVol, muted: nextVol <= 0 })),
+    toggleMute: () => setMusicPrefs((prev) => ({ ...prev, muted: !prev.muted })),
+    seekTo: (seconds) => {
+      if (audioRef.current) {
+        audioRef.current.currentTime = seconds;
+        setMusicCurrentTime(seconds);
+      }
+    },
+    setAutoPlayOnWorkout: (enabled) => setMusicPrefs((prev) => ({ ...prev, autoPlayOnWorkout: enabled })),
+  };
+
   function startWorkout(exercises = saved) {
     if (activeSession) {
+      startWorkoutMusicIfEnabled();
       setShowWorkoutPlayer(true);
       setActiveNav('Tổng quan');
       return;
@@ -441,6 +577,7 @@ function App() {
       setActiveNav('Chọn bài tập');
       return;
     }
+    startWorkoutMusicIfEnabled();
     const startedAt = Date.now();
     const sessionId = `${startedAt}`;
     const exerciseList = exercises.map((exercise) => {
@@ -704,14 +841,14 @@ function App() {
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs">Tập luyện <ChevronRight size={14} /> <span>{activeNav}</span></div><div className="top-actions"><div className="today-pill"><span className="live-dot" /> HÔM NAY <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date())}</strong></div><button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button><button className="top-avatar" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()} aria-label={currentUser ? 'Mở cài đặt tài khoản' : 'Đăng nhập'}>{currentUser ? currentUser.avatar : 'B'}</button></div></header>
+      <header className="topbar"><div className="breadcrumbs">Tập luyện <ChevronRight size={14} /> <span>{activeNav}</span></div><div className="top-actions"><TopbarMusicWidget music={musicController} /><div className="today-pill"><span className="live-dot" /> HÔM NAY <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date())}</strong></div><button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button><button className="top-avatar" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()} aria-label={currentUser ? 'Mở cài đặt tài khoản' : 'Đăng nhập'}>{currentUser ? currentUser.avatar : 'B'}</button></div></header>
       <div className="page-content">
         {activeNav === 'Tổng quan' ? <Dashboard
           saved={saved}
           stats={weeklyStats}
           activeSession={activeSession}
           onStartWorkout={startWorkout}
-          onResumeWorkout={() => setShowWorkoutPlayer(true)}
+          onResumeWorkout={() => { startWorkoutMusicIfEnabled(); setShowWorkoutPlayer(true); }}
           onCancelWorkout={cancelWorkout}
           onChooseExercises={() => setActiveNav('Chọn bài tập')}
         /> : activeNav === 'Lịch sử tập' ? <WorkoutHistory
@@ -872,7 +1009,7 @@ function App() {
               <strong>{activeSession ? 'Buổi tập đang diễn ra' : 'Sẵn sàng bắt đầu?'}</strong>
               <span>{activeSession ? `${activeSession.exercises.length} bài tập đang thực hiện` : saved.length ? `${saved.length} bài · ${saved.reduce((sum, item) => sum + getExercisePlan(findBaseExercise(item), exerciseConfigs[item.name]).sets, 0)} hiệp tổng cộng` : 'Chọn bài tập để lên kế hoạch buổi tập'}</span>
             </div>
-            <button onClick={() => activeSession ? setShowWorkoutPlayer(true) : saved.length ? startWorkout(saved) : setToast('Hãy thêm ít nhất một bài tập trước nhé')}>{activeSession ? 'Tiếp tục' : saved.length ? 'Bắt đầu tập' : 'Tạo buổi tập'} <ArrowRight size={15} /></button>
+            <button onClick={() => { if (activeSession) { startWorkoutMusicIfEnabled(); setShowWorkoutPlayer(true); } else if (saved.length) { startWorkout(saved); } else { setToast('Hãy thêm ít nhất một bài tập trước nhé'); } }}>{activeSession ? 'Tiếp tục' : saved.length ? 'Bắt đầu tập' : 'Tạo buổi tập'} <ArrowRight size={15} /></button>
           </div>
         </section>
         <footer className="page-footer"><span>FITBODY <span className="footer-separator">·</span> Tập luyện theo cách của bạn</span><span><span className="footer-dot" /> Lưu tự động trên thiết bị</span></footer>
@@ -1004,11 +1141,22 @@ function App() {
     {showWorkoutPlayer && activeSession && <WorkoutPlayer
       session={activeSession}
       outfit={outfit}
+      music={musicController}
       onProgress={updateWorkoutProgress}
       onComplete={completeWorkout}
       onCancel={cancelWorkout}
       onMinimize={() => setShowWorkoutPlayer(false)}
     />}
+    <audio
+      ref={audioRef}
+      src={currentTrack.src}
+      preload="metadata"
+      onPlay={() => setMusicPlaying(true)}
+      onPause={() => setMusicPlaying(false)}
+      onLoadedMetadata={(event) => setMusicDuration(event.currentTarget.duration || 0)}
+      onTimeUpdate={(event) => setMusicCurrentTime(event.currentTarget.currentTime || 0)}
+      onEnded={() => nextMusicTrack(true)}
+    />
     {toast && <div className="toast"><Check size={16} />{toast}</div>}
   </div>;
 }
