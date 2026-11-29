@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import { OAuth2Client } from 'google-auth-library';
 import { pool } from './db.js';
 import { sendAccountEmail } from './mail.js';
+import { appOrigin } from './config.js';
 import {
   clearAuthCookies,
   createId,
@@ -34,10 +35,6 @@ const dummyPasswordHash = await argon2.hash(randomToken(), { type: argon2.argon2
 
 function emailEnabled() {
   return Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SMTP_FROM);
-}
-
-function appOrigin() {
-  return new URL(process.env.APP_ORIGIN || 'http://localhost:5173').origin;
 }
 
 function normalizeEmail(value) {

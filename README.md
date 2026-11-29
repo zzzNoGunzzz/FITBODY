@@ -1,6 +1,6 @@
 # FITBODY
 
-Ứng dụng React/Vite có API Node.js/Express và PostgreSQL. API phục vụ luôn bản build frontend trên Azure App Service; phiên đăng nhập dùng cookie `HttpOnly`, CSRF token, giới hạn tốc độ, mật khẩu Argon2id, xác minh email, OAuth Google và TOTP 2FA. Hồ sơ, danh sách bài tập, lịch sử, buổi đang tập và trang phục được lưu theo tài khoản trong PostgreSQL.
+Ứng dụng React/Vite có API Node.js/Express và PostgreSQL. Vercel phục vụ frontend tĩnh và Express API; phiên đăng nhập dùng cookie `HttpOnly`, CSRF token, giới hạn tốc độ, mật khẩu Argon2id, xác minh email, OAuth Google và TOTP 2FA. Hồ sơ, danh sách bài tập, lịch sử, buổi đang tập và trang phục được lưu theo tài khoản trong PostgreSQL.
 
 ## Chạy local
 
@@ -22,16 +22,32 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 Đặt kết quả vào `AUTH_ENCRYPTION_KEY`. Không dùng lại khóa này ở môi trường khác và không commit `.env`.
 
-## Triển khai Azure (chưa tự động provision/deploy)
+## Triển khai Vercel
 
-1. Tạo Azure Database for PostgreSQL Flexible Server và database `fitbody`; cho phép kết nối từ App Service theo mạng riêng hoặc firewall giới hạn. Bắt buộc TLS cho PostgreSQL.
-2. Tạo Azure App Service Linux với Node.js 22, bật HTTPS-only và cấu hình startup command `npm start`.
-3. Cấu hình build khi deploy (`npm ci`, `npm run build`) và chạy migration `npm run db:migrate` một lần với cùng cấu hình database.
-4. Đặt Application Settings/secret settings: `NODE_ENV=production`, `APP_ORIGIN=https://<domain>`, `DATABASE_URL`, `AUTH_ENCRYPTION_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`. Không đặt `PGSSLMODE=disable`.
-5. Tạo Google OAuth Web client với callback `https://<domain>/api/auth/google/callback`, rồi cấu hình `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` trên App Service.
-6. Kiểm tra `https://<domain>/api/health`, sau đó thử đăng ký, xác minh email, đăng nhập, đặt lại mật khẩu, bật 2FA và đăng xuất phiên.
+Vercel dùng `index.js` làm Express Function; Vite build frontend vào `public/` để Vercel phục vụ qua CDN. `vercel.json` đã chọn Express và gọi build frontend.
 
-App Service cần kết nối ra máy chủ SMTP đã cấu hình. Bật `TRUST_PROXY=true` nếu App Service của bạn đặt ứng dụng sau reverse proxy và đã giới hạn proxy tin cậy. Không mở PostgreSQL công khai cho toàn Internet.
+1. Liên kết repo/project với Vercel, sau đó cấu hình biến môi trường cho **Preview** và **Production**.
+2. Cần `DATABASE_URL` (PostgreSQL hỗ trợ TLS) và `AUTH_ENCRYPTION_KEY` trong cả hai môi trường. Tạo khóa mới cho từng môi trường bằng lệnh bên trên. Mặc định API dùng tối đa 2 kết nối PostgreSQL mỗi function; dùng connection string có pooling nếu nhà cung cấp hỗ trợ.
+3. Với Production, đặt thêm `APP_ORIGIN=https://<domain>` và SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) để bật đăng ký/xác minh email và đặt lại mật khẩu. Preview tự dùng host deployment hiện tại; email không hoạt động nếu chưa cấu hình SMTP.
+4. Google OAuth là tùy chọn: đặt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và `GOOGLE_CALLBACK_URL=https://<domain>/api/auth/google/callback`; đăng ký callback này trong Google Cloud Console.
+5. Chạy `npm run db:migrate` một lần với `DATABASE_URL` của database đích trước khi dùng API. PostgreSQL phải cho phép kết nối TLS từ Vercel.
+6. Deploy Preview để xác minh, rồi kiểm tra `/api/health`, đăng ký/xác minh email, đăng nhập, 2FA và lưu dữ liệu. Chỉ đưa Production lên khi đã cấu hình đủ biến môi trường.
+
+Không commit secret hoặc đặt `PGSSLMODE=disable` trên Vercel. Vercel và PostgreSQL phải có kết nối mạng tới nhau; ưu tiên database có endpoint pooling và truy cập TLS.
+
+### Cấu hình SMTP bằng Resend
+
+1. Tạo tài khoản Resend, xác minh domain gửi email và tạo API key. Không dùng sender/domain chưa được xác minh cho tài khoản người dùng thật.
+2. Trong Vercel Project → Settings → Environment Variables, thêm các biến sau cho Preview và Production; đặt `SMTP_PASS` là API key và chọn loại Sensitive/Encrypted nếu có:
+
+   - `SMTP_HOST=smtp.resend.com`
+   - `SMTP_PORT=465`
+   - `SMTP_SECURE=true`
+   - `SMTP_USER=resend`
+   - `SMTP_PASS=<Resend API key>`
+   - `SMTP_FROM=FITBODY <no-reply@your-verified-domain>`
+
+3. Redeploy Preview sau khi lưu biến môi trường. Không gửi API key qua chat hoặc commit vào repository.
 
 ## Lưu ý bảo mật và chuyển đổi dữ liệu
 

@@ -1,11 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { appOrigin } from './config.js';
 
 process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:5432/fitbody';
 process.env.AUTH_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 
 const security = await import('./security.js');
+
+test('preview deployments use their deployment-specific origin', () => {
+  const previous = {
+    appOrigin: process.env.APP_ORIGIN,
+    vercelEnv: process.env.VERCEL_ENV,
+    vercelUrl: process.env.VERCEL_URL,
+  };
+  process.env.APP_ORIGIN = 'https://fitbody.example.com';
+  process.env.VERCEL_ENV = 'preview';
+  process.env.VERCEL_URL = 'fitbody-preview.vercel.app';
+  try {
+    assert.equal(appOrigin(), 'https://fitbody-preview.vercel.app');
+  } finally {
+    if (previous.appOrigin === undefined) delete process.env.APP_ORIGIN;
+    else process.env.APP_ORIGIN = previous.appOrigin;
+    if (previous.vercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previous.vercelEnv;
+    if (previous.vercelUrl === undefined) delete process.env.VERCEL_URL;
+    else process.env.VERCEL_URL = previous.vercelUrl;
+  }
+});
 
 function responseStub() {
   return {

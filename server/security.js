@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID, createCipheriv, createDecipheriv } from 'node:crypto';
 import { pool } from './db.js';
+import { appOrigin } from './config.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const cookieOptions = {
@@ -7,7 +8,7 @@ const cookieOptions = {
   sameSite: 'lax',
   path: '/',
 };
-const configuredOrigin = new URL(process.env.APP_ORIGIN || 'http://localhost:5173').origin;
+const configuredOrigin = appOrigin();
 const allowedOrigins = new Set([
   configuredOrigin,
   ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173']),
