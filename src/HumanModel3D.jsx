@@ -535,12 +535,12 @@ function animateWorkoutRig(rig, animation, camera, controls) {
   rig.root.position.set(lying ? -3.05 : 0, lying ? 0.55 : 0, 0);
   rig.root.quaternion.identity();
   if (lying) {
-    const horizontal = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
-    if (motion === 'side-lying' || motion === 'side-plank') {
-      rig.root.quaternion.copy(horizontal);
+    if (isSupine) {
+      rig.root.rotation.set(-Math.PI / 2, 0, 0);
+    } else if (motion === 'side-lying' || motion === 'side-plank') {
+      rig.root.rotation.set(0, 0, motion === 'side-lying' ? -Math.PI / 2 : Math.PI / 2);
     } else {
-      const facing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), isSupine ? -Math.PI / 2 : Math.PI / 2);
-      rig.root.quaternion.copy(facing).multiply(horizontal);
+      rig.root.rotation.set(Math.PI / 2, 0, 0);
     }
   } else if (motion === 'wall-pushup' && animationConfig.angles?.bodyFloorDegrees) {
     const lean = THREE.MathUtils.degToRad(90 - animationConfig.angles.bodyFloorDegrees);
@@ -678,6 +678,7 @@ function animateWorkoutRig(rig, animation, camera, controls) {
     });
     if (/mountain climber/.test(exercise)) rig.pelvis.position.y += movement * 0.08;
     if (/chạm vai plank/.test(exercise)) rig.arms[alternating].shoulder.rotation.z = 0.5 * movement;
+    if (push) rig.pelvis.position.y -= movement * 0.16;
     if (motion === 'side-plank') {
       rig.pelvis.position.x = -0.32;
       rig.arms.forEach(({ side, shoulder, elbow }, index) => {
@@ -764,6 +765,18 @@ function animateWorkoutRig(rig, animation, camera, controls) {
       ...rig.arms.map(({ wrist }) => wrist),
       ...rig.legs.map(({ foot }) => foot),
     ];
+  } else if (motion === 'supine-core' || motion === 'supine-legs' || motion === 'supine-upper') {
+    workoutSupportObjects = [rig.pelvis, ...rig.legs.map(({ foot }) => foot)];
+  } else if (motion === 'prone') {
+    workoutSupportObjects = [rig.pelvis, ...rig.arms.map(({ wrist }) => wrist), ...rig.legs.map(({ foot }) => foot)];
+  } else if (motion === 'quadruped') {
+    workoutSupportObjects = [
+      ...rig.arms.map(({ wrist }) => wrist),
+      ...rig.legs.map(({ knee, foot }) => foot),
+    ];
+  } else if (motion === 'legs' || motion === 'wall-pushup' || motion === 'hinge'
+    || motion === 'standing' || motion === 'arms' || motion === 'shoulders' || motion === 'back') {
+    workoutSupportObjects = rig.legs.map(({ foot }) => foot);
   }
   if (workoutSupportObjects) alignWorkoutSupport(rig, workoutSupportObjects);
   else alignRigWithFloor(rig);
