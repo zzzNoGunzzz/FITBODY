@@ -235,6 +235,8 @@ function getWorkoutStats(history) {
 function App() {
   const [selectedId, setSelectedId] = useState('chest');
   const [currentUser, setCurrentUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [showStartup, setShowStartup] = useState(true);
   const [authModal, setAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [showPassword, setShowPassword] = useState(false);
@@ -342,12 +344,15 @@ function App() {
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     let active = true;
+    const startupTimer = window.setTimeout(() => setShowStartup(false), 1800);
     async function initializeAccount() {
       try {
         const { user } = await apiRequest('/auth/me');
         if (user && active) await hydrateAccount(user);
       } catch (error) {
         if (active) setToast(error.message);
+      } finally {
+        if (active) setAuthReady(true);
       }
     }
     const params = new URLSearchParams(window.location.search);
@@ -378,6 +383,7 @@ function App() {
     void initializeAccount();
     return () => {
       active = false;
+      window.clearTimeout(startupTimer);
       window.clearTimeout(cloudSyncTimerRef.current);
     };
   }, []);
@@ -829,7 +835,44 @@ function App() {
     }));
   }
 
+  if (showStartup || !authReady) return <div className="startup-screen" role="status" aria-live="polite">
+    <div className="startup-orbit startup-orbit-one" />
+    <div className="startup-orbit startup-orbit-two" />
+    <div className="startup-content">
+      <div className="startup-brand"><div className="brand-mark"><Dumbbell size={28} strokeWidth={2.8} /></div><span>FITBODY</span></div>
+      <div className="startup-loader"><span /></div>
+      <p>Đang chuẩn bị không gian tập luyện...</p>
+    </div>
+  </div>;
+
   return <div className="app-shell">
+    {authReady && !currentUser && <main className="prelogin-screen">
+      <div className="prelogin-glow prelogin-glow-one" />
+      <div className="prelogin-glow prelogin-glow-two" />
+      <header className="prelogin-header">
+        <div className="prelogin-brand"><div className="brand-mark"><Dumbbell size={22} strokeWidth={2.8} /></div><span>FITBODY</span></div>
+        <button type="button" className="prelogin-login-small" onClick={() => openAuth('login')}>Đăng nhập</button>
+      </header>
+      <div className="prelogin-content">
+        <div className="prelogin-copy">
+          <div className="section-kicker"><Sparkles size={14} /> CHUYỂN ĐỘNG MỖI NGÀY</div>
+          <h1>Sẵn sàng thay đổi <span>từ hôm nay?</span></h1>
+          <p>Hệ thống bài tập cá nhân hóa, theo dõi buổi tập và giúp bạn duy trì thói quen khỏe mạnh.</p>
+          <div className="prelogin-actions">
+            <button type="button" className="prelogin-primary" onClick={() => openAuth('register')}>Bắt đầu tập luyện <ArrowRight size={17} /></button>
+            <button type="button" className="prelogin-secondary" onClick={() => openAuth('login')}>Tôi đã có tài khoản</button>
+          </div>
+          <div className="prelogin-trust"><Shield size={15} /> Tài khoản được bảo vệ · Dữ liệu đồng bộ an toàn</div>
+        </div>
+        <div className="prelogin-preview" aria-hidden="true">
+          <div className="preview-ring preview-ring-one" />
+          <div className="preview-ring preview-ring-two" />
+          <div className="preview-card preview-card-top"><span><Flame size={17} /></span><div><small>Chuỗi tập luyện</small><strong>7 ngày liên tiếp</strong></div></div>
+          <div className="preview-model"><Dumbbell size={74} strokeWidth={1.25} /></div>
+          <div className="preview-card preview-card-bottom"><span><Activity size={17} /></span><div><small>Tiến độ hôm nay</small><strong>Hoàn thành 80%</strong></div></div>
+        </div>
+      </div>
+    </main>}
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Dumbbell size={21} strokeWidth={2.8} /></div><span>FITBODY</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
       <div className="side-caption">KHÔNG GIAN TẬP LUYỆN</div>
@@ -1016,7 +1059,7 @@ function App() {
         </>}
       </div>
     </main>
-    {authModal && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthModal(false); }}>
+    {authModal && <div className="exercise-modal-backdrop auth-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthModal(false); }}>
       <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
         <button className="exercise-modal-close" onClick={() => setAuthModal(false)} aria-label="Đóng cửa sổ"><X size={19} /></button>
         <div className="auth-brand"><div className="brand-mark"><Dumbbell size={19} strokeWidth={2.8} /></div><span>FITBODY</span></div>
