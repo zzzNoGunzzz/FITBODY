@@ -523,7 +523,7 @@ function animateWorkoutRig(rig, animation, camera, controls) {
     const lean = THREE.MathUtils.degToRad(90 - animationConfig.angles.bodyFloorDegrees);
     rig.root.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), lean);
   }
-  rig.floor.visible = false;
+  rig.floor.visible = !animation.animationEnabled && !lying;
   rig.wall.visible = motion === 'wall-pushup' || /wall angel|trượt.*tường|trượt tường/.test(exercise);
   rig.pelvis.position.set(0, 3.05, 0);
   rig.pelvis.rotation.set(0, 0, 0);
@@ -869,8 +869,8 @@ function HumanModel3D({
     rimLight.position.set(1, 6, -5);
     scene.add(rimLight);
 
-    const rig = selectable ? null : createWorkoutRig(outfit);
-    const model = rig ? rig.root : createModel(outfit);
+    const rig = createWorkoutRig(outfit);
+    const model = rig.root;
     model.traverse((object) => {
       if (!object.isMesh || !['arms', 'shoulders', 'legs'].includes(object.userData.muscleGroup)) return;
       object.userData.demoBaseRotation = object.rotation.clone();
@@ -1137,24 +1137,6 @@ function HumanModel3D({
             mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
           });
         }
-      } else {
-        const exerciseName = animation.animationExercise.toLowerCase();
-        const cycle = 0.5 - 0.5 * Math.cos(motionClock.phase * Math.PI * 2);
-        const movement = animation.animationEnabled ? cycle : 0;
-        const isLegExercise = /squat|lunge|nhón gót|bước lên|đứng lên/.test(exerciseName);
-        const isCoreExercise = /plank|gập bụng|dead bug|nâng gối|nâng chân/.test(exerciseName);
-        model.position.y = isLegExercise ? Math.max(0, -movement) * 0.16 : Math.max(0, movement) * 0.045;
-        model.rotation.z = isCoreExercise ? movement * 0.045 : 0;
-        model.traverse((object) => {
-          if (!object.isMesh || !object.userData.demoBaseRotation) return;
-          object.rotation.copy(object.userData.demoBaseRotation);
-          if (!animation.animationPlaying) return;
-          const group = object.userData.muscleGroup;
-          const side = object.userData.demoSide;
-          const armMovement = isLegExercise ? 0.12 : isCoreExercise ? 0.08 : 0.3;
-          const legMovement = isLegExercise ? 0.2 : 0.035;
-          object.rotation.z += side * movement * (group === 'legs' ? legMovement : armMovement);
-        });
       }
       controls.update();
       renderer.render(scene, camera);
@@ -1176,7 +1158,7 @@ function HumanModel3D({
       const bounds = renderer.domElement.getBoundingClientRect();
       pointer.set(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -((event.clientY - bounds.top) / bounds.height) * 2 + 1);
       raycaster.setFromCamera(pointer, camera);
-      const hit = raycaster.intersectObjects(model.children, false).find((intersection) => intersection.object.userData.muscleGroup);
+      const hit = raycaster.intersectObjects(model.children, true).find((intersection) => intersection.object.userData.muscleGroup);
       if (!hit) return;
       let group = hit.object.userData.muscleGroup;
       const localPoint = model.worldToLocal(hit.point.clone());
