@@ -30,3 +30,22 @@ test('production app starts without SMTP configuration', () => {
 
   assert.equal(result.status, 0, result.stderr || String(result.error || ''));
 });
+
+test('app starts without optional API environment variables', () => {
+  const env = { ...process.env, NODE_ENV: 'production', VERCEL_ENV: 'production' };
+  delete env.DATABASE_URL;
+  delete env.AUTH_ENCRYPTION_KEY;
+  delete env.APP_ORIGIN;
+
+  const result = spawnSync(
+    process.execPath,
+    ['--input-type=module', '-e', 'await import("./app.js")'],
+    {
+      cwd: path.dirname(fileURLToPath(import.meta.url)),
+      env,
+      encoding: 'utf8',
+    },
+  );
+
+  assert.equal(result.status, 0, result.stderr || String(result.error || ''));
+});
