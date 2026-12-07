@@ -843,9 +843,11 @@ function App() {
       <div className="startup-loader"><span /></div>
       <p>Đang chuẩn bị không gian tập luyện...</p>
     </div>
-  </div>;
+    </div>;
 
-  return <div className="app-shell">
+  return <>
+    <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
+    <div className="app-shell">
     {authReady && !currentUser && <main className="prelogin-screen">
       <div className="prelogin-glow prelogin-glow-one" />
       <div className="prelogin-glow prelogin-glow-two" />
@@ -883,7 +885,7 @@ function App() {
       <button className="settings-link" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()}><Settings size={16} /> Cài đặt</button>
     </aside>
 
-    <main className="main-area">
+    <main className="main-area" id="main-content" tabIndex="-1">
       <header className="topbar"><div className="breadcrumbs">Tập luyện <ChevronRight size={14} /> <span>{activeNav}</span></div><div className="top-actions"><TopbarMusicWidget music={musicController} /><div className="today-pill"><span className="live-dot" /> HÔM NAY <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date())}</strong></div><button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button><button className="top-avatar" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()} aria-label={currentUser ? 'Mở cài đặt tài khoản' : 'Đăng nhập'}>{currentUser ? currentUser.avatar : 'B'}</button></div></header>
       <div className="page-content">
         {activeNav === 'Tổng quan' ? <Dashboard
@@ -1200,8 +1202,9 @@ function App() {
       onTimeUpdate={(event) => setMusicCurrentTime(event.currentTarget.currentTime || 0)}
       onEnded={() => nextMusicTrack(true)}
     />
-    {toast && <div className="toast"><Check size={16} />{toast}</div>}
-  </div>;
+    {toast && <div className="toast" role="status" aria-live="polite"><Check size={16} />{toast}</div>}
+    </div>
+  </>;
 }
 
 export default App;
