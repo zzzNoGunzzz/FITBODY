@@ -241,6 +241,13 @@ function createModel(outfit) {
 
 function createWorkoutRig(outfit) {
   const root = new THREE.Group();
+  root.name = 'FITBODY-human-rig';
+  root.userData.massKg = 78;
+  root.userData.centerOfMassHeight = 1.05;
+  root.userData.physicalMotion = {
+    value: 0,
+    velocity: 0,
+  };
   const skin = new THREE.MeshStandardMaterial({ color: '#c98c67', roughness: 0.62 });
   const skinLight = new THREE.MeshStandardMaterial({ color: '#d99d76', roughness: 0.58 });
   const shirt = new THREE.MeshStandardMaterial({
@@ -256,7 +263,7 @@ function createWorkoutRig(outfit) {
   const dark = new THREE.MeshStandardMaterial({ color: '#30231d', roughness: 0.7 });
 
   function addEllipsoid(parent, material, position, scale, muscleGroup) {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), material.clone());
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), material.clone());
     mesh.position.set(...position);
     mesh.scale.set(...scale);
     mesh.castShadow = true;
@@ -274,8 +281,9 @@ function createWorkoutRig(outfit) {
     const from = new THREE.Vector3(...start);
     const to = new THREE.Vector3(...end);
     const direction = new THREE.Vector3().subVectors(to, from);
+    const length = Math.max(0.01, direction.length());
     const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.82, radius, direction.length(), 16),
+      new THREE.CapsuleGeometry(radius * 0.86, Math.max(0.01, length - radius * 1.72), 8, 20),
       material.clone(),
     );
     mesh.position.copy(from).add(to).multiplyScalar(0.5);
@@ -476,9 +484,25 @@ function animateWorkoutRig(rig, animation, camera, controls) {
   const animationConfig = animation.animationConfig || {};
   const motion = animationConfig.motion || getExerciseMotionProfile(exercise).motion;
   const phase = ((animation.animationPhase % 1) + 1) % 1;
-  const movement = animation.animationEnabled
+  const targetMovement = animation.animationEnabled
     ? animation.animationHold ? 1 : getMovementProgress(phase, animationConfig.cycle?.eccentricFraction)
     : 0;
+  const physicalMotion = rig.userData.physicalMotion;
+  const deltaSeconds = THREE.MathUtils.clamp(Number(animation.animationDelta || 0), 0, 0.05);
+  if (deltaSeconds > 0) {
+    const stiffness = 96;
+    const damping = 15.5;
+    const acceleration = (targetMovement - physicalMotion.value) * stiffness
+      - physicalMotion.velocity * damping;
+    physicalMotion.velocity += acceleration * deltaSeconds;
+    physicalMotion.value += physicalMotion.velocity * deltaSeconds;
+  } else {
+    physicalMotion.value = targetMovement;
+    physicalMotion.velocity = 0;
+  }
+  physicalMotion.value = THREE.MathUtils.clamp(physicalMotion.value, 0, 1);
+  const movement = physicalMotion.value;
+  const movementVelocity = THREE.MathUtils.clamp(physicalMotion.velocity, -1.8, 1.8);
   const alternating = Math.floor(animation.animationProgress) % 2 === 0 ? 0 : 1;
   const leftRight = (index) => (index === alternating ? 1 : 0);
   const lying = motion === 'pushup' || motion === 'plank' || motion === 'side-plank' || motion === 'pike' || motion === 'supine-core' || motion === 'supine-legs' || motion === 'supine-upper' || motion === 'side-lying' || motion === 'quadruped' || motion === 'prone';
@@ -706,6 +730,25 @@ function animateWorkoutRig(rig, animation, camera, controls) {
     });
   }
 
+  // A short, damped counter-motion keeps the head and torso from feeling weightless.
+  const inertiaLean = THREE.MathUtils.clamp(movementVelocity * 0.026, -0.12, 0.12);
+  rig.pelvis.position.z -= inertiaLean * 0.65;
+  rig.torso.rotation.z += inertiaLean;
+  rig.neck.rotation.z -= inertiaLean * 0.38;
+  rig.neck.rotation.x -= inertiaLean * 0.16;
+  rig.arms.forEach(({ shoulder }) => {
+    shoulder.rotation.z += shoulder.position.x < 0 ? inertiaLean * 0.18 : -inertiaLean * 0.18;
+  });
+
+  if (lying) {
+    rig.torso.scale.y = 1;
+  } else if (!animation.animationEnabled) {
+    const breathing = Math.sin((Number(animation.animationTime || 0) * 1.45)) * 0.012;
+    rig.torso.scale.set(1 + breathing * 0.22, 1 + breathing, 1 + breathing * 0.22);
+  } else {
+    rig.torso.scale.set(1, 1, 1);
+  }
+
   if (import.meta.env.DEV && animationConfig.validation && (movement < 0.001 || movement > 0.999)) {
     const pose = movement < 0.001 ? 'top' : 'bottom';
     const checkKey = `${exercise}:${pose}`;
@@ -929,7 +972,7 @@ function HumanModel3D({
         controller.setMaxSlopeClimbAngle(Math.PI / 4);
         controller.setMinSlopeSlideAngle(Math.PI / 4);
         controller.setApplyImpulsesToDynamicBodies(true);
-        controller.setCharacterMass(65);
+        controller.setCharacterMass(rig.root.userData.massKg);
         controller.enableSnapToGround(0.1);
 
         function createDumbbell(position, rotation = 0) {
@@ -1019,7 +1062,12 @@ function HumanModel3D({
         motionClock.phase = (motionClock.phase + deltaSeconds / Math.max(animation.animationCycleDuration, 0.1)) % 1;
       }
       motionClock.timestamp = timestamp;
-      const smoothAnimation = { ...animation, animationPhase: motionClock.phase };
+      const smoothAnimation = {
+        ...animation,
+        animationPhase: motionClock.phase,
+        animationDelta: deltaSeconds,
+        animationTime: timestamp / 1000,
+      };
       if (rig) {
         animateWorkoutRig(rig, smoothAnimation, camera, controls);
         alignRigWithFloor(rig);
