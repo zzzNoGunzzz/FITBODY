@@ -1071,64 +1071,11 @@ function HumanModel3D({
       if (rig) {
         animateWorkoutRig(rig, smoothAnimation, camera, controls);
         alignRigWithFloor(rig);
-        if (physicsWorld && characterBody) {
-          const targetRotation = rig.root.quaternion.clone();
-          const targetPosition = rig.root.position.clone();
-          const pelvisOffset = new THREE.Vector3(0, CHARACTER_BODY_OFFSET, 0).applyQuaternion(targetRotation);
-          const targetBodyPosition = targetPosition.add(pelvisOffset);
-          characterBody.setRotation({
-            x: targetRotation.x,
-            y: targetRotation.y,
-            z: targetRotation.z,
-            w: targetRotation.w,
-          }, true);
-          const currentBodyPosition = characterBody.translation();
-          characterController.computeColliderMovement(characterCollider, {
-            x: targetBodyPosition.x - currentBodyPosition.x,
-            y: targetBodyPosition.y - currentBodyPosition.y,
-            z: targetBodyPosition.z - currentBodyPosition.z,
-          });
-          const allowedMovement = characterController.computedMovement();
-          characterBody.setNextKinematicTranslation({
-            x: currentBodyPosition.x + allowedMovement.x,
-            y: currentBodyPosition.y + allowedMovement.y,
-            z: currentBodyPosition.z + allowedMovement.z,
-          });
-          characterBody.setNextKinematicRotation({
-            x: targetRotation.x,
-            y: targetRotation.y,
-            z: targetRotation.z,
-            w: targetRotation.w,
-          });
-
+        if (physicsWorld) {
           physicsAccumulator += deltaSeconds;
           while (physicsAccumulator >= physicsStep) {
             physicsWorld.step();
             physicsAccumulator -= physicsStep;
-          }
-
-          const bodyPosition = characterBody.translation();
-          const bodyRotation = characterBody.rotation();
-          const physicalRotation = new THREE.Quaternion(
-            bodyRotation.x,
-            bodyRotation.y,
-            bodyRotation.z,
-            bodyRotation.w,
-          );
-          const physicalOffset = new THREE.Vector3(0, CHARACTER_BODY_OFFSET, 0).applyQuaternion(physicalRotation);
-          rig.root.position.set(
-            bodyPosition.x - physicalOffset.x,
-            bodyPosition.y - physicalOffset.y,
-            bodyPosition.z - physicalOffset.z,
-          );
-          rig.root.quaternion.copy(physicalRotation);
-          const floorCorrection = keepRigAboveFloor(rig);
-          if (floorCorrection > 0) {
-            characterBody.setTranslation({
-              x: bodyPosition.x,
-              y: bodyPosition.y + floorCorrection,
-              z: bodyPosition.z,
-            }, true);
           }
           physicsObjects.forEach(({ body, mesh }) => {
             const position = body.translation();
