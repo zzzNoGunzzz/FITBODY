@@ -479,6 +479,29 @@ function keepRigAboveFloor(rig) {
   return correction;
 }
 
+function alignWorkoutSupport(rig, supportObjects) {
+  if (!supportObjects?.length) {
+    alignRigWithFloor(rig);
+    return;
+  }
+  rig.root.updateMatrixWorld(true);
+  const worldPosition = new THREE.Vector3();
+  let lowestSupport = Number.POSITIVE_INFINITY;
+  for (const object of supportObjects) {
+    object.getWorldPosition(worldPosition);
+    lowestSupport = Math.min(lowestSupport, worldPosition.y);
+  }
+  if (!Number.isFinite(lowestSupport)) {
+    alignRigWithFloor(rig);
+    return;
+  }
+  const correction = CHARACTER_GROUND_CLEARANCE - lowestSupport;
+  if (Math.abs(correction) > 0.0001) {
+    rig.root.position.y += correction;
+    rig.root.updateMatrixWorld(true);
+  }
+}
+
 function animateWorkoutRig(rig, animation, camera, controls) {
   const exercise = animation.animationExercise || '';
   const animationConfig = animation.animationConfig || {};
@@ -729,6 +752,21 @@ function animateWorkoutRig(rig, animation, camera, controls) {
       hip.rotation.x = /bơi trên sàn/.test(exercise) && leftRight(index) ? -movement * 0.34 : 0;
     });
   }
+
+  let workoutSupportObjects = null;
+  if (motion === 'pushup' || motion === 'plank' || motion === 'pike') {
+    workoutSupportObjects = [
+      ...rig.arms.map(({ wrist }) => wrist),
+      ...rig.legs.map(({ foot }) => foot),
+    ];
+  } else if (motion === 'side-plank' || motion === 'side-lying') {
+    workoutSupportObjects = [
+      ...rig.arms.map(({ wrist }) => wrist),
+      ...rig.legs.map(({ foot }) => foot),
+    ];
+  }
+  if (workoutSupportObjects) alignWorkoutSupport(rig, workoutSupportObjects);
+  else alignRigWithFloor(rig);
 
   // A short, damped counter-motion keeps the head and torso from feeling weightless.
   const inertiaLean = THREE.MathUtils.clamp(movementVelocity * 0.026, -0.12, 0.12);
@@ -1070,7 +1108,6 @@ function HumanModel3D({
       };
       if (rig) {
         animateWorkoutRig(rig, smoothAnimation, camera, controls);
-        alignRigWithFloor(rig);
         if (physicsWorld) {
           physicsAccumulator += deltaSeconds;
           while (physicsAccumulator >= physicsStep) {
