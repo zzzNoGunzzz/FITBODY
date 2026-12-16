@@ -1,12 +1,29 @@
 {
   "framework": "express",
   "buildCommand": "npm run build",
-  "routes": [
-    { "src": "/api/(.*)", "dest": "/server/index.js" },
-    { "src": "/assets/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/public/assets/$1" },
-    { "src": "/(index-.*\\.(js|css))", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/public/$1" },
-    { "src": "/(rapier-.*\\.js)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/public/$1" },
-    { "src": "/unity-avatar/(.*)", "headers": { "cache-control": "public, max-age=3600" }, "dest": "/public/unity-avatar/$1" },
-    { "src": "/(.*)", "dest": "/public/index.html" }
+  "outputDirectory": "public",
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/unity-avatar/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/server/index.js" },
+    { "source": "/:path*", "destination": "/server/index.js" }
   ]
 }
