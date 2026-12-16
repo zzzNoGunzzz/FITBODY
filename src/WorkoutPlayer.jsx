@@ -15,9 +15,9 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import HumanModel3D from './HumanModel3D.jsx';
+import WorkoutCamera from './WorkoutCamera.jsx';
 import { WorkoutMusicStrip } from './MusicPlayerBar.jsx';
-import { getExerciseMotionProfile } from './exerciseMotionProfiles.js';
+import { getWorkoutPoseGuide } from './workoutPose.js';
 import {
   advanceRep,
   completeCurrentSet,
@@ -33,7 +33,7 @@ import {
 const RING_RADIUS = 52;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-function WorkoutPlayer({ session, outfit, music, onProgress, onComplete, onCancel, onMinimize }) {
+function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMinimize }) {
   const exercises = session.exercises || [];
   const [progress, setProgress] = useState(() => normalizeWorkoutProgress(session.progress, exercises));
   const [paused, setPaused] = useState(false);
@@ -56,7 +56,7 @@ function WorkoutPlayer({ session, outfit, music, onProgress, onComplete, onCance
     sets: currentItem.targetSets,
     count: currentItem.targetCount,
   }), [exercise, currentItem.targetSets, currentItem.targetCount]);
-  const motionProfile = useMemo(() => getExerciseMotionProfile(exercise?.name || ''), [exercise?.name]);
+  const poseGuide = useMemo(() => getWorkoutPoseGuide(exercise?.name || '', plan.isHold), [exercise?.name, plan.isHold]);
 
   const totalSets = progress.items.reduce((sum, item) => sum + item.targetSets, 0);
   const completedSetsTotal = progress.items.reduce((sum, item) => sum + item.completedSets, 0);
@@ -129,14 +129,6 @@ function WorkoutPlayer({ session, outfit, music, onProgress, onComplete, onCance
         onMinimize();
         return;
       }
-      if (event.code === 'Space' && tag !== 'BUTTON') {
-        event.preventDefault();
-        if (!paused && progress.phase !== 'done') {
-          setRepPulse((value) => value + 1);
-          setProgress((current) => advanceRep(current, { rotateMode, loopEnabled }));
-        }
-        return;
-      }
       if (event.key === 'ArrowLeft' && exercises.length > 1) {
         event.preventDefault();
         setProgress((current) => rotateExercise(current, 'prev'));
@@ -162,9 +154,9 @@ function WorkoutPlayer({ session, outfit, music, onProgress, onComplete, onCance
             <div className="workout-player-kicker-row">
               <span className="section-kicker">BUỔI TẬP CỦA BẠN</span>
               {progress.round > 1 && <span className="workout-round-badge">Vòng {progress.round}</span>}
-              <span className="workout-reps-total-badge">{progress.totalRepsLogged} {currentItem.unit} đã bấm</span>
+              <span className="workout-reps-total-badge">{progress.totalRepsLogged} {currentItem.unit} đã ghi nhận</span>
             </div>
-            <h2 id="workout-player-title">Hướng dẫn &amp; Đếm rep</h2>
+            <h2 id="workout-player-title">Camera theo dõi &amp; hướng dẫn</h2>
           </div>
           <div className="workout-player-header-controls">
             {exercises.length > 1 && (
@@ -241,31 +233,27 @@ function WorkoutPlayer({ session, outfit, music, onProgress, onComplete, onCance
 
         <div className="workout-player-content">
           <div className="workout-player-model">
-            <HumanModel3D
-              selected={null}
-              outfit={outfit}
-              selectable={false}
-              animationExercise={exercise.name}
-              animationProgress={currentItem.repCount}
-              animationEnabled={true}
-              animationPlaying={!paused}
-              animationHold={plan.isHold}
-              animationCycleDuration={plan.secondsPerCount}
-              animationMuscleGroups={[]}
-              animationConfig={motionProfile}
+            <WorkoutCamera
+              guide={poseGuide}
+              isActive={!paused && !isCurrentExerciseDone && progress.phase !== 'done'}
+              isHold={plan.isHold}
+              onRep={handleAddRep}
             />
-            <span className={`workout-model-status ${paused ? 'is-paused' : ''}`}>
-              {paused ? 'Đang tạm dừng' : plan.isHold ? 'Giữ tư thế' : 'Đang làm mẫu'}
-            </span>
-            <button
-              type="button"
-              className="workout-model-play-fab"
-              onClick={() => setPaused((value) => !value)}
-              aria-label={paused ? 'Tiếp tục mô hình' : 'Tạm dừng mô hình'}
-              title={paused ? 'Tiếp tục' : 'Tạm dừng'}
-            >
-              {paused ? <Play size={15} fill="currentColor" /> : <Pause size={15} />}
-            </button>
+            <div className="workout-pose-guide">
+              <div className="workout-pose-guide-heading">
+                <span className="workout-guide-eyebrow">CÁCH ĐẶT DÂY KHUNG XƯƠNG</span>
+                <strong>{poseGuide.title}</strong>
+                <small>{poseGuide.cameraPosition}</small>
+              </div>
+              <div className="workout-pose-stages">
+                {poseGuide.stages.map((stage, index) => (
+                  <div className="workout-pose-stage" key={stage.label}>
+                    <span>{String(index + 1).padStart(2, '0')}</span>
+                    <div><strong>{stage.label}</strong><small>{stage.instruction}</small></div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="workout-player-details">
@@ -383,19 +371,12 @@ function WorkoutPlayer({ session, outfit, music, onProgress, onComplete, onCance
                   <span>{exercises.length > 1 ? 'Chuyển sang bài tiếp theo' : 'Đã hoàn thành tất cả hiệp'}</span>
                 </button>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    className="workout-player-main-action"
-                    onClick={handleAddRep}
-                    disabled={paused || progress.phase === 'done'}
-                  >
-                    <Plus size={19} strokeWidth={2.8} />
-                    <span className="workout-main-action-copy">
-                      <strong>Xong 1 {currentItem.unit}</strong>
-                      <small>Bấm mỗi khi hoàn thành · Space</small>
-                    </span>
-                  </button>
+                <div className="workout-camera-counting-note">
+                  <span className="workout-counting-pulse" />
+                  <span><strong>Đang đếm tự động</strong><small>{paused ? 'Tạm dừng theo dõi rep' : 'Hoàn thành đủ một chu kỳ động tác để tăng số đếm'}</small></span>
+                </div>
+              )}
+              {!isCurrentExerciseDone && (
                   <button
                     type="button"
                     className="workout-player-undo"
@@ -406,7 +387,6 @@ function WorkoutPlayer({ session, outfit, music, onProgress, onComplete, onCance
                   >
                     <Undo2 size={17} />
                   </button>
-                </>
               )}
             </div>
 
@@ -461,7 +441,7 @@ function WorkoutPlayer({ session, outfit, music, onProgress, onComplete, onCance
           <span>
             {rotateMode === 'circuit'
               ? 'Chế độ xoay vòng đang bật: xong mỗi hiệp sẽ tự động chuyển sang bài kế tiếp.'
-              : 'Bấm “Xong 1 lần” (hoặc phím Space) sau mỗi rep, hoặc chạm vào tên bài để xoay vòng bất kỳ lúc nào.'}
+              : 'Bật camera để đếm rep tự động; khung xương và chỉ dẫn cho từng giai đoạn sẽ hiển thị ngay trên màn hình.'}
           </span>
         </footer>
       </section>

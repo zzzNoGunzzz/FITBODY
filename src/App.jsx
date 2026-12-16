@@ -1185,7 +1185,6 @@ function App() {
     })()}
     {showWorkoutPlayer && activeSession && <WorkoutPlayer
       session={activeSession}
-      outfit={outfit}
       music={musicController}
       onProgress={updateWorkoutProgress}
       onComplete={completeWorkout}
