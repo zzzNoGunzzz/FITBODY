@@ -48,6 +48,10 @@ test('pose detector measures extended and flexed elbows and ignores missing land
   assert.ok(extended < 0.1);
   assert.ok(flexed > 0.68);
 
+  const sideView = makePose({ elbowAngle: 85 });
+  [12, 14, 16].forEach((index) => { sideView[index].visibility = 0; });
+  assert.ok(getPoseMotionValue(sideView, 'elbow') > 0.68);
+
   const incompletePose = makePose();
   [11, 12, 13, 14, 15, 16].forEach((index) => { incompletePose[index].visibility = 0; });
   assert.equal(getPoseMotionValue(incompletePose, 'elbow'), null);

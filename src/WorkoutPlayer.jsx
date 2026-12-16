@@ -241,7 +241,7 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
             />
             <div className="workout-pose-guide">
               <div className="workout-pose-guide-heading">
-                <span className="workout-guide-eyebrow">CÁCH ĐẶT DÂY KHUNG XƯƠNG</span>
+                <span className="workout-guide-eyebrow">HƯỚNG DẪN TƯ THẾ TỪNG GIAI ĐOẠN</span>
                 <strong>{poseGuide.title}</strong>
                 <small>{poseGuide.cameraPosition}</small>
               </div>

@@ -510,7 +510,7 @@ function animateWorkoutRig(rig, animation, camera, controls) {
   const targetMovement = animation.animationEnabled
     ? animation.animationHold ? 1 : getMovementProgress(phase, animationConfig.cycle?.eccentricFraction)
     : 0;
-  const physicalMotion = rig.userData.physicalMotion;
+  const physicalMotion = rig.root.userData.physicalMotion;
   const deltaSeconds = THREE.MathUtils.clamp(Number(animation.animationDelta || 0), 0, 0.05);
   if (deltaSeconds > 0) {
     const stiffness = 96;

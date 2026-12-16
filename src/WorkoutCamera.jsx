@@ -174,10 +174,13 @@ function WorkoutCamera({ guide, isActive, isHold, onRep }) {
 
             if (isActiveRef.current) {
               if (isHoldRef.current) {
-                const hasFullBody = getPoseLandmarkVisibility(landmarks, REQUIRED_LANDMARKS) >= 0.85;
                 const guide = guideRef.current;
-                const value = hasFullBody ? getPoseMotionValue(landmarks, guide.feature) : null;
-                let poseReady = hasFullBody;
+                const requiresFullBody = ['plank', 'pike', 'wall-sit'].includes(guide.holdPose);
+                const hasPose = requiresFullBody
+                  ? getPoseLandmarkVisibility(landmarks, REQUIRED_LANDMARKS) >= 0.5
+                  : true;
+                const value = getPoseMotionValue(landmarks, guide.feature);
+                let poseReady = hasPose && value != null;
                 if (poseReady && guide.holdPose === 'plank') poseReady = value != null && value >= 0.68;
                 if (poseReady && guide.holdPose === 'pike') {
                   const shoulderY = (landmarks[11].y + landmarks[12].y) / 2;
@@ -193,7 +196,7 @@ function WorkoutCamera({ guide, isActive, isHold, onRep }) {
                 }
                 if (!poseReady) {
                   holdStateRef.current = { startedAt: 0, lastCountAt: 0 };
-                  updatePoseStage(hasFullBody ? 'Điều chỉnh tư thế theo hướng dẫn' : 'Đưa toàn thân vào khung hình');
+                  updatePoseStage(hasPose ? 'Điều chỉnh tư thế theo hướng dẫn' : 'Đưa toàn thân vào khung hình');
                 } else {
                   const hold = holdStateRef.current;
                   if (!hold.startedAt) {
@@ -212,6 +215,9 @@ function WorkoutCamera({ guide, isActive, isHold, onRep }) {
                 updatePoseStage(result.stage);
                 if (result.rep) onRepRef.current();
               }
+            } else {
+              repStateRef.current = null;
+              holdStateRef.current = { startedAt: 0, lastCountAt: 0 };
             }
           } else {
             repStateRef.current = null;

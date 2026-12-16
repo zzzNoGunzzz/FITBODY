@@ -203,15 +203,20 @@ function average(values) {
   return valid.length ? valid.reduce((total, value) => total + value, 0) / valid.length : null;
 }
 
+function maximum(values) {
+  const valid = values.filter(Number.isFinite);
+  return valid.length ? Math.max(...valid) : null;
+}
+
 function getElbowFlexion(landmarks) {
-  return average([
+  return maximum([
     getPoseLandmarkVisibility(landmarks, [11, 13, 15]) === 1 ? angleAtJoint(landmarks[11], landmarks[13], landmarks[15]) : null,
     getPoseLandmarkVisibility(landmarks, [12, 14, 16]) === 1 ? angleAtJoint(landmarks[12], landmarks[14], landmarks[16]) : null,
   ]);
 }
 
 function getKneeFlexion(landmarks) {
-  return average([
+  return maximum([
     getPoseLandmarkVisibility(landmarks, [23, 25, 27]) === 1 ? angleAtJoint(landmarks[23], landmarks[25], landmarks[27]) : null,
     getPoseLandmarkVisibility(landmarks, [24, 26, 28]) === 1 ? angleAtJoint(landmarks[24], landmarks[26], landmarks[28]) : null,
   ]);
@@ -225,12 +230,18 @@ export function getPoseMotionValue(landmarks, feature) {
   if (!Array.isArray(landmarks) || landmarks.length < 29) return null;
 
   if (feature === 'elbow') {
-    if (getPoseLandmarkVisibility(landmarks, [11, 12, 13, 14, 15, 16]) < 0.75) return null;
+    if (
+      getPoseLandmarkVisibility(landmarks, [11, 13, 15]) < 1
+      && getPoseLandmarkVisibility(landmarks, [12, 14, 16]) < 1
+    ) return null;
     return normalizeFlexion(getElbowFlexion(landmarks));
   }
 
   if (feature === 'knee') {
-    if (getPoseLandmarkVisibility(landmarks, [23, 24, 25, 26, 27, 28]) < 0.75) return null;
+    if (
+      getPoseLandmarkVisibility(landmarks, [23, 25, 27]) < 1
+      && getPoseLandmarkVisibility(landmarks, [24, 26, 28]) < 1
+    ) return null;
     return normalizeFlexion(getKneeFlexion(landmarks));
   }
 
@@ -248,8 +259,8 @@ export function getPoseMotionValue(landmarks, feature) {
       angleAtJoint(landmarks[13], landmarks[15], landmarks[19]),
       angleAtJoint(landmarks[14], landmarks[16], landmarks[20]),
     ];
-    const angle = average(wristAngles);
-    return angle == null ? null : Math.max(0, Math.min(1, Math.abs(180 - angle) / 90));
+    const angle = maximum(wristAngles.map((wristAngle) => wristAngle == null ? null : Math.abs(180 - wristAngle)));
+    return angle == null ? null : Math.max(0, Math.min(1, angle / 55));
   }
 
   if (feature === 'armSpread') {
@@ -269,7 +280,7 @@ export function getPoseMotionValue(landmarks, feature) {
 
   if (feature === 'legReach') {
     if (getPoseLandmarkVisibility(landmarks, [23, 24, 25, 26, 27, 28]) < 0.75) return null;
-    const reach = average([
+    const reach = maximum([
       Math.hypot(landmarks[27].x - landmarks[23].x, landmarks[27].y - landmarks[23].y),
       Math.hypot(landmarks[28].x - landmarks[24].x, landmarks[28].y - landmarks[24].y),
     ]);
