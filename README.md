@@ -14,6 +14,20 @@ Yêu cầu Node.js 22+, PostgreSQL và một máy chủ SMTP để thử luồng
 
 Để thử Google OAuth, tạo OAuth client dạng Web và đặt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`. Callback local mặc định là `http://localhost:3000/api/auth/google/callback`; đăng ký URL này trong Google Cloud Console.
 
+## Avatar Unity WebGL
+
+Character Studio tải Unity WebGL khi mở phần xem trước; model nam/nữ và trang phục được tạo bằng hình học procedural trong `UnityAvatar/Assets/FitBodyAvatar.cs`, không dùng nhân vật hoặc tài sản bên thứ ba. Đây là model game-style nguyên bản, không phải scan hay model photorealistic AAA.
+
+Để xem trong Unity Editor, mở `UnityAvatar/Assets/Scenes/FITBODYAvatar.unity` và nhấn Play.
+
+Để tạo lại player, dùng Unity 6000.7.0f1 có Web Build Support và chạy từ thư mục gốc repo:
+
+```powershell
+& "C:\Program Files\Unity\Hub\Editor\6000.7.0f1\Editor\Unity.exe" -batchmode -quit -projectPath UnityAvatar -buildTarget WebGL -executeMethod FitBodyWebBuild.BuildWebGL
+```
+
+Unity ghi player vào `UnityAvatar/WebGLBuild/`. `npm run build` chép player vào `public/unity-avatar/`; Vercel phục vụ các file này qua route riêng. Chọn giới tính hoặc trang phục trong Character Studio sẽ tải lại avatar với lựa chọn tương ứng.
+
 Tạo khóa mã hóa TOTP 32 byte bằng Node.js:
 
 ```bash
@@ -24,7 +38,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 ## Triển khai Vercel
 
-Vercel dùng `index.js` làm Express Function; Vite build frontend vào `public/` để Vercel phục vụ qua CDN. `vercel.json` đã chọn Express và gọi build frontend.
+Vercel dùng `index.js` làm Express Function; Vite build frontend vào `public/` để Vercel phục vụ qua CDN, đồng thời chép Unity WebGL player vào `public/unity-avatar/`. `vercel.json` đã chọn Express và định tuyến riêng các file Unity.
 
 1. Liên kết repo/project với Vercel, sau đó cấu hình biến môi trường cho **Preview** và **Production**.
 2. Cần `DATABASE_URL` (PostgreSQL hỗ trợ TLS) và `AUTH_ENCRYPTION_KEY` trong cả hai môi trường. Giữ khóa ổn định để giải mã TOTP; nếu Preview và Production dùng chung database thì phải dùng cùng khóa. Mặc định API dùng tối đa 2 kết nối PostgreSQL mỗi function; dùng connection string có pooling nếu nhà cung cấp hỗ trợ.

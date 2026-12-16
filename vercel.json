@@ -6,6 +6,7 @@
     { "src": "/assets/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/public/assets/$1" },
     { "src": "/(index-.*\\.(js|css))", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/public/$1" },
     { "src": "/(rapier-.*\\.js)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/public/$1" },
+    { "src": "/unity-avatar/(.*)", "headers": { "cache-control": "public, max-age=3600" }, "dest": "/public/unity-avatar/$1" },
     { "src": "/(.*)", "dest": "/public/index.html" }
   ]
 }

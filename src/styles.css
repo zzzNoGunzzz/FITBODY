@@ -1605,6 +1605,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
 .avatar-preview .human-3d-view,.avatar-preview .human-3d-stage{height:450px;min-height:450px}
 .avatar-preview .human-3d-view{z-index:1}
 .avatar-preview .human-3d-controls{right:12px;bottom:67px}
+.avatar-preview .unity-avatar-frame{position:absolute;z-index:1;inset:0;width:100%;height:100%;border:0;background:#13151b}
+.avatar-preview .unity-avatar-load-error{position:absolute;z-index:4;right:12px;bottom:57px;left:12px;padding:8px 10px;border:1px solid rgba(255,176,132,.3);border-radius:8px;background:rgba(31,20,19,.9);color:#ffc4a4;font-size:9px;text-align:center}
 .avatar-preview-footer{
   position:absolute;
   z-index:3;
@@ -1741,6 +1743,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
   .avatar-modal-heading{padding-right:25px}
   .avatar-customizer{gap:10px}
   .avatar-preview,.avatar-preview .human-3d-view,.avatar-preview .human-3d-stage{height:330px;min-height:330px}
+  .avatar-preview .unity-avatar-frame{height:100%}
   .avatar-preview-topline{top:12px;right:11px;left:11px;font-size:7px}
   .avatar-preview-footer{right:10px;bottom:10px;left:10px;padding:6px 8px}
   .avatar-preview .human-3d-controls{right:10px;bottom:62px}

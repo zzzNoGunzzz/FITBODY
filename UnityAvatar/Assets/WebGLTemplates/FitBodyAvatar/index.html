@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <title>FITBODY Avatar</title>
+  <style>
+    html, body, #unity-container, #unity-canvas {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #13151b;
+    }
+
+    body {
+      position: fixed;
+      inset: 0;
+      touch-action: none;
+    }
+
+    #unity-container {
+      position: absolute;
+      inset: 0;
+    }
+
+    #unity-canvas {
+      display: block;
+      outline: none;
+      touch-action: none;
+    }
+
+    #loading {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      gap: 12px;
+      color: #d9e3e1;
+      background: #13151b;
+      font: 600 12px system-ui, sans-serif;
+      letter-spacing: 0.08em;
+      text-align: center;
+      transition: opacity 180ms ease;
+    }
+
+    #loading[hidden] {
+      display: none;
+    }
+
+    #loading-mark {
+      width: 112px;
+      height: 3px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #293138;
+    }
+
+    #loading-mark::after {
+      display: block;
+      width: 42%;
+      height: 100%;
+      border-radius: inherit;
+      background: #60d4bd;
+      content: "";
+      animation: loading 1s ease-in-out infinite alternate;
+    }
+
+    @keyframes loading {
+      from { transform: translateX(0); }
+      to { transform: translateX(140%); }
+    }
+  </style>
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" tabindex="-1" aria-label="Mô hình vận động viên FITBODY 3D"></canvas>
+  </div>
+  <div id="loading" role="status">
+    <span>ĐANG TẢI NHÂN VẬT 3D</span>
+    <span id="loading-mark" aria-hidden="true"></span>
+  </div>
+  <script src="Build/{{{ LOADER_FILENAME }}}"></script>
+  <script>
+    const canvas = document.querySelector("#unity-canvas");
+    const loading = document.querySelector("#loading");
+    const buildVersion = "{{{ PRODUCT_VERSION }}}";
+    const buildAsset = (filename) => `Build/${filename}?v=${encodeURIComponent(buildVersion)}`;
+    const config = {
+      dataUrl: buildAsset("{{{ DATA_FILENAME }}}"),
+      frameworkUrl: buildAsset("{{{ FRAMEWORK_FILENAME }}}"),
+      codeUrl: buildAsset("{{{ CODE_FILENAME }}}"),
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "{{{ COMPANY_NAME }}}",
+      productName: "{{{ PRODUCT_NAME }}}",
+      productVersion: "{{{ PRODUCT_VERSION }}}",
+      matchWebGLToCanvasSize: true,
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5)
+    };
+
+    createUnityInstance(canvas, config, (progress) => {
+      loading.style.setProperty("--load-progress", progress);
+    }).then(() => {
+      loading.hidden = true;
+    }).catch((error) => {
+      loading.textContent = "Không thể tải model 3D. Vui lòng tải lại trang.";
+      console.error("FITBODY Unity WebGL failed to load.", error);
+    });
+  </script>
+</body>
+</html>

@@ -3,6 +3,7 @@ import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, Che
 import { apiRequest } from './api.js';
 import Dashboard from './Dashboard.jsx';
 import HumanModel3D from './HumanModel3D.jsx';
+import UnityAvatarPreview from './UnityAvatarPreview.jsx';
 import WorkoutHistory from './WorkoutHistory.jsx';
 import WorkoutPlayer from './WorkoutPlayer.jsx';
 import { TopbarMusicWidget } from './MusicPlayerBar.jsx';
@@ -1235,7 +1236,11 @@ function App() {
           <div className="wardrobe-preview avatar-preview">
             <div className="avatar-preview-topline"><span>01 / LIVE PREVIEW</span><span className="avatar-live-badge"><i /> 3D REALTIME</span></div>
             <div className="avatar-preview-grid" aria-hidden="true" />
-            <HumanModel3D selected={selectedId} onSelect={setSelectedId} outfit={outfit} gender={avatarGender} selectable={false} />
+            <UnityAvatarPreview
+              gender={avatarGender}
+              outfit={outfit}
+              fallback={<HumanModel3D selected={selectedId} onSelect={setSelectedId} outfit={outfit} gender={avatarGender} selectable={false} />}
+            />
             <div className="avatar-preview-footer">
               <span className="avatar-preview-index">01</span>
               <span><small>FITBODY TRAINING PROFILE</small><strong>{avatarGender === 'female' ? 'Nữ vận động viên' : 'Nam vận động viên'}</strong></span>

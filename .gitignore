@@ -5,3 +5,7 @@ node_modules
 dist
 /public
 .env*
+/UnityAvatar/Library/
+/UnityAvatar/Temp/
+/UnityAvatar/Logs/
+/UnityAvatar/UserSettings/
