@@ -289,6 +289,7 @@ function App() {
   const cloudSyncTimerRef = useRef(null);
   const audioRef = useRef(null);
   const resumePlaybackOnSrcRef = useRef(false);
+  const loginMusicPendingRef = useRef(false);
   const [musicPrefs, setMusicPrefs] = useState(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem(MUSIC_PREFS_STORAGE_KEY) || '{}') || {};
@@ -307,6 +308,21 @@ function App() {
   const [musicCurrentTime, setMusicCurrentTime] = useState(0);
   const [musicDuration, setMusicDuration] = useState(0);
   const currentTrack = BACKGROUND_TRACKS[musicPrefs.trackIndex] || BACKGROUND_TRACKS[0];
+  const startMusicAfterLogin = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) {
+      loginMusicPendingRef.current = true;
+      return;
+    }
+    loginMusicPendingRef.current = false;
+    if (!audio.paused) return;
+    audio.volume = musicPrefs.volume;
+    audio.muted = musicPrefs.muted;
+    audio.play().then(() => setMusicPlaying(true)).catch(() => {
+      setMusicPlaying(false);
+      setToast('Trình duyệt chưa cho phép phát nhạc tự động. Hãy bấm nút phát nhạc.');
+    });
+  }, [musicPrefs.muted, musicPrefs.volume]);
   const selectedGroup = GROUPS.find((group) => group.id === selectedId) || GROUPS[0];
   const weeklyStats = useMemo(() => getWorkoutStats(history), [history]);
   const exercises = useMemo(() => selectedGroup.exercises.filter((exercise) => {
@@ -358,6 +374,10 @@ function App() {
       audio.play().then(() => setMusicPlaying(true)).catch(() => setMusicPlaying(false));
     }
   }, [musicPrefs.trackIndex]);
+  useEffect(() => {
+    if (!loginMusicPendingRef.current || !authReady || showStartup || !currentUser) return;
+    startMusicAfterLogin();
+  }, [authReady, currentUser, showStartup, startMusicAfterLogin]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     let active = true;
@@ -376,6 +396,7 @@ function App() {
     const emailToken = params.get('verifyEmail');
     const passwordToken = params.get('resetPassword');
     const authResult = params.get('auth');
+    if (authResult === 'google-success') loginMusicPendingRef.current = true;
     if (emailToken) {
       setAuthModal(true);
       setAuthMode('login');
@@ -700,6 +721,7 @@ function App() {
           setAuthMode('two-factor');
         } else {
           await hydrateAccount(result.user);
+          startMusicAfterLogin();
           setAuthModal(false);
           setToast('Đăng nhập thành công.');
         }
@@ -736,6 +758,7 @@ function App() {
             : { challengeToken: authChallenge, code: String(form.get('code') || '') },
         });
         await hydrateAccount(result.user);
+        startMusicAfterLogin();
         setAuthModal(false);
         setAuthChallenge(null);
         setToast('Đăng nhập thành công.');
