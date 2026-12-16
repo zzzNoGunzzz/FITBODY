@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Home, Lock, LogOut, Mail, Minus, Monitor, Move, Phone, Plus, RotateCcw, Search, Settings, Shield, Shirt, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Home, Lock, LogOut, Mail, Minus, Monitor, Move, Palette, Phone, Plus, RotateCcw, Search, Settings, Shield, Shirt, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 import { apiRequest } from './api.js';
 import Dashboard from './Dashboard.jsx';
 import HumanModel3D from './HumanModel3D.jsx';
@@ -9,6 +9,13 @@ import { TopbarMusicWidget } from './MusicPlayerBar.jsx';
 import { getNextTrackIndex, getPrevTrackIndex, MUSIC_MODES } from './musicLogic.js';
 import { BACKGROUND_TRACKS } from './musicTracks.js';
 import { formatExerciseSets, getExercisePlan, getRepPresets, normalizeWorkoutProgress } from './workoutLogic.js';
+
+const UI_THEMES = [
+  { id: 'vice', label: 'Neon hồng', colors: ['#ff6eaa', '#56d9d2'] },
+  { id: 'sunset', label: 'Cam hoàng hôn', colors: ['#ff875a', '#ffd166'] },
+  { id: 'lagoon', label: 'Xanh biển', colors: ['#45c7dc', '#8a9cff'] },
+  { id: 'lime', label: 'Xanh năng lượng', colors: ['#a7dc57', '#45d6a0'] },
+];
 
 const GROUPS = [
   { id: 'chest', label: 'Ngực', en: 'CHEST', x: 50, y: 28, side: 'front', icon: '⬤', exercises: [
@@ -237,6 +244,15 @@ function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [showStartup, setShowStartup] = useState(true);
+  const [uiTheme, setUiTheme] = useState(() => {
+    try {
+      const savedTheme = localStorage.getItem('fitbody-ui-theme');
+      return UI_THEMES.some((theme) => theme.id === savedTheme) ? savedTheme : 'vice';
+    } catch {
+      return 'vice';
+    }
+  });
+  const [showThemePicker, setShowThemePicker] = useState(false);
   const [authModal, setAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [showPassword, setShowPassword] = useState(false);
@@ -323,6 +339,7 @@ function App() {
     else localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
   }, [activeSession]);
   useEffect(() => { localStorage.setItem('fitbody-outfit-style-v2', outfit); }, [outfit]);
+  useEffect(() => { localStorage.setItem('fitbody-ui-theme', uiTheme); }, [uiTheme]);
   useEffect(() => { localStorage.setItem(EXERCISE_CONFIGS_STORAGE_KEY, JSON.stringify(exerciseConfigs)); }, [exerciseConfigs]);
   useEffect(() => { localStorage.setItem(MUSIC_PREFS_STORAGE_KEY, JSON.stringify(musicPrefs)); }, [musicPrefs]);
   useEffect(() => {
@@ -847,13 +864,42 @@ function App() {
 
   return <>
     <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
-    <div className="app-shell">
+    <div className="app-shell" data-theme={uiTheme}>
     {authReady && !currentUser && <main className="prelogin-screen">
       <div className="prelogin-glow prelogin-glow-one" />
       <div className="prelogin-glow prelogin-glow-two" />
       <header className="prelogin-header">
         <div className="prelogin-brand"><div className="brand-mark"><Dumbbell size={22} strokeWidth={2.8} /></div><span>FITBODY</span></div>
-        <button type="button" className="prelogin-login-small" onClick={() => openAuth('login')}>Đăng nhập</button>
+        <div className="prelogin-header-actions">
+          <div className="theme-picker-wrap">
+            <button
+              type="button"
+              className={`theme-picker-trigger ${showThemePicker ? 'active' : ''}`}
+              aria-label="Đổi màu giao diện"
+              aria-expanded={showThemePicker}
+              onClick={() => setShowThemePicker((open) => !open)}
+            >
+              <Palette size={17} /><span>Màu giao diện</span>
+            </button>
+            {showThemePicker && <div className="theme-picker-menu" role="group" aria-label="Chọn bảng màu">
+              <strong>CHỌN BẢNG MÀU</strong>
+              {UI_THEMES.map((theme) => (
+                <button
+                  type="button"
+                  key={theme.id}
+                  className={uiTheme === theme.id ? 'selected' : ''}
+                  onClick={() => { setUiTheme(theme.id); setShowThemePicker(false); }}
+                  aria-pressed={uiTheme === theme.id}
+                >
+                  <span className="theme-swatch" style={{ background: `linear-gradient(135deg, ${theme.colors[0]}, ${theme.colors[1]})` }} />
+                  <span>{theme.label}</span>
+                  {uiTheme === theme.id && <Check size={15} />}
+                </button>
+              ))}
+            </div>}
+          </div>
+          <button type="button" className="prelogin-login-small" onClick={() => openAuth('login')}>Đăng nhập</button>
+        </div>
       </header>
       <div className="prelogin-content">
         <div className="prelogin-copy">
@@ -886,7 +932,42 @@ function App() {
     </aside>
 
     <main className="main-area" id="main-content" tabIndex="-1">
-      <header className="topbar"><div className="breadcrumbs">Tập luyện <ChevronRight size={14} /> <span>{activeNav}</span></div><div className="top-actions"><TopbarMusicWidget music={musicController} /><div className="today-pill"><span className="live-dot" /> HÔM NAY <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date())}</strong></div><button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button><button className="top-avatar" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()} aria-label={currentUser ? 'Mở cài đặt tài khoản' : 'Đăng nhập'}>{currentUser ? currentUser.avatar : 'B'}</button></div></header>
+      <header className="topbar">
+        <div className="breadcrumbs">FITBODY <ChevronRight size={14} /> <span>{activeNav}</span></div>
+        <div className="top-actions">
+          <TopbarMusicWidget music={musicController} />
+          <div className="today-pill"><span className="live-dot" /> HÔM NAY <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date())}</strong></div>
+          <div className="theme-picker-wrap">
+            <button
+              type="button"
+              className={`theme-picker-trigger ${showThemePicker ? 'active' : ''}`}
+              aria-label="Đổi màu giao diện"
+              aria-expanded={showThemePicker}
+              onClick={() => setShowThemePicker((open) => !open)}
+            >
+              <Palette size={17} /><span>Màu giao diện</span>
+            </button>
+            {showThemePicker && <div className="theme-picker-menu" role="group" aria-label="Chọn bảng màu">
+              <strong>CHỌN BẢNG MÀU</strong>
+              {UI_THEMES.map((theme) => (
+                <button
+                  type="button"
+                  key={theme.id}
+                  className={uiTheme === theme.id ? 'selected' : ''}
+                  onClick={() => { setUiTheme(theme.id); setShowThemePicker(false); }}
+                  aria-pressed={uiTheme === theme.id}
+                >
+                  <span className="theme-swatch" style={{ background: `linear-gradient(135deg, ${theme.colors[0]}, ${theme.colors[1]})` }} />
+                  <span>{theme.label}</span>
+                  {uiTheme === theme.id && <Check size={15} />}
+                </button>
+              ))}
+            </div>}
+          </div>
+          <button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button>
+          <button className="top-avatar" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()} aria-label={currentUser ? 'Mở cài đặt tài khoản' : 'Đăng nhập'}>{currentUser ? currentUser.avatar : 'B'}</button>
+        </div>
+      </header>
       <div className="page-content">
         {activeNav === 'Tổng quan' ? <Dashboard
           saved={saved}
