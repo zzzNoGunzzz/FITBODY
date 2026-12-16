@@ -196,9 +196,9 @@ const EXERCISE_DESCRIPTIONS = {
 };
 
 const OUTFITS = [
-  { id: 'tee-shorts', label: 'Áo thun trắng · Quần đùi trắng' },
-  { id: 'tank-shorts', label: 'Áo ba lỗ · Quần đùi' },
-  { id: 'sport-joggers', label: 'Áo thể thao · Quần dài' },
+  { id: 'tee-shorts', label: 'City essential', detail: 'Áo thun · Quần tập nhẹ', swatches: ['#e7e5df', '#323a44'] },
+  { id: 'tank-shorts', label: 'Studio training', detail: 'Áo sát nách · Quần short', swatches: ['#304451', '#b77b53'] },
+  { id: 'sport-joggers', label: 'Night runner', detail: 'Áo kỹ thuật · Quần jogger', swatches: ['#477565', '#25372f'] },
 ];
 
 const HISTORY_STORAGE_KEY = 'fitbody-workout-history';
@@ -267,6 +267,9 @@ function App() {
     const storedOutfit = localStorage.getItem('fitbody-outfit-style-v2');
     return OUTFITS.some((item) => item.id === storedOutfit) ? storedOutfit : OUTFITS[0].id;
   });
+  const [avatarGender, setAvatarGender] = useState(() => (
+    localStorage.getItem('fitbody-avatar-gender') === 'female' ? 'female' : 'male'
+  ));
   const [exerciseConfigs, setExerciseConfigs] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(EXERCISE_CONFIGS_STORAGE_KEY) || '{}') || {};
@@ -338,10 +341,11 @@ function App() {
       setHistory(remote.data.history || []);
       setActiveSession(remote.data.activeSession || null);
       if (OUTFITS.some((item) => item.id === remote.data.outfit)) setOutfit(remote.data.outfit);
+      if (['male', 'female'].includes(remote.data.avatarGender)) setAvatarGender(remote.data.avatarGender);
     } else {
       await apiRequest('/account-data', {
         method: 'PUT',
-        body: { saved, history, activeSession, outfit },
+        body: { saved, history, activeSession, outfit, avatarGender },
       });
     }
     cloudUserIdRef.current = user.id;
@@ -355,6 +359,7 @@ function App() {
     else localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
   }, [activeSession]);
   useEffect(() => { localStorage.setItem('fitbody-outfit-style-v2', outfit); }, [outfit]);
+  useEffect(() => { localStorage.setItem('fitbody-avatar-gender', avatarGender); }, [avatarGender]);
   useEffect(() => { localStorage.setItem('fitbody-ui-theme', uiTheme); }, [uiTheme]);
   useEffect(() => { localStorage.setItem(EXERCISE_CONFIGS_STORAGE_KEY, JSON.stringify(exerciseConfigs)); }, [exerciseConfigs]);
   useEffect(() => { localStorage.setItem(MUSIC_PREFS_STORAGE_KEY, JSON.stringify(musicPrefs)); }, [musicPrefs]);
@@ -432,11 +437,11 @@ function App() {
     cloudSyncTimerRef.current = window.setTimeout(() => {
       apiRequest('/account-data', {
         method: 'PUT',
-        body: { saved, history, activeSession, outfit },
+        body: { saved, history, activeSession, outfit, avatarGender },
       }).catch((error) => setToast(error.message));
     }, 900);
     return () => window.clearTimeout(cloudSyncTimerRef.current);
-  }, [activeSession, currentUser?.id, history, outfit, saved]);
+  }, [activeSession, avatarGender, currentUser?.id, history, outfit, saved]);
 
   useEffect(() => {
     if (activeNav !== 'Cài đặt' || !currentUser) return;
@@ -1102,7 +1107,7 @@ function App() {
         <section className="workout-layout">
           <div className="anatomy-panel panel">
             <div className="panel-heading"><div><div className="section-kicker">BẢN ĐỒ CƠ THỂ 3D</div><h2>Chọn vùng muốn tập</h2></div><div className="model-drag-hint"><Move size={14} /> Kéo để xoay</div></div>
-            <div className="anatomy-content"><div className="figure-wrap"><HumanModel3D selected={selectedId} onSelect={setSelectedId} outfit={outfit} /><div className="figure-hint"><span className="hint-dot" /> Kéo mô hình để xem mọi góc</div></div><div className="muscle-list">{GROUPS.map((group) => <button key={group.id} className={`muscle-item ${selectedId === group.id ? 'active' : ''}`} onClick={() => setSelectedId(group.id)}><span className="muscle-icon">{group.icon}</span><span className="muscle-copy"><strong>{group.label}</strong><small>{group.en}</small></span><ChevronRight size={16} /></button>)}</div></div>
+            <div className="anatomy-content"><div className="figure-wrap"><HumanModel3D selected={selectedId} onSelect={setSelectedId} outfit={outfit} gender={avatarGender} /><div className="figure-hint"><span className="hint-dot" /> Kéo mô hình để xem mọi góc</div></div><div className="muscle-list">{GROUPS.map((group) => <button key={group.id} className={`muscle-item ${selectedId === group.id ? 'active' : ''}`} onClick={() => setSelectedId(group.id)}><span className="muscle-icon">{group.icon}</span><span className="muscle-copy"><strong>{group.label}</strong><small>{group.en}</small></span><ChevronRight size={16} /></button>)}</div></div>
             <div className="anatomy-footer"><div className="info-icon"><Activity size={17} /></div><span>Chọn một nhóm cơ để xem bài tập gợi ý dành cho bạn.</span></div>
           </div>
 
@@ -1219,14 +1224,48 @@ function App() {
       </section>
     </div>}
     {showOutfitModal && <div className="exercise-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeOutfitModal(); }}>
-      <section className="exercise-modal outfit-modal" role="dialog" aria-modal="true" aria-labelledby="outfit-modal-title">
+      <section className="exercise-modal outfit-modal avatar-modal" role="dialog" aria-modal="true" aria-labelledby="outfit-modal-title">
         <button className="exercise-modal-close" onClick={closeOutfitModal} aria-label="Đóng tủ trang phục"><X size={19} /></button>
-        <div className="section-kicker">TÙY CHỈNH NHÂN VẬT</div>
-        <h2 id="outfit-modal-title">Tủ trang phục</h2>
-        <p className="outfit-modal-description">Chọn trang phục cho chàng trai FITBODY. Bộ đồ của bạn sẽ được lưu tự động.</p>
-        <div className="wardrobe-layout">
-          <div className="wardrobe-preview"><div className="figure-label">XEM TRƯỚC</div><HumanModel3D selected={selectedId} onSelect={setSelectedId} outfit={outfit} selectable={false} /></div>
-          <div className="wardrobe-options">{OUTFITS.map((item) => <button key={item.id} className={`outfit-option ${outfit === item.id ? 'active' : ''}`} onClick={() => setOutfit(item.id)} aria-pressed={outfit === item.id}><span className="outfit-option-icon"><Shirt size={17} /></span><span className="outfit-option-copy"><strong>{item.label}</strong><small>{outfit === item.id ? 'Đang mặc' : 'Chọn trang phục'}</small></span>{outfit === item.id && <Check size={16} />}</button>)}</div>
+        <div className="avatar-modal-heading">
+          <div className="section-kicker">FITBODY · CHARACTER STUDIO</div>
+          <h2 id="outfit-modal-title">Thiết kế nhân vật</h2>
+          <p className="outfit-modal-description">Tạo diện mạo tập luyện của riêng bạn. Lựa chọn được lưu trong hồ sơ.</p>
+        </div>
+        <div className="wardrobe-layout avatar-customizer">
+          <div className="wardrobe-preview avatar-preview">
+            <div className="avatar-preview-topline"><span>01 / LIVE PREVIEW</span><span className="avatar-live-badge"><i /> 3D REALTIME</span></div>
+            <div className="avatar-preview-grid" aria-hidden="true" />
+            <HumanModel3D selected={selectedId} onSelect={setSelectedId} outfit={outfit} gender={avatarGender} selectable={false} />
+            <div className="avatar-preview-footer">
+              <span className="avatar-preview-index">01</span>
+              <span><small>FITBODY TRAINING PROFILE</small><strong>{avatarGender === 'female' ? 'Nữ vận động viên' : 'Nam vận động viên'}</strong></span>
+              <span className="avatar-preview-turn">360°</span>
+            </div>
+          </div>
+          <div className="avatar-customizer-controls">
+            <section className="avatar-setting-card">
+              <div className="avatar-setting-heading"><span>01</span><div><h3>Giới tính nhân vật</h3><p>Chọn hình thể và kiểu tóc</p></div></div>
+              <div className="avatar-gender-grid" role="group" aria-label="Chọn giới tính nhân vật">
+                {[{ id: 'male', label: 'Nam', detail: 'Tóc ngắn' }, { id: 'female', label: 'Nữ', detail: 'Tóc dài' }].map((item) => (
+                  <button key={item.id} type="button" className={`avatar-gender-choice ${avatarGender === item.id ? 'active' : ''}`} onClick={() => setAvatarGender(item.id)} aria-pressed={avatarGender === item.id}>
+                    <span className="avatar-gender-icon"><User size={17} /></span>
+                    <span><strong>{item.label}</strong><small>{item.detail}</small></span>
+                    {avatarGender === item.id && <Check size={15} />}
+                  </button>
+                ))}
+              </div>
+            </section>
+            <section className="avatar-setting-card avatar-outfit-card">
+              <div className="avatar-setting-heading"><span>02</span><div><h3>Trang phục</h3><p>Phong cách dành cho buổi tập</p></div></div>
+              <div className="wardrobe-options">{OUTFITS.map((item) => (
+                <button key={item.id} type="button" className={`outfit-option ${outfit === item.id ? 'active' : ''}`} onClick={() => setOutfit(item.id)} aria-pressed={outfit === item.id}>
+                  <span className="avatar-outfit-swatch" style={{ '--swatch': item.swatches[0], '--swatch-alt': item.swatches[1] }}><Shirt size={16} /></span>
+                  <span className="outfit-option-copy"><strong>{item.label}</strong><small>{item.detail}</small></span>
+                  {outfit === item.id && <Check size={16} />}
+                </button>
+              ))}</div>
+            </section>
+          </div>
         </div>
         <button className="modal-save-button" onClick={closeOutfitModal}>Hoàn tất</button>
       </section>

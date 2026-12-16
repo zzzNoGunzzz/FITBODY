@@ -18,17 +18,18 @@ router.get('/', requireUser, async (request, response, next) => {
 });
 
 router.put('/', csrfProtection, requireUser, async (request, response, next) => {
-  const { saved, history, activeSession, outfit } = request.body || {};
+  const { saved, history, activeSession, outfit, avatarGender = 'male' } = request.body || {};
   if (
     !Array.isArray(saved) || saved.length > 200
     || !Array.isArray(history) || history.length > 1000
     || (activeSession !== null && (typeof activeSession !== 'object' || Array.isArray(activeSession)))
     || typeof outfit !== 'string' || outfit.length > 80
+    || !['male', 'female'].includes(avatarGender)
   ) {
     return response.status(400).json({ error: 'Dữ liệu tài khoản không hợp lệ hoặc vượt giới hạn.' });
   }
   try {
-    const data = { saved, history, activeSession, outfit };
+    const data = { saved, history, activeSession, outfit, avatarGender };
     const result = await pool.query(
       `INSERT INTO account_data (user_id, data, updated_at)
        VALUES ($1, $2::jsonb, now())

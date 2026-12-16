@@ -239,7 +239,8 @@ function createModel(outfit) {
   return model;
 }
 
-function createWorkoutRig(outfit) {
+function createWorkoutRig(outfit, gender = 'male') {
+  const isFemaleAvatar = gender === 'female';
   const root = new THREE.Group();
   root.name = 'FITBODY-human-rig';
   root.userData.massKg = 78;
@@ -301,44 +302,58 @@ function createWorkoutRig(outfit) {
   const pelvis = new THREE.Group();
   pelvis.position.set(0, 3.05, 0);
   root.add(pelvis);
-  addEllipsoid(pelvis, shorts, [0, 0, 0], [0.43, 0.32, 0.3], 'legs');
+  addEllipsoid(pelvis, shorts, [0, 0, 0], [isFemaleAvatar ? 0.46 : 0.43, 0.32, 0.3], 'legs');
 
   const torso = new THREE.Group();
   torso.position.y = 0.12;
   pelvis.add(torso);
-  addEllipsoid(torso, skin, [0, 0.9, 0], [0.57, 0.99, 0.34], 'chest');
-  addEllipsoid(torso, shirt, [0, 0.92, 0], [0.59, 0.96, 0.355], 'chest');
-  addEllipsoid(torso, shirt, [0, 0.92, -0.285], [0.43, 0.77, 0.08], 'back');
-  addEllipsoid(torso, skin, [0, 0.1, 0], [0.43, 0.3, 0.31], 'core');
-  addEllipsoid(torso, shirt, [0, 0.12, 0], [0.45, 0.31, 0.325], 'core');
+  addEllipsoid(torso, skin, [0, 0.9, 0], [isFemaleAvatar ? 0.54 : 0.57, 0.99, 0.34], 'chest');
+  addEllipsoid(torso, shirt, [0, 0.92, 0], [isFemaleAvatar ? 0.56 : 0.59, 0.96, 0.355], 'chest');
+  addEllipsoid(torso, shirt, [0, 0.92, -0.285], [isFemaleAvatar ? 0.41 : 0.43, 0.77, 0.08], 'back');
+  addEllipsoid(torso, skin, [0, 0.1, 0], [isFemaleAvatar ? 0.41 : 0.43, 0.3, 0.31], 'core');
+  addEllipsoid(torso, shirt, [0, 0.12, 0], [isFemaleAvatar ? 0.43 : 0.45, 0.31, 0.325], 'core');
   const neck = new THREE.Group();
   neck.position.y = 1.65;
   torso.add(neck);
   addLimb(neck, [0, 0, 0], [0, 0.3, 0], 0.16, skinLight);
   addEllipsoid(neck, skinLight, [0, 0.57, 0], [0.34, 0.42, 0.3]);
-  addEllipsoid(neck, dark, [0, 0.83, -0.02], [0.35, 0.2, 0.31]);
+  addEllipsoid(neck, dark, [0, 0.83, -0.02], [0.35, isFemaleAvatar ? 0.22 : 0.18, 0.31]);
+  if (isFemaleAvatar) {
+    addEllipsoid(neck, dark, [0, 0.36, -0.18], [0.35, 0.49, 0.18]);
+    for (const side of [-1, 1]) {
+      addEllipsoid(neck, dark, [side * 0.29, 0.38, -0.015], [0.11, 0.48, 0.12]);
+    }
+  } else {
+    for (const side of [-1, 1]) {
+      addEllipsoid(neck, dark, [side * 0.3, 0.64, -0.015], [0.09, 0.22, 0.25]);
+    }
+  }
   addEllipsoid(neck, skin, [0, 0.49, 0.18], [0.29, 0.27, 0.23]);
   const eyeWhite = new THREE.MeshStandardMaterial({ color: '#f5eee4', roughness: 0.4 });
   const eyeDark = new THREE.MeshStandardMaterial({ color: '#30231d', roughness: 0.35 });
+  const lipMaterial = new THREE.MeshStandardMaterial({ color: isFemaleAvatar ? '#965f68' : '#80584f', roughness: 0.58 });
+  addEllipsoid(neck, lipMaterial, [0, 0.36, 0.29], [0.075, 0.018, 0.016]);
   for (const side of [-1, 1]) {
     addEllipsoid(neck, skinLight, [side * 0.34, 0.57, 0], [0.08, 0.13, 0.08]);
     addEllipsoid(neck, eyeWhite, [side * 0.12, 0.61, 0.258], [0.048, 0.03, 0.022]);
     addEllipsoid(neck, eyeDark, [side * 0.12, 0.61, 0.278], [0.018, 0.022, 0.012]);
+    const eyebrow = addEllipsoid(neck, dark, [side * 0.12, 0.7, 0.268], [0.075, 0.018, 0.025]);
+    eyebrow.rotation.z = side * -0.08;
   }
 
   const arms = [];
   const legs = [];
   for (const side of [-1, 1]) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.55, 1.55, 0);
+    shoulder.position.set(side * (isFemaleAvatar ? 0.51 : 0.55), 1.55, 0);
     torso.add(shoulder);
-    addEllipsoid(shoulder, skinLight, [side * 0.13, -0.25, 0], [0.22, 0.39, 0.22], 'shoulders');
-    addLimb(shoulder, [0, 0, 0], [side * 0.18, -0.64, 0], 0.17, skin, 'arms');
+    addEllipsoid(shoulder, skinLight, [side * 0.13, -0.25, 0], [isFemaleAvatar ? 0.2 : 0.22, 0.39, 0.22], 'shoulders');
+    addLimb(shoulder, [0, 0, 0], [side * 0.18, -0.64, 0], isFemaleAvatar ? 0.15 : 0.17, skin, 'arms');
     const elbow = new THREE.Group();
     elbow.position.set(side * 0.18, -0.64, 0);
     shoulder.add(elbow);
-    addEllipsoid(elbow, skin, [0, 0, 0], [0.17, 0.18, 0.17], 'arms');
-    addLimb(elbow, [0, 0, 0], [side * 0.208, -0.74, 0], 0.13, skin, 'arms');
+    addEllipsoid(elbow, skin, [0, 0, 0], [isFemaleAvatar ? 0.15 : 0.17, 0.18, 0.17], 'arms');
+    addLimb(elbow, [0, 0, 0], [side * 0.208, -0.74, 0], isFemaleAvatar ? 0.12 : 0.13, skin, 'arms');
     const wrist = new THREE.Group();
     wrist.position.set(side * 0.208, -0.74, 0);
     elbow.add(wrist);
@@ -382,10 +397,10 @@ function createWorkoutRig(outfit) {
     arms.push({ side, shoulder, elbow, wrist, fingers });
 
     const hip = new THREE.Group();
-    hip.position.set(side * 0.25, -0.12, 0);
+    hip.position.set(side * (isFemaleAvatar ? 0.27 : 0.25), -0.12, 0);
     pelvis.add(hip);
-    addEllipsoid(hip, skinLight, [0, -0.5, 0], [0.25, 0.62, 0.25], 'legs');
-    addLimb(hip, [0, -0.12, 0], [0, -1.02, 0], 0.2, skin, 'legs');
+    addEllipsoid(hip, skinLight, [0, -0.5, 0], [isFemaleAvatar ? 0.26 : 0.25, 0.62, 0.25], 'legs');
+    addLimb(hip, [0, -0.12, 0], [0, -1.02, 0], isFemaleAvatar ? 0.19 : 0.2, skin, 'legs');
     const knee = new THREE.Group();
     knee.position.y = -1.04;
     hip.add(knee);
@@ -852,6 +867,7 @@ function HumanModel3D({
   selected,
   onSelect,
   outfit,
+  gender = 'male',
   selectable = true,
   animationExercise = '',
   animationProgress = 0,
@@ -899,7 +915,7 @@ function HumanModel3D({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.className = 'human-3d-canvas';
-    renderer.domElement.setAttribute('aria-label', 'Mô hình 3D chàng trai tập luyện. Kéo để xoay.');
+    renderer.domElement.setAttribute('aria-label', `Mô hình 3D nhân vật ${gender === 'female' ? 'nữ' : 'nam'} FITBODY. Kéo để xoay.`);
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -924,7 +940,7 @@ function HumanModel3D({
     rimLight.position.set(1, 6, -5);
     scene.add(rimLight);
 
-    const rig = createWorkoutRig(outfit);
+    const rig = createWorkoutRig(outfit, gender);
     const model = rig.root;
     model.traverse((object) => {
       if (!object.isMesh || !['arms', 'shoulders', 'legs'].includes(object.userData.muscleGroup)) return;
@@ -1189,7 +1205,7 @@ function HumanModel3D({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [outfit, selectable]);
+  }, [gender, outfit, selectable]);
 
   useEffect(() => {
     const model = modelRef.current;
