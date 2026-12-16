@@ -35,15 +35,40 @@ function addSceneBox(parent, material, position, size) {
 
 function createGymEnvironment(scene) {
   const environment = new THREE.Group();
-  const floorMaterial = new THREE.MeshStandardMaterial({ color: '#343735', roughness: 0.88, metalness: 0.04 });
-  const wallMaterial = new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: 0.94 });
-  const panelMaterial = new THREE.MeshStandardMaterial({ color: '#292e30', roughness: 0.82 });
-  const windowMaterial = new THREE.MeshBasicMaterial({ color: '#b9d1cc', transparent: true, opacity: 0.22 });
-  const skyMaterial = new THREE.MeshBasicMaterial({ color: '#8faeb4' });
-  const trimMaterial = new THREE.MeshStandardMaterial({ color: '#9b8a64', roughness: 0.5 });
+  const floorMaterial = new THREE.MeshStandardMaterial({ color: '#24232a', roughness: 0.76, metalness: 0.08 });
+  const wallMaterial = new THREE.MeshStandardMaterial({ color: '#292a34', roughness: 0.92 });
+  const panelMaterial = new THREE.MeshStandardMaterial({ color: '#1d1e27', roughness: 0.78 });
+  const windowMaterial = new THREE.MeshBasicMaterial({ color: '#f0b28f', transparent: true, opacity: 0.2 });
+  const skyMaterial = new THREE.MeshBasicMaterial({ color: '#c98269' });
+  const trimMaterial = new THREE.MeshStandardMaterial({ color: '#b9845f', roughness: 0.48, metalness: 0.12 });
+  const skylineMaterial = new THREE.MeshStandardMaterial({ color: '#343441', roughness: 0.9 });
+  const windowGlowMaterial = new THREE.MeshBasicMaterial({ color: '#f2b079' });
 
   addSceneBox(environment, floorMaterial, [0, -0.09, 0], [64, 0.18, 60]);
   addSceneBox(environment, skyMaterial, [0, 7.7, -22], [80, 20, 0.1]);
+  const sunset = new THREE.Mesh(
+    new THREE.CircleGeometry(1.45, 48),
+    new THREE.MeshBasicMaterial({ color: '#ffd0a1' }),
+  );
+  sunset.position.set(10.2, 8.75, -21.85);
+  environment.add(sunset);
+  [
+    [-15, 5.7, 3.5, 1.8],
+    [-10.5, 6.05, 2.8, 2.5],
+    [-6.5, 5.45, 2.3, 1.25],
+    [-2.7, 6.0, 3.1, 2.4],
+    [2.4, 5.45, 2.4, 1.3],
+    [6.2, 5.85, 2.7, 2.1],
+    [13.5, 5.65, 3.7, 1.7],
+  ].forEach(([x, y, width, height]) => {
+    addSceneBox(environment, skylineMaterial, [x, y, -21.65], [width, height, 0.24]);
+  });
+  [
+    [-10.5, 6.4], [-10.5, 5.9], [-2.7, 6.65], [-2.7, 6.1],
+    [6.2, 6.25], [13.5, 5.9],
+  ].forEach(([x, y]) => {
+    addSceneBox(environment, windowGlowMaterial, [x, y, -21.48], [0.16, 0.1, 0.025]);
+  });
   addSceneBox(environment, wallMaterial, [-19.5, 6, -18], [3, 12, 0.24]);
   addSceneBox(environment, wallMaterial, [19.5, 6, -18], [3, 12, 0.24]);
   addSceneBox(environment, wallMaterial, [0, 11.3, -18], [36, 1.4, 0.24]);
@@ -59,7 +84,7 @@ function createGymEnvironment(scene) {
     addSceneBox(environment, trimMaterial, [x, 7.7, -17.65], [0.07, 5.7, 0.08]);
   }
 
-  const grid = new THREE.GridHelper(48, 48, '#666253', '#444744');
+  const grid = new THREE.GridHelper(48, 48, '#716357', '#403b40');
   grid.position.y = 0.006;
   grid.material.transparent = true;
   grid.material.opacity = 0.2;
@@ -249,8 +274,8 @@ function createWorkoutRig(outfit, gender = 'male') {
     value: 0,
     velocity: 0,
   };
-  const skin = new THREE.MeshStandardMaterial({ color: '#c98c67', roughness: 0.62 });
-  const skinLight = new THREE.MeshStandardMaterial({ color: '#d99d76', roughness: 0.58 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#bd8064', roughness: 0.68, metalness: 0 });
+  const skinLight = new THREE.MeshStandardMaterial({ color: '#d39a78', roughness: 0.56 });
   const shirt = new THREE.MeshStandardMaterial({
     color: outfit === 'tank-shorts' ? '#283747' : outfit === 'sport-joggers' ? '#4d806a' : '#f5f6f7',
     roughness: 0.82,
@@ -261,9 +286,16 @@ function createWorkoutRig(outfit, gender = 'male') {
     roughness: 0.82,
     side: THREE.DoubleSide,
   });
+  const trim = new THREE.MeshStandardMaterial({
+    color: outfit === 'sport-joggers' ? '#d9b36b' : outfit === 'tank-shorts' ? '#d98e67' : '#4fb8b1',
+    roughness: 0.46,
+    metalness: 0.12,
+  });
+  const shoe = new THREE.MeshStandardMaterial({ color: '#28313a', roughness: 0.58 });
+  const shoeSole = new THREE.MeshStandardMaterial({ color: '#deded8', roughness: 0.82 });
   const dark = new THREE.MeshStandardMaterial({ color: '#30231d', roughness: 0.7 });
 
-  function addEllipsoid(parent, material, position, scale, muscleGroup) {
+  function addEllipsoid(parent, material, position, scale, muscleGroup, skipMuscleHighlight = false) {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), material.clone());
     mesh.position.set(...position);
     mesh.scale.set(...scale);
@@ -274,11 +306,12 @@ function createWorkoutRig(outfit, gender = 'male') {
       mesh.userData.baseColor = mesh.material.color.clone();
       mesh.userData.baseEmissive = mesh.material.emissive.clone();
     }
+    if (skipMuscleHighlight) mesh.userData.skipMuscleHighlight = true;
     parent.add(mesh);
     return mesh;
   }
 
-  function addLimb(parent, start, end, radius, material, muscleGroup) {
+  function addLimb(parent, start, end, radius, material, muscleGroup, skipMuscleHighlight = false) {
     const from = new THREE.Vector3(...start);
     const to = new THREE.Vector3(...end);
     const direction = new THREE.Vector3().subVectors(to, from);
@@ -296,22 +329,73 @@ function createWorkoutRig(outfit, gender = 'male') {
       mesh.userData.baseColor = mesh.material.color.clone();
       mesh.userData.baseEmissive = mesh.material.emissive.clone();
     }
+    if (skipMuscleHighlight) mesh.userData.skipMuscleHighlight = true;
     parent.add(mesh);
+    return mesh;
+  }
+
+  function addGarment(parent, rings, material, muscleGroup) {
+    const mesh = new THREE.Mesh(createLoftGeometry(rings, 48), material.clone());
+    mesh.material.side = THREE.DoubleSide;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.muscleGroup = muscleGroup;
+    mesh.userData.skipMuscleHighlight = true;
+    mesh.userData.baseColor = mesh.material.color.clone();
+    mesh.userData.baseEmissive = mesh.material.emissive.clone();
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function addSeam(parent, points, radius = 0.018) {
+    const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
+    const seam = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, radius, 8, false), trim.clone());
+    seam.castShadow = true;
+    seam.receiveShadow = true;
+    parent.add(seam);
+    return seam;
   }
 
   const pelvis = new THREE.Group();
   pelvis.position.set(0, 3.05, 0);
   root.add(pelvis);
-  addEllipsoid(pelvis, shorts, [0, 0, 0], [isFemaleAvatar ? 0.46 : 0.43, 0.32, 0.3], 'legs');
+  addEllipsoid(pelvis, skin, [0, 0, 0], [isFemaleAvatar ? 0.45 : 0.42, 0.31, 0.29], 'legs', true);
+  addGarment(pelvis, [
+    { y: -0.36, width: 0.32, depth: 0.27 },
+    { y: -0.22, width: 0.4, depth: 0.31 },
+    { y: 0.02, width: isFemaleAvatar ? 0.47 : 0.44, depth: 0.33 },
+    { y: 0.28, width: isFemaleAvatar ? 0.44 : 0.41, depth: 0.3 },
+  ], shorts, 'legs');
 
   const torso = new THREE.Group();
   torso.position.y = 0.12;
   pelvis.add(torso);
-  addEllipsoid(torso, skin, [0, 0.9, 0], [isFemaleAvatar ? 0.54 : 0.57, 0.99, 0.34], 'chest');
-  addEllipsoid(torso, shirt, [0, 0.92, 0], [isFemaleAvatar ? 0.56 : 0.59, 0.96, 0.355], 'chest');
-  addEllipsoid(torso, shirt, [0, 0.92, -0.285], [isFemaleAvatar ? 0.41 : 0.43, 0.77, 0.08], 'back');
-  addEllipsoid(torso, skin, [0, 0.1, 0], [isFemaleAvatar ? 0.41 : 0.43, 0.3, 0.31], 'core');
-  addEllipsoid(torso, shirt, [0, 0.12, 0], [isFemaleAvatar ? 0.43 : 0.45, 0.31, 0.325], 'core');
+  addEllipsoid(torso, skin, [0, 0.9, 0], [isFemaleAvatar ? 0.54 : 0.57, 0.99, 0.34], 'chest', true);
+  addEllipsoid(torso, skin, [0, 0.1, 0], [isFemaleAvatar ? 0.41 : 0.43, 0.3, 0.31], 'core', true);
+  addGarment(torso, [
+    { y: 0.02, width: isFemaleAvatar ? 0.42 : 0.44, depth: 0.3 },
+    { y: 0.28, width: isFemaleAvatar ? 0.44 : 0.46, depth: 0.32 },
+    { y: 0.56, width: isFemaleAvatar ? 0.47 : 0.49, depth: 0.33 },
+    { y: 0.78, width: isFemaleAvatar ? 0.53 : 0.55, depth: 0.34 },
+  ], shirt, 'core');
+  addGarment(torso, [
+    { y: 0.72, width: isFemaleAvatar ? 0.52 : 0.54, depth: 0.33 },
+    { y: 0.98, width: isFemaleAvatar ? 0.55 : 0.58, depth: 0.35 },
+    { y: 1.24, width: isFemaleAvatar ? 0.57 : 0.6, depth: 0.35 },
+    { y: 1.47, width: isFemaleAvatar ? 0.52 : 0.56, depth: 0.32 },
+    { y: 1.62, width: isFemaleAvatar ? 0.43 : 0.46, depth: 0.27 },
+  ], shirt, 'chest');
+  addSeam(torso, [
+    [-0.23, 1.56, 0.18],
+    [-0.17, 1.43, 0.27],
+    [0, 1.37, 0.34],
+    [0.17, 1.43, 0.27],
+    [0.23, 1.56, 0.18],
+  ], 0.018);
+  for (const sign of [-1, 1]) {
+    addEllipsoid(torso, trim, [sign * 0.285, 1.2, 0.294], [0.035, 0.025, 0.012], 'chest', true);
+    addEllipsoid(torso, trim, [sign * 0.285, 1.14, 0.298], [0.035, 0.012, 0.012], 'chest', true);
+  }
   const neck = new THREE.Group();
   neck.position.y = 1.65;
   torso.add(neck);
@@ -321,7 +405,7 @@ function createWorkoutRig(outfit, gender = 'male') {
   if (isFemaleAvatar) {
     addEllipsoid(neck, dark, [0, 0.36, -0.18], [0.35, 0.49, 0.18]);
     for (const side of [-1, 1]) {
-      addEllipsoid(neck, dark, [side * 0.29, 0.38, -0.015], [0.11, 0.48, 0.12]);
+      addEllipsoid(neck, dark, [side * 0.33, 0.32, 0.18], [0.12, 0.6, 0.14]);
     }
   } else {
     for (const side of [-1, 1]) {
@@ -332,12 +416,13 @@ function createWorkoutRig(outfit, gender = 'male') {
   const eyeWhite = new THREE.MeshStandardMaterial({ color: '#f5eee4', roughness: 0.4 });
   const eyeDark = new THREE.MeshStandardMaterial({ color: '#30231d', roughness: 0.35 });
   const lipMaterial = new THREE.MeshStandardMaterial({ color: isFemaleAvatar ? '#965f68' : '#80584f', roughness: 0.58 });
-  addEllipsoid(neck, lipMaterial, [0, 0.36, 0.29], [0.075, 0.018, 0.016]);
+  addEllipsoid(neck, skinLight, [0, 0.5, 0.445], [0.052, 0.072, 0.066]);
+  addEllipsoid(neck, lipMaterial, [0, 0.36, 0.39], [0.075, 0.018, 0.016]);
   for (const side of [-1, 1]) {
     addEllipsoid(neck, skinLight, [side * 0.34, 0.57, 0], [0.08, 0.13, 0.08]);
-    addEllipsoid(neck, eyeWhite, [side * 0.12, 0.61, 0.258], [0.048, 0.03, 0.022]);
-    addEllipsoid(neck, eyeDark, [side * 0.12, 0.61, 0.278], [0.018, 0.022, 0.012]);
-    const eyebrow = addEllipsoid(neck, dark, [side * 0.12, 0.7, 0.268], [0.075, 0.018, 0.025]);
+    addEllipsoid(neck, eyeWhite, [side * 0.12, 0.61, 0.37], [0.048, 0.03, 0.022]);
+    addEllipsoid(neck, eyeDark, [side * 0.12, 0.61, 0.392], [0.018, 0.022, 0.012]);
+    const eyebrow = addEllipsoid(neck, dark, [side * 0.12, 0.7, 0.32], [0.075, 0.018, 0.025]);
     eyebrow.rotation.z = side * -0.08;
   }
 
@@ -348,6 +433,9 @@ function createWorkoutRig(outfit, gender = 'male') {
     shoulder.position.set(side * (isFemaleAvatar ? 0.51 : 0.55), 1.55, 0);
     torso.add(shoulder);
     addEllipsoid(shoulder, skinLight, [side * 0.13, -0.25, 0], [isFemaleAvatar ? 0.2 : 0.22, 0.39, 0.22], 'shoulders');
+    if (outfit !== 'tank-shorts') {
+      addLimb(shoulder, [0, 0, 0], [side * 0.13, -0.44, 0], 0.19, shirt, 'shoulders', true);
+    }
     addLimb(shoulder, [0, 0, 0], [side * 0.18, -0.64, 0], isFemaleAvatar ? 0.15 : 0.17, skin, 'arms');
     const elbow = new THREE.Group();
     elbow.position.set(side * 0.18, -0.64, 0);
@@ -399,14 +487,20 @@ function createWorkoutRig(outfit, gender = 'male') {
     const hip = new THREE.Group();
     hip.position.set(side * (isFemaleAvatar ? 0.27 : 0.25), -0.12, 0);
     pelvis.add(hip);
-    addEllipsoid(hip, skinLight, [0, -0.5, 0], [isFemaleAvatar ? 0.26 : 0.25, 0.62, 0.25], 'legs');
-    addLimb(hip, [0, -0.12, 0], [0, -1.02, 0], isFemaleAvatar ? 0.19 : 0.2, skin, 'legs');
+    addEllipsoid(hip, skinLight, [0, -0.5, 0], [isFemaleAvatar ? 0.26 : 0.25, 0.62, 0.25], 'legs', outfit === 'sport-joggers');
+    if (outfit === 'sport-joggers') {
+      addEllipsoid(hip, shorts, [0, -0.5, 0], [isFemaleAvatar ? 0.275 : 0.265, 0.635, 0.265], 'legs', true);
+    }
+    addLimb(hip, [0, -0.12, 0], [0, -1.02, 0], isFemaleAvatar ? 0.19 : 0.2, skin, 'legs', outfit === 'sport-joggers');
     const knee = new THREE.Group();
     knee.position.y = -1.04;
     hip.add(knee);
-    addEllipsoid(knee, skin, [0, 0, 0], [0.18, 0.2, 0.19], 'legs');
-    addEllipsoid(knee, skinLight, [0, -0.48, 0], [0.17, 0.55, 0.18], 'legs');
-    addLimb(knee, [0, 0, 0], [0, -0.88, 0], 0.15, skin, 'legs');
+    addEllipsoid(knee, skin, [0, 0, 0], [0.18, 0.2, 0.19], 'legs', outfit === 'sport-joggers');
+    addEllipsoid(knee, skinLight, [0, -0.48, 0], [0.17, 0.55, 0.18], 'legs', outfit === 'sport-joggers');
+    if (outfit === 'sport-joggers') {
+      addEllipsoid(knee, shorts, [0, -0.47, 0], [0.19, 0.56, 0.195], 'legs', true);
+    }
+    addLimb(knee, [0, 0, 0], [0, -0.88, 0], 0.15, skin, 'legs', outfit === 'sport-joggers');
     const ankle = new THREE.Group();
     ankle.position.y = -0.91;
     knee.add(ankle);
@@ -414,6 +508,11 @@ function createWorkoutRig(outfit, gender = 'male') {
     foot.position.set(0, -0.08, 0.02);
     ankle.add(foot);
     addEllipsoid(foot, skinLight, [0, 0, 0.14], [0.17, 0.13, 0.29], 'legs');
+    addEllipsoid(foot, shoeSole, [0, -0.115, 0.16], [0.205, 0.045, 0.37], 'legs', true);
+    addEllipsoid(foot, shoe, [0, -0.045, 0.16], [0.19, 0.12, 0.34], 'legs', true);
+    for (let laceIndex = 0; laceIndex < 3; laceIndex += 1) {
+      addEllipsoid(foot, trim, [0, 0.066, 0.09 + laceIndex * 0.065], [0.075, 0.009, 0.012], 'legs', true);
+    }
     const toes = [];
     for (let toeIndex = 0; toeIndex < 5; toeIndex += 1) {
       const toeRoot = new THREE.Group();
@@ -857,8 +956,8 @@ function animateWorkoutRig(rig, animation, camera, controls) {
   const targetY = lying ? 1.05 : 3.25;
   controls.target.set(0, targetY, 0);
   const cameraTarget = lying
-    ? new THREE.Vector3(0, 2.4, 16)
-    : new THREE.Vector3(0, 4.7, 16);
+    ? new THREE.Vector3(0, 2.4, 12.5)
+    : new THREE.Vector3(0, 4.7, 12.5);
   camera.position.lerp(cameraTarget, 0.08);
   camera.lookAt(controls.target);
 }
@@ -913,18 +1012,18 @@ function HumanModel3D({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.className = 'human-3d-canvas';
     renderer.domElement.setAttribute('aria-label', `Mô hình 3D nhân vật ${gender === 'female' ? 'nữ' : 'nam'} FITBODY. Kéo để xoay.`);
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 80);
-    camera.position.set(0, 4.7, 16);
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
+    camera.position.set(0, 4.7, 12.5);
     createGymEnvironment(scene);
     const hemiLight = new THREE.HemisphereLight(0xffead5, 0x38313a, 2.1);
     scene.add(hemiLight);
-    const keyLight = new THREE.DirectionalLight(0xffe6ca, 3.4);
+    const keyLight = new THREE.DirectionalLight(0xffe0c3, 3.8);
     keyLight.position.set(-8, 11, 5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -933,10 +1032,10 @@ function HumanModel3D({
     keyLight.shadow.camera.top = 10;
     keyLight.shadow.camera.bottom = -2;
     scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight(0xc8dcff, 1.4);
+    const fillLight = new THREE.DirectionalLight(0xb9c9e8, 1.7);
     fillLight.position.set(5, 4, 4);
     scene.add(fillLight);
-    const rimLight = new THREE.DirectionalLight(0xffc477, 2.2);
+    const rimLight = new THREE.DirectionalLight(0xffad6b, 2.8);
     rimLight.position.set(1, 6, -5);
     scene.add(rimLight);
 
@@ -956,7 +1055,7 @@ function HumanModel3D({
     controls.enableDamping = true;
     controls.dampingFactor = 0.075;
     controls.enablePan = false;
-    controls.minDistance = 7.5;
+    controls.minDistance = 6.5;
     controls.maxDistance = 22;
     controls.minPolarAngle = 0.55;
     controls.maxPolarAngle = Math.PI - 0.55;
@@ -1214,7 +1313,7 @@ function HumanModel3D({
     const activeGroups = new Set(animationMuscleGroups);
     if (selected) activeGroups.add(selected);
     model.traverse((object) => {
-      if (!object.isMesh || !object.userData.muscleGroup || !object.material.emissive) return;
+      if (!object.isMesh || !object.userData.muscleGroup || object.userData.skipMuscleHighlight || !object.material.emissive) return;
       object.material.color.copy(object.userData.baseColor);
       object.material.emissive.copy(object.userData.baseEmissive);
       object.material.emissiveIntensity = 0;
@@ -1225,7 +1324,7 @@ function HumanModel3D({
         object.material.emissiveIntensity = 0.9;
       }
     });
-  }, [animationMuscleGroups, selected, outfit]);
+  }, [animationMuscleGroups, gender, selected, outfit]);
 
   function rotateModel(direction) {
     if (!controlsRef.current) return;
