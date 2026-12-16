@@ -26,7 +26,7 @@ Character Studio tải Unity WebGL khi mở phần xem trước; model nam/nữ 
 & "C:\Program Files\Unity\Hub\Editor\6000.7.0f1\Editor\Unity.exe" -batchmode -quit -projectPath UnityAvatar -buildTarget WebGL -executeMethod FitBodyWebBuild.BuildWebGL
 ```
 
-Unity ghi player vào `UnityAvatar/WebGLBuild/`. `npm run build` chép player vào `public/unity-avatar/`; Vercel xuất bản thư mục `public/` và kiểm tra file tĩnh trước khi rewrite các đường dẫn còn lại sang Express. Chọn giới tính hoặc trang phục trong Character Studio sẽ tải lại avatar với lựa chọn tương ứng.
+Unity ghi player vào `UnityAvatar/WebGLBuild/`. `npm run build` chép player vào `public/unity-avatar/`; Express phục vụ frontend và WebGL từ thư mục này. Vercel kiểm tra file tĩnh trước khi rewrite request không khớp file sang Express. Chọn giới tính hoặc trang phục trong Character Studio sẽ tải lại avatar với lựa chọn tương ứng.
 
 Tạo khóa mã hóa TOTP 32 byte bằng Node.js:
 
@@ -38,7 +38,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 ## Triển khai Vercel
 
-Vercel dùng `server/index.js` làm Express Function; Vite build frontend vào `public/` để Vercel phục vụ file tĩnh qua CDN, đồng thời chép Unity WebGL player vào `public/unity-avatar/`. `vercel.json` đặt `public` làm output directory, giữ cache cho asset và rewrite các request không trùng file tĩnh sang Express.
+Vercel dùng `server/index.js` làm Express Function; Vite build frontend và Unity WebGL player vào `public/`, nơi Express phục vụ file tĩnh. Không đặt `outputDirectory` trong `vercel.json`: Vercel cần tìm entrypoint Express ở project root. Các rewrite kiểm tra file tĩnh trước rồi mới gửi request còn lại sang Express.
 
 1. Liên kết repo/project với Vercel, sau đó cấu hình biến môi trường cho **Preview** và **Production**.
 2. Cần `DATABASE_URL` (PostgreSQL hỗ trợ TLS) và `AUTH_ENCRYPTION_KEY` trong cả hai môi trường. Giữ khóa ổn định để giải mã TOTP; nếu Preview và Production dùng chung database thì phải dùng cùng khóa. Mặc định API dùng tối đa 2 kết nối PostgreSQL mỗi function; dùng connection string có pooling nếu nhà cung cấp hỗ trợ.
