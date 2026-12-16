@@ -5,6 +5,8 @@ public sealed class FitBodyAvatar : MonoBehaviour
 {
     private const int MeshSides = 32;
     private Transform avatar;
+    private Texture2D wovenTexture;
+    private Texture2D skinTexture;
     private float dragX;
     private bool dragging;
 
@@ -34,6 +36,8 @@ public sealed class FitBodyAvatar : MonoBehaviour
         RenderSettings.fogDensity = 0.018f;
 
         var isFemale = string.Equals(ReadQueryValue("gender"), "female", StringComparison.OrdinalIgnoreCase);
+        wovenTexture = BuildDetailTexture(true);
+        skinTexture = BuildDetailTexture(false);
         CreateStage();
         CreateLighting();
         CreateCamera();
@@ -140,6 +144,32 @@ public sealed class FitBodyAvatar : MonoBehaviour
         return mesh;
     }
 
+    private static Texture2D BuildDetailTexture(bool woven)
+    {
+        const int size = 128;
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        var pixels = new Color32[size * size];
+        texture.name = woven ? "FITBODY performance fabric" : "FITBODY skin detail";
+        texture.wrapMode = TextureWrapMode.Repeat;
+        texture.filterMode = FilterMode.Bilinear;
+        texture.anisoLevel = 2;
+
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var grain = Mathf.PerlinNoise(x * 0.12f, y * 0.12f);
+                var thread = woven && ((x + y) % 12 == 0 || (x - y + size) % 12 == 0) ? 0.92f : 1f;
+                var value = Mathf.Clamp01((0.94f + grain * 0.06f) * thread);
+                pixels[y * size + x] = new Color(value, value, value, 1f);
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return texture;
+    }
+
     private static Mesh BuildTorus(float radius, float tubeRadius, int ringSegments, int tubeSegments)
     {
         var vertices = new Vector3[ringSegments * tubeSegments];
@@ -220,20 +250,21 @@ public sealed class FitBodyAvatar : MonoBehaviour
     private void CreateAvatar(bool isFemale, string outfit)
     {
         avatar = new GameObject(isFemale ? "FITBODY Athlete Female" : "FITBODY Athlete Male").transform;
-        var skin = CreateMaterial(new Color(0.68f, 0.43f, 0.32f), 0.3f);
-        var skinLight = CreateMaterial(new Color(0.77f, 0.53f, 0.4f), 0.28f);
+        var skin = CreateMaterial(new Color(0.62f, 0.4f, 0.31f), 0.32f, skinTexture);
+        var skinLight = CreateMaterial(new Color(0.72f, 0.49f, 0.38f), 0.3f, skinTexture);
         var hair = CreateMaterial(new Color(0.09f, 0.065f, 0.055f), 0.42f);
-        var eyeWhite = CreateMaterial(new Color(0.86f, 0.82f, 0.74f), 0.35f);
+        var eyeWhite = CreateMaterial(new Color(0.78f, 0.75f, 0.69f), 0.35f);
         var eyeDark = CreateMaterial(new Color(0.075f, 0.055f, 0.048f), 0.2f);
         var lip = CreateMaterial(isFemale ? new Color(0.37f, 0.17f, 0.17f) : new Color(0.31f, 0.18f, 0.15f), 0.38f);
-        var fabric = CreateMaterial(OutfitColor(outfit), 0.3f);
-        var darkFabric = CreateMaterial(new Color(0.075f, 0.095f, 0.11f), 0.32f);
+        var fabric = CreateMaterial(OutfitColor(outfit), 0.27f, wovenTexture);
+        var darkFabric = CreateMaterial(new Color(0.055f, 0.068f, 0.078f), 0.32f, wovenTexture);
         var trim = CreateMaterial(outfit == "sport-joggers" ? new Color(0.8f, 0.61f, 0.32f) : new Color(0.3f, 0.82f, 0.74f), 0.45f);
         var shoe = CreateMaterial(new Color(0.07f, 0.085f, 0.1f), 0.42f);
         var sole = CreateMaterial(new Color(0.76f, 0.76f, 0.71f), 0.22f);
 
         CreateBody(isFemale, outfit, skin, skinLight, fabric, darkFabric, trim, shoe, sole);
         CreateHead(isFemale, skin, skinLight, hair, eyeWhite, eyeDark, lip, trim);
+        CreateOutfitDetails(isFemale, outfit, darkFabric, fabric, trim, sole);
     }
 
     private void CreateBody(bool isFemale, string outfit, Material skin, Material skinLight, Material fabric, Material darkFabric, Material trim, Material shoe, Material sole)
@@ -345,9 +376,19 @@ public sealed class FitBodyAvatar : MonoBehaviour
         head.localPosition = new Vector3(0f, 1.73f, 0f);
         head.localScale = new Vector3(0.88f, 0.9f, 0.92f);
 
-        AddEllipsoid("Skull", head, new Vector3(0f, 0.04f, 0f), new Vector3(0.16f, 0.205f, 0.145f), skin);
-        AddEllipsoid("Jaw", head, new Vector3(0f, -0.075f, 0.026f), new Vector3(isFemale ? 0.105f : 0.118f, 0.105f, 0.116f), skinLight);
-        AddEllipsoid("Chin", head, new Vector3(0f, -0.125f, 0.07f), new Vector3(0.072f, 0.043f, 0.066f), skin);
+        var jawWidth = isFemale ? 0.078f : 0.09f;
+        AddLoft("Sculpted face", head, new[]
+        {
+            new Profile(-0.16f, 0.04f, 0.052f),
+            new Profile(-0.13f, jawWidth, 0.078f),
+            new Profile(-0.075f, jawWidth + 0.018f, 0.1f),
+            new Profile(-0.005f, 0.132f, 0.12f),
+            new Profile(0.075f, 0.15f, 0.128f),
+            new Profile(0.145f, 0.13f, 0.115f),
+            new Profile(0.2f, 0.078f, 0.076f),
+            new Profile(0.23f, 0.018f, 0.025f),
+        }, skin);
+        AddEllipsoid("Chin", head, new Vector3(0f, -0.13f, 0.062f), new Vector3(0.062f, 0.034f, 0.045f), skinLight);
         AddEllipsoid("Hair cap", head, new Vector3(0f, 0.135f, -0.005f), new Vector3(0.164f, 0.108f, 0.15f), hair);
 
         for (var side = -1; side <= 1; side += 2)
@@ -356,9 +397,12 @@ public sealed class FitBodyAvatar : MonoBehaviour
             AddEllipsoid("Eye socket", head, new Vector3(side * 0.062f, 0.045f, 0.127f), new Vector3(0.043f, 0.028f, 0.02f), skin);
             AddEllipsoid("Eye", head, new Vector3(side * 0.062f, 0.045f, 0.144f), new Vector3(0.026f, 0.018f, 0.012f), eyeWhite);
             AddEllipsoid("Iris", head, new Vector3(side * 0.062f, 0.045f, 0.155f), new Vector3(0.011f, 0.014f, 0.006f), eyeDark);
+            AddEllipsoid("Pupil", head, new Vector3(side * 0.062f, 0.045f, 0.16f), new Vector3(0.005f, 0.008f, 0.003f), eyeDark);
+            AddEllipsoid("Eye catchlight", head, new Vector3(side * 0.057f, 0.051f, 0.162f), new Vector3(0.004f, 0.004f, 0.002f), eyeWhite);
             var brow = AddEllipsoid("Brow", head, new Vector3(side * 0.064f, 0.082f, 0.132f), new Vector3(0.047f, 0.012f, 0.016f), hair);
             brow.transform.localRotation = Quaternion.Euler(0f, 0f, side * 7f);
             AddEllipsoid("Nostril", head, new Vector3(side * 0.018f, -0.055f, 0.151f), new Vector3(0.011f, 0.007f, 0.01f), skin);
+            AddEllipsoid("Cheek", head, new Vector3(side * 0.092f, -0.025f, 0.105f), new Vector3(0.052f, 0.046f, 0.033f), skinLight);
         }
 
         AddEllipsoid("Nose bridge", head, new Vector3(0f, -0.008f, 0.137f), new Vector3(0.025f, 0.065f, 0.028f), skinLight);
@@ -372,13 +416,61 @@ public sealed class FitBodyAvatar : MonoBehaviour
             {
                 AddLimb("Hair strand", head, new Vector3(side * 0.125f, 0.1f, -0.005f), new Vector3(side * 0.15f, -0.18f, -0.045f), 0.044f, 0.035f, hair);
             }
+            AddLimb("Ponytail", head, new Vector3(0f, 0.015f, -0.16f), new Vector3(0.075f, -0.24f, -0.2f), 0.09f, 0.025f, hair);
+            AddLimb("Ponytail strand", head, new Vector3(0.02f, -0.12f, -0.19f), new Vector3(0.11f, -0.29f, -0.16f), 0.035f, 0.012f, hair);
             AddEllipsoid("Hair tie", head, new Vector3(0f, -0.075f, -0.18f), new Vector3(0.055f, 0.055f, 0.045f), accent);
         }
         else
         {
             AddEllipsoid("Side hair", head, new Vector3(-0.13f, 0.04f, 0f), new Vector3(0.035f, 0.095f, 0.12f), hair);
             AddEllipsoid("Side hair", head, new Vector3(0.13f, 0.04f, 0f), new Vector3(0.035f, 0.095f, 0.12f), hair);
+            AddEllipsoid("Swept hair", head, new Vector3(0.035f, 0.19f, 0.045f), new Vector3(0.105f, 0.055f, 0.115f), hair);
+            AddLimb("Hair sweep", head, new Vector3(-0.08f, 0.17f, 0.055f), new Vector3(0.075f, 0.16f, 0.11f), 0.03f, 0.015f, hair);
         }
+    }
+
+    private void CreateOutfitDetails(bool isFemale, string outfit, Material darkFabric, Material fabric, Material trim, Material sole)
+    {
+        var shoulder = isFemale ? 0.37f : 0.42f;
+        var frontDepth = isFemale ? 0.222f : 0.23f;
+
+        AddLoft("Raised jacket collar", avatar, new[]
+        {
+            new Profile(1.48f, 0.115f, 0.12f),
+            new Profile(1.51f, 0.14f, 0.145f),
+            new Profile(1.57f, 0.12f, 0.125f),
+        }, darkFabric);
+        AddLimb("Upper zipper", avatar, new Vector3(0f, 1.49f, 0.205f), new Vector3(0f, 1.38f, 0.237f), 0.008f, 0.008f, trim);
+        AddLimb("Center zipper", avatar, new Vector3(0f, 1.38f, 0.237f), new Vector3(0f, 1.17f, 0.228f), 0.008f, 0.008f, trim);
+        AddLimb("Lower zipper", avatar, new Vector3(0f, 1.17f, 0.228f), new Vector3(0f, 1.02f, 0.198f), 0.008f, 0.006f, trim);
+        AddEllipsoid("Zipper pull", avatar, new Vector3(0f, 1.31f, frontDepth + 0.008f), new Vector3(0.014f, 0.026f, 0.008f), sole);
+        AddEllipsoid("FITBODY chest patch", avatar, new Vector3(0.18f, 1.36f, frontDepth), new Vector3(0.065f, 0.045f, 0.012f), darkFabric);
+        AddEllipsoid("Chest patch mark", avatar, new Vector3(0.18f, 1.36f, frontDepth + 0.012f), new Vector3(0.033f, 0.008f, 0.004f), trim);
+
+        for (var side = -1; side <= 1; side += 2)
+        {
+            AddLimb("Chest panel seam", avatar, new Vector3(side * 0.105f, 1.44f, frontDepth - 0.03f), new Vector3(side * 0.14f, 1.08f, 0.2f), 0.004f, 0.004f, trim);
+            AddLimb("Shoulder harness", avatar, new Vector3(side * 0.12f, 1.51f, 0.1f), new Vector3(side * 0.25f, 1.27f, 0.18f), 0.026f, 0.024f, darkFabric);
+            AddEllipsoid("Shoulder stitch panel", avatar, new Vector3(side * shoulder, 1.46f, 0.1f), new Vector3(0.095f, 0.055f, 0.035f), fabric);
+            AddEllipsoid("Elbow guard", avatar, new Vector3(side * (shoulder + 0.17f), 1.05f, 0.068f), new Vector3(0.072f, 0.085f, 0.02f), darkFabric);
+            AddEllipsoid("Wrist wrap", avatar, new Vector3(side * (shoulder + 0.2f), 0.68f, 0.035f), new Vector3(0.063f, 0.038f, 0.052f), trim);
+            if (outfit == "sport-joggers")
+            {
+                AddLimb("Jogger side stripe", avatar, new Vector3(side * 0.315f, 0.76f, 0.015f), new Vector3(side * 0.255f, 0.17f, 0.02f), 0.012f, 0.009f, trim);
+                AddEllipsoid("Knee reinforcement", avatar, new Vector3(side * (isFemale ? 0.205f : 0.18f), 0.3f, 0.13f), new Vector3(0.078f, 0.088f, 0.018f), darkFabric);
+            }
+            AddLimb("Trainer side accent", avatar, new Vector3(side * 0.26f, 0.1f, 0.09f), new Vector3(side * 0.26f, 0.1f, 0.0f), 0.012f, 0.012f, trim);
+            AddEllipsoid("Trainer heel", avatar, new Vector3(side * 0.19f, 0.095f, -0.12f), new Vector3(0.075f, 0.06f, 0.025f), trim);
+        }
+
+        AddLoft("Performance belt", avatar, new[]
+        {
+            new Profile(0.895f, 0.31f, 0.218f),
+            new Profile(0.925f, 0.325f, 0.225f),
+            new Profile(0.95f, 0.31f, 0.218f),
+        }, darkFabric);
+        AddEllipsoid("Belt buckle", avatar, new Vector3(0f, 0.922f, 0.232f), new Vector3(0.052f, 0.031f, 0.012f), trim);
+        AddEllipsoid("Buckle center", avatar, new Vector3(0f, 0.922f, 0.245f), new Vector3(0.022f, 0.013f, 0.006f), darkFabric);
     }
 
     private static Color OutfitColor(string outfit)
@@ -391,7 +483,7 @@ public sealed class FitBodyAvatar : MonoBehaviour
         }
     }
 
-    private Material CreateMaterial(Color color, float smoothness)
+    private Material CreateMaterial(Color color, float smoothness, Texture2D detailTexture = null)
     {
         if (surfaceShader == null)
         {
@@ -400,6 +492,7 @@ public sealed class FitBodyAvatar : MonoBehaviour
         var material = new Material(surfaceShader);
         material.color = color;
         material.SetFloat("_Glossiness", smoothness);
+        if (detailTexture != null) material.mainTexture = detailTexture;
         return material;
     }
 

@@ -22,7 +22,7 @@ public static class FitBodyWebBuild
 
         PlayerSettings.companyName = "FITBODY";
         PlayerSettings.productName = "FITBODYAvatar";
-        PlayerSettings.bundleVersion = "1.0.2";
+        PlayerSettings.bundleVersion = "1.0.4";
         PlayerSettings.defaultScreenWidth = 960;
         PlayerSettings.defaultScreenHeight = 600;
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;

@@ -85,7 +85,7 @@
   <script>
     const canvas = document.querySelector("#unity-canvas");
     const loading = document.querySelector("#loading");
-    const buildVersion = "1.0.2";
+    const buildVersion = "1.0.4";
     const buildAsset = (filename) => `Build/${filename}?v=${encodeURIComponent(buildVersion)}`;
     const config = {
       dataUrl: buildAsset("WebGLBuild.data"),
@@ -94,7 +94,7 @@
       streamingAssetsUrl: "StreamingAssets",
       companyName: "FITBODY",
       productName: "FITBODYAvatar",
-      productVersion: "1.0.2",
+      productVersion: "1.0.4",
       matchWebGLToCanvasSize: true,
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5)
     };
