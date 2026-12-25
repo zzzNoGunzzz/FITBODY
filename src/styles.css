@@ -2895,3 +2895,156 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
   .planner-today-badge strong { font-size: 11px; }
   .planner-today-badge small { font-size: 9px; }
 }
+
+
+/* =========================================================
+   CAMERA SETUP + FITNESS BATTLE (added)
+   ========================================================= */
+
+.workout-camera-pose-state.tone-ok { color: #bff8e0; border-color: rgba(74, 222, 128, .35); }
+.workout-camera-pose-state.tone-warn, .workout-camera-pose-state.tone-warning { color: #fde68a; border-color: rgba(250, 204, 21, .35); }
+.workout-camera-pose-state.tone-error { color: #ffc2b8; border-color: rgba(251, 113, 133, .4); }
+.workout-camera-pose-state.tone-success { color: #bbf7d0; border-color: rgba(74, 222, 128, .35); }
+.workout-camera-note { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: #d8c9ff; font-size: 11px; }
+.workout-camera-select { position: absolute; left: 12px; bottom: 52px; max-width: calc(100% - 64px); height: 30px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px; background: rgba(20, 19, 24, .85); color: #fff; font-size: 11px; backdrop-filter: blur(8px); }
+.workout-camera-flip { position: absolute; right: 12px; bottom: 52px; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid rgba(255, 255, 255, .24); border-radius: 10px; background: rgba(20, 19, 24, .8); color: #fff; backdrop-filter: blur(8px); }
+.workout-camera-flip:hover { border-color: #9673dd; background: #332b40; }
+
+/* Camera Setup */
+.workout-camera-setup-shell { display: block; }
+.camera-setup { display: grid; gap: 14px; padding: 16px; }
+.camera-setup-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.camera-setup-back { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px; border: 1px solid #484052; border-radius: 9px; background: #232029; color: #d9ccf9; font-size: 12px; font-weight: 700; }
+.camera-setup-back:hover { border-color: #9673dd; background: #312a3c; }
+.camera-setup-title { display: grid; gap: 2px; }
+.camera-setup-title h3 { margin: 0; color: #f4f0ff; font-size: 17px; }
+.camera-setup-view-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #5a4b7f; border-radius: 999px; background: #272137; color: #c4aeff; font-size: 10px; font-weight: 800; letter-spacing: .4px; }
+.camera-setup-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(300px, .95fr); gap: 16px; }
+.camera-setup-visual { display: grid; gap: 10px; min-width: 0; }
+.camera-setup-feed { position: relative; min-height: 300px; overflow: hidden; border: 1px solid #35342f; border-radius: 14px; background: radial-gradient(ellipse at 50% 44%, #38342b 0%, #22221f 48%, #181817 100%); }
+.camera-setup-feed-embed { min-height: 0; }
+.camera-setup-feed video, .camera-setup-feed canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.camera-setup-feed video { background: #171716; }
+.camera-setup-feed canvas { pointer-events: none; }
+.camera-setup-feed-embed video, .camera-setup-feed-embed canvas { position: relative; inset: auto; display: none; }
+.camera-setup-feed.is-ready .camera-setup-feed-embed video, .camera-setup-feed.is-ready .camera-setup-feed-embed canvas { display: block; }
+.camera-setup-frame { position: absolute; inset: 0; width: 100%; height: 100%; color: #c4b5fd; pointer-events: none; z-index: 1; }
+.camera-setup-status { position: absolute; left: 12px; right: 12px; top: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border-radius: 10px; background: rgba(18, 17, 22, .82); color: #fff; font-size: 11px; font-weight: 700; backdrop-filter: blur(8px); }
+.camera-setup-status.ok { color: #bbf7d0; border: 1px solid rgba(74, 222, 128, .4); }
+.camera-setup-status.warn { color: #fde68a; border: 1px solid rgba(250, 204, 21, .4); }
+.camera-setup-status.bad { color: #ffc2b8; border: 1px solid rgba(251, 113, 133, .4); }
+.camera-setup-controls { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 2; display: flex; gap: 8px; flex-wrap: wrap; }
+.camera-setup-select { flex: 1; min-width: 0; height: 34px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 9px; background: rgba(20, 19, 24, .88); color: #fff; font-size: 11px; }
+.camera-setup-control-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 9px; background: rgba(20, 19, 24, .88); color: #fff; font-size: 11px; font-weight: 700; }
+.camera-setup-control-btn:hover { border-color: #9673dd; }
+.camera-setup-diagram { display: grid; gap: 6px; padding: 10px; border: 1px solid #35342f; border-radius: 12px; background: #1a1918; }
+.camera-setup-diagram-svg { width: 100%; height: auto; max-height: 130px; }
+.camera-setup-diagram-caption { color: #8f8a96; font-size: 10px; }
+.camera-setup-info { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.camera-setup-card { display: grid; gap: 9px; padding: 13px; border: 1px solid #35342f; border-radius: 12px; background: #1c1b19; }
+.camera-setup-card h4 { display: inline-flex; align-items: center; gap: 7px; margin: 0; color: #f0ecfa; font-size: 13px; }
+.camera-setup-card h4 svg { color: #a78bfa; }
+.camera-setup-specs { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.camera-setup-specs li { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: baseline; font-size: 11px; }
+.camera-setup-specs li span { color: #8f8a96; }
+.camera-setup-specs li strong { color: #ece7f5; font-weight: 600; }
+.camera-setup-tips { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.camera-setup-tips li { display: flex; gap: 7px; align-items: flex-start; color: #b8b2c2; font-size: 11px; line-height: 1.45; }
+.camera-setup-tips li svg { flex-shrink: 0; margin-top: 2px; color: #4ade80; }
+.camera-setup-check.ok { border-color: rgba(74, 222, 128, .45); }
+.camera-setup-check.warn { border-color: rgba(250, 204, 21, .45); }
+.camera-setup-check-text { margin: 0; color: #d7d2e2; font-size: 11px; line-height: 1.5; }
+.camera-setup-missing { margin: 0; color: #fde68a; font-size: 10px; }
+.camera-setup-check-progress { height: 6px; overflow: hidden; border-radius: 999px; background: #2a2830; }
+.camera-setup-check-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #22d3ee, #a78bfa); transition: width .2s ease; }
+.camera-setup-hint { display: inline-flex; align-items: flex-start; gap: 6px; margin: 0; color: #c7bfe0; font-size: 10px; line-height: 1.5; }
+.camera-setup-start { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #22c55e, #16a34a); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; transition: .16s; }
+.camera-setup-start:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(34, 197, 94, .25); }
+.camera-setup-start:disabled { opacity: .42; cursor: not-allowed; }
+.camera-setup-start-note { margin: 0; color: #a7a1ad; font-size: 10px; line-height: 1.5; text-align: center; }
+.camera-setup-privacy { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: #8f8a96; font-size: 10px; line-height: 1.45; }
+.camera-setup-privacy svg { flex-shrink: 0; margin-top: 1px; color: #a78bfa; }
+
+/* Fitness Battle */
+.workout-player-battle { width: min(100%, 560px); padding: 0; overflow: hidden; }
+.fitness-battle { position: relative; display: grid; gap: 10px; padding: 14px; background: linear-gradient(180deg, #14131a 0%, #0e0e13 100%); }
+.fitness-battle-setup { gap: 14px; }
+.fitness-battle-setup-options { display: grid; gap: 10px; }
+.fitness-battle-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fitness-battle-mode { position: relative; display: grid; gap: 4px; padding: 10px; border: 1px solid #34303f; border-radius: 12px; background: #1a1922; color: #c9c3d6; text-align: left; cursor: pointer; transition: .15s; }
+.fitness-battle-mode strong { color: #f3effb; font-size: 12px; }
+.fitness-battle-mode span { font-size: 9.5px; line-height: 1.4; }
+.fitness-battle-mode em { font-style: normal; color: #fbbf24; font-size: 8.5px; font-weight: 800; letter-spacing: .4px; }
+.fitness-battle-mode.active { border-color: #a78bfa; background: #241f36; box-shadow: 0 0 0 1px rgba(167, 139, 250, .35) inset; }
+.fitness-battle-config { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.fitness-battle-config label { display: grid; gap: 4px; color: #9a94a8; font-size: 10px; }
+.fitness-battle-config select, .fitness-battle-config input { height: 34px; padding: 0 8px; border: 1px solid #3a3547; border-radius: 9px; background: #17161d; color: #f0ecfa; font-size: 12px; }
+.fitness-battle-disclaimer { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: #a58ee0; font-size: 10px; line-height: 1.45; }
+.fitness-battle-disclaimer svg { flex-shrink: 0; margin-top: 1px; }
+.fitness-battle-top { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.fitness-battle-player { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.fitness-battle-player strong { color: #f0ecfa; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fitness-battle-player.opponent { justify-content: flex-end; }
+.fitness-battle-player.opponent strong { color: #ffd0c7; }
+.fitness-battle-player.score strong { color: #fde68a; }
+.fitness-battle-avatar { width: 26px; height: 26px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(135deg, #7c3aed, #2563eb); color: #fff; font-size: 9px; font-weight: 800; }
+.fitness-battle-avatar.bot { background: linear-gradient(135deg, #be123c, #f43f5e); }
+.fitness-battle-avatar.score { background: linear-gradient(135deg, #b45309, #f59e0b); }
+.fitness-battle-clock { display: grid; place-items: center; gap: 1px; min-width: 86px; }
+.fitness-battle-clock-label { display: inline-flex; align-items: center; gap: 4px; color: #9a94a8; font-size: 8.5px; font-weight: 800; letter-spacing: .8px; }
+.fitness-battle-clock strong { color: #fff; font-size: 20px; font-variant-numeric: tabular-nums; }
+.fitness-battle-progress { position: relative; height: 10px; overflow: hidden; border-radius: 999px; background: #2a2733; }
+.fitness-battle-progress-you { position: absolute; left: 0; top: 0; bottom: 0; z-index: 1; border-radius: inherit; background: linear-gradient(90deg, #22c55e, #a3e635); transition: width .2s ease; }
+.fitness-battle-progress-opponent { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: rgba(244, 63, 94, .45); transition: width .2s ease; }
+.fitness-battle-score-row { display: flex; justify-content: space-between; color: #b8b2c2; font-size: 10px; font-weight: 600; }
+.fitness-battle-stage { position: relative; overflow: hidden; border: 1px solid #35342f; border-radius: 16px; background: #121117; }
+.fitness-battle-stage .workout-camera-feed { min-height: 340px; }
+.fitness-battle-hud { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; pointer-events: none; }
+.fitness-battle-rep-pulse { display: flex; flex-direction: column; align-items: center; color: #fff; text-shadow: 0 4px 18px rgba(0, 0, 0, .55); animation: fb-pulse .32s ease; }
+.fitness-battle-rep-pulse small { font-size: 10px; font-weight: 800; letter-spacing: 2px; color: #d8ffcf; }
+.fitness-battle-rep-pulse strong { font-size: 72px; line-height: .95; font-weight: 900; font-variant-numeric: tabular-nums; }
+.fitness-battle-rep-pulse span { font-size: 12px; font-weight: 700; color: #d6d0e0; }
+@keyframes fb-pulse { 0% { transform: scale(1.16); } 100% { transform: scale(1); } }
+.fitness-battle-ai-status { position: absolute; top: 54px; right: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; background: rgba(16, 15, 20, .74); color: #e6e0f0; font-size: 9.5px; font-weight: 700; backdrop-filter: blur(8px); }
+.fitness-battle-ai-dot { width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; }
+.fitness-battle-ai-dot.detecting { background: #4ade80; box-shadow: 0 0 0 4px rgba(74, 222, 128, .18); }
+.fitness-battle-ai-dot.no-body { background: #fb7185; }
+.fitness-battle-ai-dot.low-confidence { background: #facc15; }
+.fitness-battle-coach { position: absolute; left: 12px; right: 12px; bottom: 56px; padding: 9px 12px; border-radius: 11px; background: rgba(16, 15, 20, .82); color: #f0ecfa; font-size: 12px; font-weight: 600; text-align: center; backdrop-filter: blur(8px); }
+.fitness-battle-coach.tone-error { color: #ffc2b8; border: 1px solid rgba(251, 113, 133, .4); }
+.fitness-battle-coach.tone-warning { color: #fde68a; border: 1px solid rgba(250, 204, 21, .35); }
+.fitness-battle-coach.tone-success { color: #bbf7d0; border: 1px solid rgba(74, 222, 128, .4); }
+.fitness-battle-coach.tone-info { color: #d8c9ff; border: 1px solid rgba(167, 139, 250, .35); }
+.fitness-battle-countdown-overlay, .fitness-battle-paused-overlay, .fitness-battle-result-overlay { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 18px; background: rgba(10, 10, 14, .72); backdrop-filter: blur(6px); text-align: center; }
+.fitness-battle-countdown-overlay strong { color: #fff; font-size: 42px; font-weight: 900; }
+.fitness-battle-paused-overlay svg { color: #fde68a; }
+.fitness-battle-paused-overlay strong { color: #fff; font-size: 20px; }
+.fitness-battle-paused-overlay span { max-width: 280px; color: #c7c0d4; font-size: 11px; line-height: 1.5; }
+.fitness-battle-result-overlay { pointer-events: auto; background: rgba(10, 10, 14, .86); }
+.fitness-battle-result-card { display: grid; gap: 12px; justify-items: center; width: min(100%, 340px); padding: 18px; border: 1px solid #45405a; border-radius: 16px; background: #191821; }
+.fitness-battle-result-badge { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 16px; background: linear-gradient(135deg, #7c3aed, #2563eb); color: #fff; }
+.fitness-battle-result-badge.win, .fitness-battle-result-badge.complete { background: linear-gradient(135deg, #16a34a, #84cc16); }
+.fitness-battle-result-badge.lose { background: linear-gradient(135deg, #be123c, #f97316); }
+.fitness-battle-result-card h3 { margin: 0; color: #fff; font-size: 20px; }
+.fitness-battle-result-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.fitness-battle-result-stats div { display: grid; gap: 2px; padding: 9px; border: 1px solid #34303f; border-radius: 10px; background: #14131a; text-align: center; }
+.fitness-battle-result-stats span { color: #9a94a8; font-size: 9.5px; }
+.fitness-battle-result-stats strong { color: #f4f0ff; font-size: 16px; }
+.fitness-battle-result-actions { display: flex; gap: 8px; width: 100%; }
+.fitness-battle-result-actions .fitness-battle-btn { flex: 1; }
+.fitness-battle-controls { display: flex; gap: 8px; }
+.fitness-battle-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1; min-height: 42px; padding: 0 12px; border: 1px solid #3f3a4e; border-radius: 11px; background: #1c1b24; color: #ece7f5; font-size: 12px; font-weight: 700; cursor: pointer; transition: .15s; }
+.fitness-battle-btn:hover { border-color: #7c6aa8; }
+.fitness-battle-btn.primary { border-color: transparent; background: linear-gradient(135deg, #7c3aed, #2563eb); color: #fff; }
+.fitness-battle-btn.danger { border-color: rgba(251, 113, 133, .45); color: #ffc2b8; }
+.fitness-battle-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: #9a94a8; font-size: 10px; line-height: 1.45; }
+.fitness-battle-note svg { flex-shrink: 0; margin-top: 1px; color: #4ade80; }
+.workout-player-battle-btn { color: #c4b5fd; }
+
+@media (max-width: 720px) {
+  .camera-setup-grid { grid-template-columns: 1fr; }
+  .camera-setup-feed { min-height: 240px; }
+  .fitness-battle-modes { grid-template-columns: 1fr; }
+  .fitness-battle-rep-pulse strong { font-size: 56px; }
+  .fitness-battle-stage .workout-camera-feed { min-height: 280px; }
+}

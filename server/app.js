@@ -20,12 +20,20 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+      // MediaPipe runtime is served from the same origin (public/mediapipe-wasm).
+      // 'wasm-unsafe-eval' is required to instantiate its WASM module.
       'script-src': ["'self'", "'wasm-unsafe-eval'"],
-      'connect-src': ["'self'"],
+      // Pose model is downloaded from MediaPipe's public model host.
+      'connect-src': ["'self'", 'https://storage.googleapis.com'],
     },
   },
   crossOriginEmbedderPolicy: false,
 }));
+// Camera is used only locally for on-device pose detection; microphone is not needed.
+app.use((request, response, next) => {
+  response.setHeader('Permissions-Policy', 'camera=(self), microphone=()');
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 app.use((request, response, next) => {
   if (request.body == null) request.body = {};

@@ -14,10 +14,13 @@ import {
   SlidersHorizontal,
   Undo2,
   X,
+  Zap,
 } from 'lucide-react';
 import WorkoutCamera from './WorkoutCamera.jsx';
+import FitnessBattle from './FitnessBattle.jsx';
 import { WorkoutMusicStrip } from './MusicPlayerBar.jsx';
 import { getWorkoutPoseGuide } from './workoutPose.js';
+import { detectExerciseKind, EXERCISE_KINDS } from './exerciseSessions.js';
 import {
   advanceRep,
   completeCurrentSet,
@@ -41,6 +44,7 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
   const [loopEnabled, setLoopEnabled] = useState(false);
   const [showTargetEditor, setShowTargetEditor] = useState(false);
   const [repPulse, setRepPulse] = useState(0);
+  const [battleOpen, setBattleOpen] = useState(false);
   const completionHandled = useRef(false);
 
   const safeExerciseIndex = Math.max(0, Math.min(exercises.length - 1, progress.exerciseIndex || 0));
@@ -57,6 +61,11 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
     count: currentItem.targetCount,
   }), [exercise, currentItem.targetSets, currentItem.targetCount]);
   const poseGuide = useMemo(() => getWorkoutPoseGuide(exercise?.name || '', plan.isHold), [exercise?.name, plan.isHold]);
+  const aiKindId = useMemo(() => {
+    const detected = detectExerciseKind(exercise?.name || '');
+    return detected || 'push-up';
+  }, [exercise?.name]);
+  const aiKindSupported = Boolean(detectExerciseKind(exercise?.name || ''));
 
   const totalSets = progress.items.reduce((sum, item) => sum + item.targetSets, 0);
   const completedSetsTotal = progress.items.reduce((sum, item) => sum + item.completedSets, 0);
@@ -142,6 +151,16 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
   }, [exercises.length, loopEnabled, onMinimize, paused, progress.phase, rotateMode]);
 
   if (!exercise) return null;
+
+  if (battleOpen) {
+    return (
+      <div className="workout-player-backdrop">
+        <section className="workout-player workout-player-battle" role="dialog" aria-modal="true" aria-label="Fitness Battle">
+          <FitnessBattle kindId={aiKindId} onExit={() => setBattleOpen(false)} />
+        </section>
+      </div>
+    );
+  }
 
   const canUndo = currentItem.repCount > 0 || currentItem.completedSets > 0;
   const presets = getRepPresets(plan);
@@ -234,6 +253,7 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
         <div className="workout-player-content">
           <div className="workout-player-model">
             <WorkoutCamera
+              kindId={aiKindId}
               guide={poseGuide}
               isActive={!paused && !isCurrentExerciseDone && progress.phase !== 'done'}
               isHold={plan.isHold}
@@ -424,6 +444,11 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
             </div>
 
             <div className="workout-player-bottom-links">
+              {aiKindSupported && (
+                <button type="button" className="workout-player-finish-early workout-player-battle-btn" onClick={() => setBattleOpen(true)}>
+                  <Zap size={14} /> Mở Fitness Battle ({EXERCISE_KINDS[aiKindId].labelVi})
+                </button>
+              )}
               <button type="button" className="workout-player-finish-early" onClick={onComplete}>
                 <CheckCircle2 size={14} /> Hoàn thành &amp; lưu buổi tập
               </button>

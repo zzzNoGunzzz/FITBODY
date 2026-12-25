@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "concurrently -k -n api,web \"node --watch server/index.js\" \"vite --host 127.0.0.1\"",
-    "build": "node ./node_modules/vite/bin/vite.js build",
+    "build": "node scripts/copy-mediapipe-wasm.mjs && node ./node_modules/vite/bin/vite.js build",
     "start": "node server/index.js",
     "db:migrate": "node server/migrate.js",
     "test": "node --test",
