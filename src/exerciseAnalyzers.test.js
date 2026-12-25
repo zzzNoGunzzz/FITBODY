@@ -238,19 +238,27 @@ test('detectExerciseKind maps Vietnamese/English exercise names', () => {
   assert.equal(detectExerciseKind('Squat cơ bản'), 'squat');
   assert.equal(detectExerciseKind('Curl tay với chai nước'), 'bicep-curl');
   assert.equal(detectExerciseKind('Chạm vai plank'), 'plank');
-  assert.equal(detectExerciseKind('Nâng tay ngang'), null);
+  assert.equal(detectExerciseKind('Nâng tay ngang'), 'shoulder-raise');
+  assert.equal(detectExerciseKind('Lunge tại chỗ'), 'lunge');
+  assert.equal(detectExerciseKind('Gập bụng'), 'crunch');
+  assert.equal(detectExerciseKind('Glute bridge'), 'glute-bridge');
+  assert.equal(detectExerciseKind('Nhón gót đứng'), 'calf-raise');
+  assert.equal(detectExerciseKind('Ngồi dựa tường'), 'wall-sit');
+  assert.equal(detectExerciseKind('Ép ngực đẳng trường'), null);
+  assert.equal(detectExerciseKind('Cuốn cổ tay'), null);
 });
 
 test('exercise session counts one push-up rep only after a full cycle', () => {
   const session = createExerciseSession('push-up');
   let reps = 0;
-  // Simulate ~30fps: hold top, descend to bottom, hold, push back up.
-  const timeline = [
-    [170, 600], [90, 500], [170, 600],
-  ];
   let t = 0;
   let currentAngle = 170;
-  // Initial top position frames
+  // Simulate ~30fps: hold top, descend to bottom, hold bottom, push back up.
+  const timeline = [
+    [170, 500], // hold top
+    [90, 500],  // descend + hold bottom
+    [170, 700], // ascend + hold top
+  ];
   for (let i = 0; i < 10; i += 1) {
     const result = processFrame(session, pushupLandmarks(currentAngle), t);
     if (result.rep) reps += 1;
@@ -303,6 +311,126 @@ test('resetExerciseSession clears counters and hold time', () => {
   resetExerciseSession(session);
   assert.equal(session.holdAccumulatedMs, 0);
   assert.equal(session.machine, null);
+});
+
+test('averageVisibility computes real mean visibility instead of always returning 1', () => {
+  const lowVis = makeLandmarks({
+    11: { x: 0.2, y: 0.5, visibility: 0.1 },
+    13: { x: 0.2, y: 0.6, visibility: 0.3 },
+  }, 0.1);
+  const res = analyzePushup(lowVis);
+  assert.ok(res.confidence < 0.5, `expected low confidence, got ${res.confidence}`);
+});
+
+test('push-up analyzer handles facing left (ankle.x < shoulder.x) without lineY explosion', () => {
+  const mirrored = makeLandmarks({
+    11: { x: 0.8, y: 0.5 }, 12: { x: 0.82, y: 0.5 },
+    13: { x: 0.8, y: 0.64 }, 14: { x: 0.82, y: 0.64 },
+    15: { x: 0.8, y: 0.78 }, 16: { x: 0.82, y: 0.78 },
+    23: { x: 0.5, y: 0.5 }, 24: { x: 0.52, y: 0.5 },
+    27: { x: 0.2, y: 0.5 }, 28: { x: 0.22, y: 0.5 },
+  });
+  const good = analyzePushup(mirrored);
+  assert.equal(good.issues.length, 0, `expected no issues on straight left-facing pushup, got ${JSON.stringify(good.issues)}`);
+
+  const sagLeft = makeLandmarks({
+    11: { x: 0.8, y: 0.5 }, 12: { x: 0.82, y: 0.5 },
+    13: { x: 0.8, y: 0.64 }, 14: { x: 0.82, y: 0.64 },
+    15: { x: 0.8, y: 0.78 }, 16: { x: 0.82, y: 0.78 },
+    23: { x: 0.5, y: 0.62 }, 24: { x: 0.52, y: 0.62 },
+    27: { x: 0.2, y: 0.5 }, 28: { x: 0.22, y: 0.5 },
+  });
+  assert.ok(analyzePushup(sagLeft).issues.some((i) => i.code === 'hips-sag'));
+});
+
+test('exercise session counts multiple reps accurately and rejects partial reps', () => {
+  const session = createExerciseSession('push-up');
+  let reps = 0;
+  let t = 0;
+  const events = [];
+  const step = (angle, durationMs) => {
+    for (let elapsed = 0; elapsed < durationMs; elapsed += 33) {
+      const result = processFrame(session, pushupLandmarks(angle), t);
+      if (result.rep) reps += 1;
+      if (result.event) events.push(result.event.type);
+      t += 33;
+    }
+  };
+  // Full rep #1
+  step(170, 350);
+  step(90, 400);
+  step(170, 450);
+  assert.equal(reps, 1);
+  // Partial rep (stops at 135° instead of 90°) — must NOT count!
+  step(135, 400);
+  step(170, 400);
+  assert.equal(reps, 1);
+  // Hold at bottom — must NOT double count!
+  step(90, 1000);
+  assert.equal(reps, 1);
+  // Finish rep #2
+  step(170, 450);
+  assert.equal(reps, 2);
+  assert.ok(events.includes('rep-completed'));
+});
+
+test('bicep curl and squat sessions count full cycles cleanly', () => {
+  const curl = createExerciseSession('bicep-curl');
+  const armPose = (angleDegVal) => {
+    const sh = { x: 0.5, y: 0.2 };
+    const el = { x: 0.5, y: 0.42 };
+    const len = 0.2;
+    const rad = (angleDegVal * Math.PI) / 180;
+    const ux = sh.x - el.x;
+    const uy = sh.y - el.y;
+    const wr = {
+      x: el.x + (ux * Math.cos(rad) - uy * Math.sin(rad)),
+      y: el.y + (ux * Math.sin(rad) + uy * Math.cos(rad)),
+    };
+    return makeLandmarks({
+      11: sh, 12: { x: 0.52, y: 0.2 },
+      13: el, 14: { x: 0.52, y: 0.42 },
+      15: wr, 16: { x: wr.x + 0.02, y: wr.y },
+      23: { x: 0.5, y: 0.6 }, 24: { x: 0.52, y: 0.6 },
+    });
+  };
+  let curlReps = 0;
+  let t = 0;
+  for (const [ang, dur] of [[168, 350], [58, 450], [168, 500]]) {
+    for (let e = 0; e < dur; e += 33) {
+      if (processFrame(curl, armPose(ang), t).rep) curlReps += 1;
+      t += 33;
+    }
+  }
+  assert.equal(curlReps, 1);
+
+  const squat = createExerciseSession('squat');
+  const squatPose = (kneeAngleDeg) => {
+    const hip = { x: 0.5, y: 0.45 };
+    const knee = { x: 0.5, y: 0.65 };
+    const rad = (kneeAngleDeg * Math.PI) / 180;
+    const ux = hip.x - knee.x;
+    const uy = hip.y - knee.y;
+    const ankle = {
+      x: knee.x + (ux * Math.cos(rad) - uy * Math.sin(rad)),
+      y: knee.y + (ux * Math.sin(rad) + uy * Math.cos(rad)),
+    };
+    return makeLandmarks({
+      11: { x: 0.5, y: 0.2 }, 12: { x: 0.52, y: 0.2 },
+      23: hip, 24: { x: 0.52, y: 0.45 },
+      25: knee, 26: { x: 0.52, y: 0.65 },
+      27: ankle, 28: { x: ankle.x + 0.02, y: ankle.y },
+    });
+  };
+  let squatReps = 0;
+  t = 0;
+  for (const [ang, dur] of [[172, 350], [90, 500], [172, 550]]) {
+    for (let e = 0; e < dur; e += 33) {
+      if (processFrame(squat, squatPose(ang), t).rep) squatReps += 1;
+      t += 33;
+    }
+  }
+  assert.equal(squatReps, 1);
 });
 
 // --- coach -------------------------------------------------------------------

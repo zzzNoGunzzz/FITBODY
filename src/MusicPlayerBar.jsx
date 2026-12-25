@@ -28,13 +28,15 @@ export function TopbarMusicWidget({ music }) {
     trackIndex,
     currentTrack,
     isPlaying,
+    enabled,
+    autoplayBlocked,
     mode,
     volume,
     muted,
     currentTime,
     duration,
-    autoPlayOnWorkout,
     togglePlay,
+    enableMusic,
     nextTrack,
     prevTrack,
     selectTrack,
@@ -42,7 +44,6 @@ export function TopbarMusicWidget({ music }) {
     setVolume,
     toggleMute,
     seekTo,
-    setAutoPlayOnWorkout,
   } = music;
 
   useEffect(() => {
@@ -66,9 +67,22 @@ export function TopbarMusicWidget({ music }) {
   const effectiveDuration = duration || 0;
   const progressPercent = effectiveDuration > 0 ? Math.min(100, (currentTime / effectiveDuration) * 100) : 0;
   const modeLabel = MUSIC_MODES.find((item) => item.id === mode)?.label || 'Xoay vòng 4 bài';
+  const needsUnlock = autoplayBlocked && enabled && !isPlaying;
 
   return (
     <div className="music-widget" ref={wrapRef}>
+      {needsUnlock ? (
+        <button
+          type="button"
+          className="music-enable-prompt"
+          onClick={enableMusic}
+          aria-label="Bật nhạc nền"
+        >
+          <Music size={14} />
+          <span>Bật nhạc nền</span>
+        </button>
+      ) : null}
+
       <div className={`music-pill ${isPlaying ? 'is-playing' : ''}`}>
         <button
           type="button"
@@ -91,7 +105,7 @@ export function TopbarMusicWidget({ music }) {
           </span>
           <span className="music-pill-copy">
             <strong>{currentTrack.title}</strong>
-            <small>Bài {trackIndex + 1}/{tracks.length}</small>
+            <small>{isPlaying ? `Đang phát · ${trackIndex + 1}/${tracks.length}` : enabled ? 'Chờ phát' : 'Đã tắt'}</small>
           </span>
           <ChevronDown size={14} className={open ? 'rotated' : ''} />
         </button>
@@ -110,7 +124,7 @@ export function TopbarMusicWidget({ music }) {
         <div className="music-popover" role="dialog" aria-label="Trình phát nhạc nền">
           <div className="music-popover-head">
             <div>
-              <span className="section-kicker"><Music size={11} /> NHẠC NỀN TẬP LUYỆN</span>
+              <span className="section-kicker"><Music size={11} /> NHẠC NỀN TOÀN ỨNG DỤNG</span>
               <h3>{currentTrack.title}</h3>
               <p>{currentTrack.subtitle} · {modeLabel}</p>
             </div>
@@ -166,7 +180,7 @@ export function TopbarMusicWidget({ music }) {
             ))}
           </div>
 
-          <div className="music-track-list" role="list" aria-label="Danh sách 4 bài nhạc nền">
+          <div className="music-track-list" role="list" aria-label="Danh sách bài nhạc nền">
             {tracks.map((track, idx) => {
               const active = idx === trackIndex;
               return (
@@ -207,14 +221,6 @@ export function TopbarMusicWidget({ music }) {
               />
               <span>{Math.round((muted ? 0 : volume) * 100)}%</span>
             </label>
-            <label className="music-autoplay-toggle">
-              <input
-                type="checkbox"
-                checked={autoPlayOnWorkout}
-                onChange={(event) => setAutoPlayOnWorkout(event.target.checked)}
-              />
-              <span>Tự phát khi bắt đầu tập</span>
-            </label>
           </div>
         </div>
       )}
@@ -222,54 +228,48 @@ export function TopbarMusicWidget({ music }) {
   );
 }
 
-export function WorkoutMusicStrip({ music }) {
+export function WorkoutMusicStrip({ music, compact = false }) {
   if (!music) return null;
   const {
     tracks,
     trackIndex,
     currentTrack,
     isPlaying,
+    enabled,
+    autoplayBlocked,
     mode,
     volume,
     muted,
     togglePlay,
+    enableMusic,
     nextTrack,
     prevTrack,
-    selectTrack,
     cycleMode,
     setVolume,
     toggleMute,
   } = music;
 
   const modeLabel = MUSIC_MODES.find((item) => item.id === mode)?.label || 'Xoay vòng 4 bài';
+  const needsUnlock = autoplayBlocked && enabled && !isPlaying;
 
   return (
-    <div className="workout-music-strip" aria-label="Điều khiển nhạc nền trong buổi tập">
+    <div className={`workout-music-strip ${compact ? 'is-compact' : ''}`} aria-label="Điều khiển nhạc nền">
       <div className="workout-music-info">
         <span className={`music-eq ${isPlaying ? 'active' : ''}`} aria-hidden="true">
           <i /><i /><i />
         </span>
         <div className="workout-music-text">
           <strong>{currentTrack.title}</strong>
-          <small>Nhạc {trackIndex + 1}/{tracks.length} · {modeLabel}</small>
+          <small>{isPlaying ? `${trackIndex + 1}/${tracks.length}` : needsUnlock ? 'Chạm để bật nhạc' : 'Đã tắt'}</small>
         </div>
       </div>
 
-      <div className="workout-music-track-dots" aria-label="Chọn nhanh bài nhạc">
-        {tracks.map((track, idx) => (
-          <button
-            key={track.id}
-            type="button"
-            className={idx === trackIndex ? 'active' : ''}
-            onClick={() => selectTrack(idx)}
-            title={track.title}
-          >
-            {idx + 1}
-          </button>
-        ))}
-      </div>
-
       <div className="workout-music-controls">
+        {needsUnlock ? (
+          <button type="button" className="music-enable-inline" onClick={enableMusic}>
+            <Music size={13} /> Bật nhạc
+          </button>
+        ) : null}
         <button type="button" onClick={prevTrack} aria-label="Bài nhạc trước" title="Bài nhạc trước">
           <SkipBack size={14} />
         </button>
@@ -285,15 +285,17 @@ export function WorkoutMusicStrip({ music }) {
         <button type="button" onClick={nextTrack} aria-label="Bài nhạc tiếp theo" title="Bài nhạc tiếp theo">
           <SkipForward size={14} />
         </button>
-        <button
-          type="button"
-          className="workout-music-mode"
-          onClick={cycleMode}
-          aria-label={`Chế độ: ${modeLabel}`}
-          title={`Chế độ: ${modeLabel} (bấm để đổi)`}
-        >
-          <ModeIcon mode={mode} size={14} />
-        </button>
+        {!compact && (
+          <button
+            type="button"
+            className="workout-music-mode"
+            onClick={cycleMode}
+            aria-label={`Chế độ: ${modeLabel}`}
+            title={`Chế độ: ${modeLabel}`}
+          >
+            <ModeIcon mode={mode} size={14} />
+          </button>
+        )}
         <div className="workout-music-vol">
           <button type="button" onClick={toggleMute} aria-label={muted || volume === 0 ? 'Bật tiếng' : 'Tắt tiếng'}>
             {muted || volume === 0 ? <VolumeX size={14} /> : <Volume2 size={14} />}

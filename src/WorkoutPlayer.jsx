@@ -1,17 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  FastForward,
-  Minus,
   Pause,
   Play,
   Plus,
-  RefreshCw,
-  RotateCcw,
-  SlidersHorizontal,
+  Square,
+  Timer,
   Undo2,
   X,
   Zap,
@@ -19,33 +16,47 @@ import {
 import WorkoutCamera from './WorkoutCamera.jsx';
 import FitnessBattle from './FitnessBattle.jsx';
 import { WorkoutMusicStrip } from './MusicPlayerBar.jsx';
-import { getWorkoutPoseGuide } from './workoutPose.js';
 import { detectExerciseKind, EXERCISE_KINDS } from './exerciseSessions.js';
 import {
   advanceRep,
   completeCurrentSet,
   getExercisePlan,
-  getNextStepPreview,
-  getRepPresets,
   normalizeWorkoutProgress,
   rotateExercise,
   undoRep,
-  updateExerciseTarget,
 } from './workoutLogic.js';
 
-const RING_RADIUS = 52;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+function formatTimer(seconds = 0) {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
 
+/**
+ * Clean, distraction-free Workout Camera Screen.
+ * Prioritizes:
+ *  - Live Camera + Skeleton Overlay
+ *  - Rep Counter (or Hold Timer for plank / wall-sit / isometric exercises)
+ *  - Progress indicator
+ *  - AI Status badge
+ *  - Pause & End Workout buttons
+ *  - Smart AI Form Reminder icon & Coach Panel (inside WorkoutCamera)
+ *
+ * No repeated exercise descriptions, muscle articles, or instructional essays here!
+ */
 function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMinimize }) {
   const exercises = session.exercises || [];
   const [progress, setProgress] = useState(() => normalizeWorkoutProgress(session.progress, exercises));
   const [paused, setPaused] = useState(false);
-  const [rotateMode, setRotateMode] = useState('sequential');
-  const [loopEnabled, setLoopEnabled] = useState(false);
-  const [showTargetEditor, setShowTargetEditor] = useState(false);
   const [repPulse, setRepPulse] = useState(0);
   const [battleOpen, setBattleOpen] = useState(false);
+  const [aiStatus, setAiStatus] = useState({ status: 'loading', label: 'Đang khởi tạo AI…' });
+  const [holdSeconds, setHoldSeconds] = useState(0);
+  const [manualTimerSec, setManualTimerSec] = useState(0);
+
   const completionHandled = useRef(false);
+  const lastHoldFloorRef = useRef(0);
 
   const safeExerciseIndex = Math.max(0, Math.min(exercises.length - 1, progress.exerciseIndex || 0));
   const exercise = exercises[safeExerciseIndex];
@@ -56,43 +67,44 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
     completedSets: 0,
     repCount: 0,
   };
+
   const plan = useMemo(() => getExercisePlan(exercise, {
     sets: currentItem.targetSets,
     count: currentItem.targetCount,
   }), [exercise, currentItem.targetSets, currentItem.targetCount]);
-  const poseGuide = useMemo(() => getWorkoutPoseGuide(exercise?.name || '', plan.isHold), [exercise?.name, plan.isHold]);
-  const aiKindId = useMemo(() => {
-    const detected = detectExerciseKind(exercise?.name || '');
-    return detected || 'push-up';
-  }, [exercise?.name]);
-  const aiKindSupported = Boolean(detectExerciseKind(exercise?.name || ''));
 
-  const totalSets = progress.items.reduce((sum, item) => sum + item.targetSets, 0);
-  const completedSetsTotal = progress.items.reduce((sum, item) => sum + item.completedSets, 0);
-  const currentSetFraction = currentItem.completedSets < currentItem.targetSets
-    ? currentItem.repCount / Math.max(1, currentItem.targetCount)
-    : 0;
-  const overallPercent = Math.min(
-    100,
-    ((completedSetsTotal + currentSetFraction) / Math.max(1, totalSets)) * 100,
-  );
+  // Real AI mapping — null means honest manual/timer tracking (never fake push-up!).
+  const aiKindId = useMemo(() => detectExerciseKind(exercise?.name || ''), [exercise?.name]);
+  const aiKind = aiKindId ? EXERCISE_KINDS[aiKindId] : null;
+  const isHoldMode = Boolean(aiKind?.mode === 'hold' || plan.isHold);
+  const isManualTracking = !aiKind;
 
   const isCurrentExerciseDone = currentItem.completedSets >= currentItem.targetSets;
   const activeSetNumber = Math.min(currentItem.targetSets, currentItem.completedSets + 1);
-  const repRatio = isCurrentExerciseDone
-    ? 1
-    : Math.min(1, currentItem.repCount / Math.max(1, currentItem.targetCount));
-  const ringOffset = RING_CIRCUMFERENCE * (1 - repRatio);
 
-  const nextPreview = useMemo(
-    () => getNextStepPreview(progress, exercises, { rotateMode, loopEnabled }),
-    [progress, exercises, rotateMode, loopEnabled],
+  const totalSets = progress.items.reduce((sum, item) => sum + item.targetSets, 0);
+  const completedSetsTotal = progress.items.reduce((sum, item) => sum + item.completedSets, 0);
+  const currentSetFraction = !isCurrentExerciseDone
+    ? (isHoldMode ? holdSeconds : currentItem.repCount) / Math.max(1, currentItem.targetCount)
+    : 0;
+  const overallPercent = Math.min(
+    100,
+    ((completedSetsTotal + Math.min(1, currentSetFraction)) / Math.max(1, totalSets)) * 100,
   );
 
+  // Sync progress upstream.
   useEffect(() => {
     onProgress(progress);
   }, [onProgress, progress]);
 
+  // Reset hold / manual timer when switching exercise or set.
+  useEffect(() => {
+    setHoldSeconds(0);
+    setManualTimerSec(0);
+    lastHoldFloorRef.current = 0;
+  }, [safeExerciseIndex, currentItem.completedSets]);
+
+  // Auto-complete workout once all sets finish.
   useEffect(() => {
     if (progress.phase === 'done' && !completionHandled.current) {
       completionHandled.current = true;
@@ -102,57 +114,88 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
     }
   }, [onComplete, progress.phase]);
 
-  function handleAddRep() {
-    if (paused || progress.phase === 'done') return;
-    setRepPulse((value) => value + 1);
-    setProgress((current) => advanceRep(current, { rotateMode, loopEnabled }));
-  }
+  // Manual timer for unsupported hold exercises ONLY (never used to fake rep counting!).
+  useEffect(() => {
+    if (!isManualTracking || !plan.isHold || paused || isCurrentExerciseDone || progress.phase === 'done') {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      setManualTimerSec((value) => {
+        const next = value + 1;
+        setHoldSeconds(next);
+        if (next >= currentItem.targetCount) {
+          setProgress((cur) => completeCurrentSet(cur));
+          return 0;
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isManualTracking, plan.isHold, paused, isCurrentExerciseDone, progress.phase, currentItem.targetCount]);
 
-  function handleUndoRep() {
+  const handleAutoRep = useCallback(() => {
+    if (paused || isCurrentExerciseDone || progress.phase === 'done') return;
+    setRepPulse((value) => value + 1);
+    setProgress((current) => advanceRep(current));
+  }, [paused, isCurrentExerciseDone, progress.phase]);
+
+  const handleHoldTick = useCallback((seconds) => {
+    if (paused || isCurrentExerciseDone || progress.phase === 'done') return;
+    setHoldSeconds(seconds);
+    const floored = Math.floor(seconds);
+    if (floored > lastHoldFloorRef.current) {
+      lastHoldFloorRef.current = floored;
+      setRepPulse((value) => value + 1);
+      if (floored >= currentItem.targetCount) {
+        setProgress((current) => completeCurrentSet(current));
+      }
+    }
+  }, [paused, isCurrentExerciseDone, progress.phase, currentItem.targetCount]);
+
+  const handleUndoRep = useCallback(() => {
     if (paused || progress.phase === 'done') return;
     setProgress((current) => undoRep(current));
-  }
+  }, [paused, progress.phase]);
 
-  function handleCompleteSet() {
-    if (paused || progress.phase === 'done') return;
+  const handleManualRep = useCallback(() => {
+    if (paused || isCurrentExerciseDone || progress.phase === 'done') return;
     setRepPulse((value) => value + 1);
-    setProgress((current) => completeCurrentSet(current, { rotateMode, loopEnabled }));
-  }
+    setProgress((current) => advanceRep(current));
+  }, [paused, isCurrentExerciseDone, progress.phase]);
 
-  function handleRotate(target) {
+  const handleRotate = useCallback((target) => {
     setProgress((current) => rotateExercise(current, target));
-  }
+  }, []);
 
-  function handleTargetUpdate(patch) {
-    setProgress((current) => updateExerciseTarget(current, safeExerciseIndex, {
-      targetSets: patch.sets,
-      targetCount: patch.count,
-    }));
-  }
+  const handleAiStateChange = useCallback((state) => {
+    setAiStatus(state);
+  }, []);
 
+  // Keyboard shortcuts
   useEffect(() => {
     function onKeyDown(event) {
       const tag = event.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (event.key === 'Escape') {
         onMinimize();
-        return;
-      }
-      if (event.key === 'ArrowLeft' && exercises.length > 1) {
+      } else if (event.key === 'ArrowLeft' && exercises.length > 1) {
         event.preventDefault();
-        setProgress((current) => rotateExercise(current, 'prev'));
+        handleRotate('prev');
       } else if (event.key === 'ArrowRight' && exercises.length > 1) {
         event.preventDefault();
-        setProgress((current) => rotateExercise(current, 'next'));
+        handleRotate('next');
+      } else if (event.key === ' ') {
+        event.preventDefault();
+        setPaused((v) => !v);
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exercises.length, loopEnabled, onMinimize, paused, progress.phase, rotateMode]);
+  }, [exercises.length, handleRotate, onMinimize]);
 
   if (!exercise) return null;
 
-  if (battleOpen) {
+  if (battleOpen && aiKindId) {
     return (
       <div className="workout-player-backdrop">
         <section className="workout-player workout-player-battle" role="dialog" aria-modal="true" aria-label="Fitness Battle">
@@ -162,312 +205,179 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
     );
   }
 
-  const canUndo = currentItem.repCount > 0 || currentItem.completedSets > 0;
-  const presets = getRepPresets(plan);
+  const displayCount = isHoldMode
+    ? formatTimer(isManualTracking ? manualTimerSec : holdSeconds)
+    : isCurrentExerciseDone
+      ? currentItem.targetCount
+      : currentItem.repCount;
+  const displayTarget = isHoldMode ? formatTimer(currentItem.targetCount) : currentItem.targetCount;
+  const canUndo = !isHoldMode && (currentItem.repCount > 0 || currentItem.completedSets > 0);
 
   return (
-    <div className="workout-player-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onMinimize(); }}>
-      <section className="workout-player" role="dialog" aria-modal="true" aria-labelledby="workout-player-title">
-        <header className="workout-player-header">
-          <div className="workout-player-title-wrap">
-            <div className="workout-player-kicker-row">
-              <span className="section-kicker">BUỔI TẬP CỦA BẠN</span>
-              {progress.round > 1 && <span className="workout-round-badge">Vòng {progress.round}</span>}
-              <span className="workout-reps-total-badge">{progress.totalRepsLogged} {currentItem.unit} đã ghi nhận</span>
-            </div>
-            <h2 id="workout-player-title">Camera theo dõi &amp; hướng dẫn</h2>
-          </div>
-          <div className="workout-player-header-controls">
+    <div className="workout-camera-screen-backdrop">
+      <section className="workout-camera-screen" role="dialog" aria-modal="true" aria-label={exercise.name}>
+        {/* Minimal top bar: exercise name, AI status, progress, minimize */}
+        <header className="wcs-topbar">
+          <div className="wcs-title-group">
             {exercises.length > 1 && (
               <button
                 type="button"
-                className={`workout-player-pill-toggle ${rotateMode === 'circuit' ? 'active' : ''}`}
-                onClick={() => setRotateMode((mode) => (mode === 'circuit' ? 'sequential' : 'circuit'))}
-                title="Xoay vòng: hoàn thành 1 hiệp rồi tự động chuyển sang bài kế tiếp"
+                className="wcs-nav-arrow"
+                onClick={() => handleRotate('prev')}
+                aria-label="Bài trước"
               >
-                <RefreshCw size={14} />
-                <span>{rotateMode === 'circuit' ? 'Xoay vòng: Bật' : 'Xoay vòng: Tắt'}</span>
+                <ChevronLeft size={16} />
+              </button>
+            )}
+            <div className="wcs-title-copy">
+              <strong>{exercise.name}</strong>
+              <span className="wcs-set-chip">
+                {isCurrentExerciseDone
+                  ? 'Hoàn thành'
+                  : `Hiệp ${activeSetNumber}/${currentItem.targetSets}`}
+                {exercises.length > 1 ? ` · ${safeExerciseIndex + 1}/${exercises.length}` : ''}
+              </span>
+            </div>
+            {exercises.length > 1 && (
+              <button
+                type="button"
+                className="wcs-nav-arrow"
+                onClick={() => handleRotate('next')}
+                aria-label="Bài tiếp theo"
+              >
+                <ChevronRight size={16} />
+              </button>
+            )}
+          </div>
+
+          <div className="wcs-status-group">
+            <span className={`wcs-ai-pill state-${aiStatus.status}`}>
+              <i /> {aiStatus.label}
+            </span>
+            {aiKindId && (
+              <button
+                type="button"
+                className="wcs-battle-btn"
+                onClick={() => setBattleOpen(true)}
+                title="Fitness Battle"
+                aria-label="Mở Fitness Battle"
+              >
+                <Zap size={14} />
               </button>
             )}
             <button
               type="button"
-              className={`workout-player-pill-toggle ${loopEnabled ? 'active' : ''}`}
-              onClick={() => setLoopEnabled((value) => !value)}
-              title="Lặp lại từ đầu khi hoàn thành tất cả bài tập"
+              className="wcs-close-btn"
+              onClick={onMinimize}
+              aria-label="Thu nhỏ màn hình tập"
+              title="Thu nhỏ"
             >
-              <RotateCcw size={14} />
-              <span>{loopEnabled ? 'Lặp: Bật' : 'Lặp: Tắt'}</span>
-            </button>
-            <button type="button" className="workout-player-icon-button" onClick={onMinimize} aria-label="Thu nhỏ">
               <X size={18} />
             </button>
           </div>
         </header>
 
-        <div className="workout-player-progress" aria-label="Tiến độ tổng buổi tập">
+        {/* Thin workout progress bar */}
+        <div className="wcs-progress" aria-label="Tiến độ bài tập">
           <span style={{ width: `${overallPercent}%` }} />
         </div>
 
-        <div className="workout-rotation-bar" aria-label="Chuyển đổi giữa các bài tập">
-          <button
-            type="button"
-            className="workout-rotation-arrow"
-            onClick={() => handleRotate('prev')}
-            disabled={exercises.length <= 1}
-            aria-label="Bài trước"
-            title="Xoay về bài trước (←)"
+        {/* Main camera viewport with skeleton & floating HUD counter */}
+        <div className="wcs-stage">
+          <WorkoutCamera
+            kindId={aiKindId}
+            sessionKey={`${session.id}-${safeExerciseIndex}-${currentItem.completedSets}`}
+            isActive={!paused && !isCurrentExerciseDone && progress.phase !== 'done'}
+            autoStart
+            showReminder
+            onRep={handleAutoRep}
+            onHoldTick={handleHoldTick}
+            onAiStateChange={handleAiStateChange}
           >
-            <ChevronLeft size={16} />
-          </button>
-          <div className="workout-rotation-pills">
-            {exercises.map((item, idx) => {
-              const itemState = progress.items[idx];
-              const done = itemState && itemState.completedSets >= itemState.targetSets;
-              const isActive = idx === safeExerciseIndex;
-              return (
-                <button
-                  key={`${item.name}-${idx}`}
-                  type="button"
-                  className={`workout-rotation-pill ${isActive ? 'active' : ''} ${done ? 'done' : ''}`}
-                  onClick={() => handleRotate(idx)}
-                >
-                  <span className="workout-rotation-num">{done ? <Check size={11} /> : String(idx + 1).padStart(2, '0')}</span>
-                  <span className="workout-rotation-name">{item.name}</span>
-                  <span className="workout-rotation-sets">{itemState ? `${itemState.completedSets}/${itemState.targetSets}` : ''}</span>
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            className="workout-rotation-arrow"
-            onClick={() => handleRotate('next')}
-            disabled={exercises.length <= 1}
-            aria-label="Bài tiếp theo"
-            title="Xoay sang bài tiếp theo (→)"
-          >
-            <ChevronRight size={16} />
-          </button>
-        </div>
-
-        <div className="workout-player-content">
-          <div className="workout-player-model">
-            <WorkoutCamera
-              kindId={aiKindId}
-              guide={poseGuide}
-              isActive={!paused && !isCurrentExerciseDone && progress.phase !== 'done'}
-              isHold={plan.isHold}
-              onRep={handleAddRep}
-            />
-            <div className="workout-pose-guide">
-              <div className="workout-pose-guide-heading">
-                <span className="workout-guide-eyebrow">HƯỚNG DẪN TƯ THẾ TỪNG GIAI ĐOẠN</span>
-                <strong>{poseGuide.title}</strong>
-                <small>{poseGuide.cameraPosition}</small>
-              </div>
-              <div className="workout-pose-stages">
-                {poseGuide.stages.map((stage, index) => (
-                  <div className="workout-pose-stage" key={stage.label}>
-                    <span>{String(index + 1).padStart(2, '0')}</span>
-                    <div><strong>{stage.label}</strong><small>{stage.instruction}</small></div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="workout-player-details">
-            <div className="workout-player-meta-top">
-              <span className="workout-player-step">
-                BÀI {String(safeExerciseIndex + 1).padStart(2, '0')} / {String(exercises.length).padStart(2, '0')}
-              </span>
-              {exercise.group && <span className="workout-player-group-tag">{exercise.group}</span>}
-              <button
-                type="button"
-                className={`workout-target-toggle ${showTargetEditor ? 'active' : ''}`}
-                onClick={() => setShowTargetEditor((value) => !value)}
-              >
-                <SlidersHorizontal size={12} />
-                <span>{currentItem.targetSets} hiệp × {currentItem.targetCount} {currentItem.unit}</span>
-              </button>
+            {/* Floating rep / hold counter */}
+            <div className={`wcs-counter-hud ${isCurrentExerciseDone ? 'is-done' : ''}`} key={repPulse}>
+              <small>{isHoldMode ? 'GIỮ TƯ THẾ' : isManualTracking ? 'THEO DÕI' : 'REPS'}</small>
+              <strong>{displayCount}</strong>
+              <span>/ {displayTarget}</span>
             </div>
 
-            <h3>{exercise.name}</h3>
-            <p className="workout-player-subtitle">{exercise.detail || exercise.equipment}</p>
-
-            {showTargetEditor && (
-              <div className="workout-inline-config">
-                <div className="workout-inline-config-row">
-                  <div className="workout-inline-stepper">
-                    <span>Số hiệp</span>
-                    <div>
-                      <button type="button" onClick={() => handleTargetUpdate({ sets: Math.max(1, currentItem.targetSets - 1) })} aria-label="Giảm số hiệp"><Minus size={13} /></button>
-                      <strong>{currentItem.targetSets}</strong>
-                      <button type="button" onClick={() => handleTargetUpdate({ sets: Math.min(20, currentItem.targetSets + 1) })} aria-label="Tăng số hiệp"><Plus size={13} /></button>
-                    </div>
-                  </div>
-                  <div className="workout-inline-stepper">
-                    <span>Số {currentItem.unit}/hiệp</span>
-                    <div>
-                      <button type="button" onClick={() => handleTargetUpdate({ count: Math.max(1, currentItem.targetCount - 1) })} aria-label="Giảm số rep"><Minus size={13} /></button>
-                      <strong>{currentItem.targetCount}</strong>
-                      <button type="button" onClick={() => handleTargetUpdate({ count: Math.min(300, currentItem.targetCount + 1) })} aria-label="Tăng số rep"><Plus size={13} /></button>
-                    </div>
-                  </div>
-                </div>
-                <div className="workout-inline-presets">
-                  {presets.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      className={currentItem.targetCount === preset ? 'active' : ''}
-                      onClick={() => handleTargetUpdate({ count: preset })}
-                    >
-                      {preset} {currentItem.unit}
-                    </button>
-                  ))}
-                </div>
+            {paused && (
+              <div className="wcs-paused-overlay">
+                <Pause size={30} />
+                <strong>Tạm dừng</strong>
               </div>
             )}
 
-            <div className="workout-counter-hero">
-              <div className={`workout-rep-ring ${isCurrentExerciseDone ? 'is-done' : ''}`} key={repPulse}>
-                <svg viewBox="0 0 120 120" aria-hidden="true">
-                  <circle className="workout-rep-ring-track" cx="60" cy="60" r={RING_RADIUS} />
-                  <circle
-                    className="workout-rep-ring-fill"
-                    cx="60"
-                    cy="60"
-                    r={RING_RADIUS}
-                    strokeDasharray={RING_CIRCUMFERENCE}
-                    strokeDashoffset={ringOffset}
-                  />
-                </svg>
-                <div className="workout-rep-ring-center">
-                  <strong>{isCurrentExerciseDone ? currentItem.targetCount : currentItem.repCount}</strong>
-                  <span>/ {currentItem.targetCount} {currentItem.unit}</span>
-                </div>
-              </div>
-
-              <div className="workout-set-tracker">
-                <div className="workout-set-label">
-                  {isCurrentExerciseDone ? (
-                    <span className="workout-set-complete-text"><CheckCircle2 size={15} /> Đã xong bài này</span>
-                  ) : (
-                    <>Hiệp <strong>{activeSetNumber}</strong> / {currentItem.targetSets}</>
-                  )}
-                </div>
-                <div className="workout-set-dots" aria-label="Tiến độ các hiệp">
-                  {Array.from({ length: currentItem.targetSets }).map((_, setIdx) => {
-                    const completed = setIdx < currentItem.completedSets;
-                    const active = !isCurrentExerciseDone && setIdx === currentItem.completedSets;
-                    return (
-                      <span
-                        key={setIdx}
-                        className={`workout-set-pill ${completed ? 'done' : active ? 'active' : ''}`}
-                      >
-                        {completed ? <Check size={11} /> : setIdx + 1}
-                      </span>
-                    );
-                  })}
-                </div>
-                {nextPreview && !isCurrentExerciseDone && (
-                  <div className="workout-next-hint">
-                    <span>Tiếp theo:</span> <strong>{nextPreview.label}</strong>
-                  </div>
+            {isCurrentExerciseDone && (
+              <div className="wcs-done-overlay">
+                <CheckCircle2 size={32} />
+                <strong>Đã hoàn thành bài tập</strong>
+                {exercises.length > 1 ? (
+                  <button type="button" className="wcs-next-cta" onClick={() => handleRotate('next')}>
+                    Bài tiếp theo <ChevronRight size={16} />
+                  </button>
+                ) : (
+                  <button type="button" className="wcs-next-cta" onClick={onComplete}>
+                    <Check size={16} /> Hoàn thành buổi tập
+                  </button>
                 )}
               </div>
-            </div>
-
-            <div className="workout-primary-tap-row">
-              {isCurrentExerciseDone ? (
-                <button
-                  type="button"
-                  className="workout-player-main-action is-complete-cta"
-                  onClick={() => handleRotate('next')}
-                  disabled={exercises.length <= 1}
-                >
-                  <ChevronRight size={18} />
-                  <span>{exercises.length > 1 ? 'Chuyển sang bài tiếp theo' : 'Đã hoàn thành tất cả hiệp'}</span>
-                </button>
-              ) : (
-                <div className="workout-camera-counting-note">
-                  <span className="workout-counting-pulse" />
-                  <span><strong>Đang đếm tự động</strong><small>{paused ? 'Tạm dừng theo dõi rep' : 'Hoàn thành đủ một chu kỳ động tác để tăng số đếm'}</small></span>
-                </div>
-              )}
-              {!isCurrentExerciseDone && (
-                  <button
-                    type="button"
-                    className="workout-player-undo"
-                    onClick={handleUndoRep}
-                    disabled={paused || !canUndo}
-                    title="Lùi lại 1 rep"
-                    aria-label="Lùi lại 1 rep"
-                  >
-                    <Undo2 size={17} />
-                  </button>
-              )}
-            </div>
-
-            <div className="workout-player-actions">
-              {!isCurrentExerciseDone && (
-                <button
-                  type="button"
-                  className="workout-player-secondary-action"
-                  onClick={handleCompleteSet}
-                  disabled={paused}
-                >
-                  <FastForward size={15} />
-                  <span>Xong cả hiệp</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="workout-player-secondary-action"
-                onClick={() => setPaused((value) => !value)}
-              >
-                {paused ? <Play size={15} fill="currentColor" /> : <Pause size={15} />}
-                <span>{paused ? 'Tiếp tục' : 'Tạm dừng'}</span>
-              </button>
-              {exercises.length > 1 && (
-                <button
-                  type="button"
-                  className="workout-player-skip"
-                  onClick={() => handleRotate('next')}
-                  aria-label="Xoay sang bài tiếp theo"
-                >
-                  <RefreshCw size={15} />
-                  <span>Xoay bài</span>
-                </button>
-              )}
-            </div>
-
-            <div className="workout-player-bottom-links">
-              {aiKindSupported && (
-                <button type="button" className="workout-player-finish-early workout-player-battle-btn" onClick={() => setBattleOpen(true)}>
-                  <Zap size={14} /> Mở Fitness Battle ({EXERCISE_KINDS[aiKindId].labelVi})
-                </button>
-              )}
-              <button type="button" className="workout-player-finish-early" onClick={onComplete}>
-                <CheckCircle2 size={14} /> Hoàn thành &amp; lưu buổi tập
-              </button>
-              <button type="button" className="workout-player-cancel" onClick={onCancel}>
-                Hủy buổi tập
-              </button>
-            </div>
-          </div>
+            )}
+          </WorkoutCamera>
         </div>
 
-        <WorkoutMusicStrip music={music} />
+        {/* Minimal bottom bar: Pause, End Workout, Manual Fallback (only for non-AI), Global Music */}
+        <footer className="wcs-bottombar">
+          <div className="wcs-actions">
+            <button
+              type="button"
+              className="wcs-btn wcs-btn-pause"
+              onClick={() => setPaused((v) => !v)}
+            >
+              {paused ? <Play size={16} fill="currentColor" /> : <Pause size={16} />}
+              <span>{paused ? 'Tiếp tục' : 'Tạm dừng'}</span>
+            </button>
 
-        <footer className="workout-player-footer">
-          <CheckCircle2 size={15} />
-          <span>
-            {rotateMode === 'circuit'
-              ? 'Chế độ xoay vòng đang bật: xong mỗi hiệp sẽ tự động chuyển sang bài kế tiếp.'
-              : 'Bật camera để đếm rep tự động; khung xương và chỉ dẫn cho từng giai đoạn sẽ hiển thị ngay trên màn hình.'}
-          </span>
+            {isManualTracking && !isHoldMode && !isCurrentExerciseDone && (
+              <button
+                type="button"
+                className="wcs-btn wcs-btn-manual"
+                onClick={handleManualRep}
+                disabled={paused}
+              >
+                <Plus size={16} />
+                <span>+1 {currentItem.unit}</span>
+              </button>
+            )}
+
+            {isManualTracking && isHoldMode && !isCurrentExerciseDone && (
+              <span className="wcs-timer-badge"><Timer size={14} /> Tự đếm giờ</span>
+            )}
+
+            {canUndo && (
+              <button
+                type="button"
+                className="wcs-btn wcs-btn-icon"
+                onClick={handleUndoRep}
+                disabled={paused}
+                aria-label="Lùi lại 1 rep"
+                title="Lùi 1 rep"
+              >
+                <Undo2 size={16} />
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="wcs-btn wcs-btn-end"
+              onClick={onComplete}
+            >
+              <Square size={14} />
+              <span>Kết thúc</span>
+            </button>
+          </div>
+
+          <WorkoutMusicStrip music={music} compact />
         </footer>
       </section>
     </div>

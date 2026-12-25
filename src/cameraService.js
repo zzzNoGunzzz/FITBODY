@@ -42,8 +42,6 @@ export function isCameraApiSupported() {
 
 /**
  * Map a DOMException / Error thrown by getUserMedia into our error catalogue.
- * We deliberately inspect name + message (some browsers report SecurityError
- * instead of NotAllowedError when the origin is not permitted to use the camera).
  */
 export function classifyCameraError(error) {
   const name = error?.name || '';
@@ -78,18 +76,12 @@ function stopStreamTracks(stream) {
   });
 }
 
-// Virtual camera / OBS devices are listed first by some Windows setups; we
-// prefer real hardware when choosing a default deviceIndex.
 function scoreDevice(device) {
   const label = (device.label || '').toLowerCase();
   if (/virtual|obs|manycam|snap camera|droidcam|epoccam/.test(label)) return 1;
   return 0;
 }
 
-/**
- * Enumerate video input devices. Labels are only populated after camera
- * permission has been granted at least once, which is expected by the spec.
- */
 export async function listVideoDevices() {
   if (!navigator.mediaDevices?.enumerateDevices) return [];
   try {
@@ -108,16 +100,16 @@ export async function listVideoDevices() {
 }
 
 function buildConstraints({ deviceId, facingMode }) {
-  const videoConstraints = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } };
+  const videoConstraints = {
+    width: { ideal: 960 },
+    height: { ideal: 540 },
+    frameRate: { ideal: 30, max: 60 },
+  };
   if (deviceId) videoConstraints.deviceId = { exact: deviceId };
   else if (facingMode) videoConstraints.facingMode = { ideal: facingMode };
   return { audio: false, video: videoConstraints };
 }
 
-/**
- * Single owner of the active MediaStream. Prevents two screens/components from
- * holding the camera at the same time (which throws NotReadableError).
- */
 class CameraStreamManager {
   constructor() {
     this.stream = null;
@@ -131,9 +123,18 @@ class CameraStreamManager {
     this.#release();
     this.owner = owner;
     const constraints = buildConstraints({ deviceId, facingMode });
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (error) {
+      // Fallback: if exact device/resolution constraints fail, retry with minimal constraints.
+      if (error?.name === 'OverconstrainedError' && !deviceId) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      } else {
+        throw error;
+      }
+    }
     if (token !== this.requestToken) {
-      // A newer open() or a release() happened while we were waiting.
       stopStreamTracks(stream);
       return { stale: true, stream: null };
     }
@@ -162,44 +163,60 @@ class CameraStreamManager {
 export const cameraStreamManager = new CameraStreamManager();
 
 /**
- * Attach a MediaStream to a <video> element and wait until frames are flowing.
- * Falls back through "already playing" / autoplay race conditions.
+ * Attach a MediaStream to a <video> element and wait until frames are actually flowing.
  */
 export async function attachStreamToVideo(video, stream, timeoutMs = 12000) {
   if (!video) throw new Error('Không thể xác định khung hình video.');
-  video.srcObject = stream;
-  if (video.readyState < 1) {
+  video.muted = true;
+  video.playsInline = true;
+  video.autoplay = true;
+  if (video.srcObject !== stream) {
+    video.srcObject = stream;
+  }
+  if (video.readyState < 2) {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         cleanup();
-        reject(new Error('Hết thời gian chờ camera khởi động.'));
+        // If metadata arrived and dimensions exist, resolve rather than failing prematurely.
+        if (video.readyState >= 1 && video.videoWidth > 0) resolve();
+        else reject(new Error('Hết thời gian chờ camera khởi động.'));
       }, timeoutMs);
-      const onLoaded = () => {
+      const onReady = () => {
+        if (video.videoWidth > 0 && video.readyState >= 2) {
+          cleanup();
+          resolve();
+        }
+      };
+      const onLoadedMeta = () => {
+        if (video.videoWidth > 0 && video.readyState >= 2) {
+          cleanup();
+          resolve();
+        }
+      };
+      const onError = (event) => {
         cleanup();
-        resolve();
+        reject(event?.error || new Error('Không thể phát luồng video từ camera.'));
       };
       const cleanup = () => {
         clearTimeout(timer);
-        video.removeEventListener('loadedmetadata', onLoaded);
+        video.removeEventListener('loadeddata', onReady);
+        video.removeEventListener('canplay', onReady);
+        video.removeEventListener('loadedmetadata', onLoadedMeta);
+        video.removeEventListener('error', onError);
       };
-      video.addEventListener('loadedmetadata', onLoaded, { once: true });
+      video.addEventListener('loadeddata', onReady);
+      video.addEventListener('canplay', onReady);
+      video.addEventListener('loadedmetadata', onLoadedMeta);
+      video.addEventListener('error', onError, { once: true });
     });
   }
   if (video.paused) {
-    try {
-      await video.play();
-    } catch (error) {
-      throw error;
-    }
+    await video.play();
   }
 }
 
 export function detachStreamFromVideo(video) {
   if (!video) return;
-  if (video._fitbodyReleaseTimer) {
-    clearTimeout(video._fitbodyReleaseTimer);
-    video._fitbodyReleaseTimer = null;
-  }
   try {
     video.pause();
   } catch {

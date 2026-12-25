@@ -11,6 +11,7 @@ import {
   Target,
 } from 'lucide-react';
 import { formatExerciseSets, getExercisePlan } from './workoutLogic.js';
+import { getExerciseAiSupport } from './exerciseSessions.js';
 import { DAY_LABELS, buildComboExercises, countComboSets, getComboGroupNames, getTodayDayIndex } from './plannerLogic.js';
 
 export const LEVEL_OPTIONS = ['Tất cả', 'Cơ bản', 'Dễ', 'Trung bình'];
@@ -104,6 +105,7 @@ export function ExerciseLibraryPanel({
           const isSaved = savedNames.has(exercise.name);
           const customConfig = exerciseConfigs[exercise.name];
           const displayedSets = customConfig ? formatExerciseSets(exercise, customConfig) : exercise.sets;
+          const aiSupport = getExerciseAiSupport(exercise.name);
           return (
             <article className="exercise-card" key={exercise.name} style={{ animationDelay: `${Math.min(index, 10) * 26}ms` }}>
               <div className="exercise-index">{String(index + 1).padStart(2, '0')}</div>
@@ -121,6 +123,7 @@ export function ExerciseLibraryPanel({
                   <div className="exercise-meta">
                     <span className={customConfig ? 'is-customized' : ''}><Dumbbell size={13} />{displayedSets}</span>
                     <span><Clock3 size={13} />{exercise.time}</span>
+                    <span className={`ai-support-badge ${aiSupport.supported ? (aiSupport.mode === 'hold' ? 'is-hold' : 'is-ai') : 'is-manual'}`}><Sparkles size={11} />{aiSupport.label}</span>
                   </div>
                   <div className="equipment-label">{exercise.equipment}</div>
                 </div>
