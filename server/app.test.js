@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import app from './app.js';
 
 test('production app starts without SMTP configuration', () => {
   const env = {
@@ -48,4 +49,18 @@ test('app starts without optional API environment variables', () => {
   );
 
   assert.equal(result.status, 0, result.stderr || String(result.error || ''));
+});
+
+test('missing frontend assets return 404 instead of the app HTML', async (t) => {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  }));
+
+  const { port } = server.address();
+  const response = await fetch(`http://127.0.0.1:${port}/assets/missing-file.js`);
+  assert.equal(response.status, 404);
+  assert.notEqual(response.headers.get('content-type')?.split(';')[0], 'text/html');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
 });

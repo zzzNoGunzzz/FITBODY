@@ -59,6 +59,10 @@ app.use(express.static(buildDirectory, {
 }));
 app.get('*', (request, response, next) => {
   if (request.path.startsWith('/api/')) return next();
+  if (request.path.startsWith('/assets/')) {
+    return response.set('Cache-Control', 'no-store').status(404).end();
+  }
+  response.set('Cache-Control', 'no-store');
   response.sendFile(path.join(buildDirectory, 'index.html'), (error) => {
     if (error) next(error);
   });
