@@ -14,19 +14,17 @@ Yêu cầu Node.js 22+, PostgreSQL và một máy chủ SMTP để thử luồng
 
 Để thử Google OAuth, tạo OAuth client dạng Web và đặt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`. Callback local mặc định là `http://localhost:3000/api/auth/google/callback`; đăng ký URL này trong Google Cloud Console.
 
-## Avatar Unity WebGL
+## Bộ chọn bài tập, Combo và Lịch tập tuần
 
-Character Studio tải Unity WebGL khi mở phần xem trước; model nam/nữ và trang phục được tạo bằng hình học procedural trong `UnityAvatar/Assets/FitBodyAvatar.cs`. Thiết kế FITBODY nguyên bản theo hướng vận động viên đường phố phong cách game điện ảnh/battle royale: gương mặt được tạo hình, tóc riêng theo giới tính, vật liệu da/vải có chi tiết, áo khoác thể thao nhiều lớp, đường may, đai và giày. Không sao chép nhân vật hay dùng tài sản bên thứ ba; đây vẫn là model procedural cách điệu, không phải model quét/điêu khắc photorealistic AAA.
+Trang **Chọn bài tập** gồm 3 chế độ:
 
-Để xem trong Unity Editor, mở `UnityAvatar/Assets/Scenes/FITBODYAvatar.unity` và nhấn Play.
+- **Bài tập**: thư viện bài tập theo nhóm cơ kèm tìm kiếm, lọc độ khó, xem chi tiết và chỉnh số hiệp/số lần.
+- **Combo**: các gói bài tập dựng sẵn theo mục tiêu (khởi động, ngực & tay, chân & mông, core, lưng, toàn thân, vai & tay). Mỗi combo có thể bắt đầu tập ngay, thêm toàn bộ vào danh sách hoặc gán vào một ngày trong lịch tuần.
+- **Lịch tuần**: tự thiết kế lịch 7 ngày (T2 → CN), thêm bài lẻ hoặc cả combo, chọn ngày đích, sao chép ngày, xóa ngày, tạo nhanh lịch gợi ý theo số ngày tập và mục tiêu, rồi bắt đầu buổi tập của từng ngày.
 
-Để tạo lại player, dùng Unity 6000.7.0f1 có Web Build Support và chạy từ thư mục gốc repo:
+Lịch tập tuần được lưu tự động trên thiết bị (`fitbody-week-plan`) và đồng bộ vào tài khoản (`/api/account-data`) cùng với danh sách bài tập đã lưu. Dashboard hiển thị lịch của hôm nay và liên kết thẳng sang Combo/Lịch tuần.
 
-```powershell
-& "C:\Program Files\Unity\Hub\Editor\6000.7.0f1\Editor\Unity.exe" -batchmode -quit -projectPath UnityAvatar -buildTarget WebGL -executeMethod FitBodyWebBuild.BuildWebGL
-```
-
-Unity ghi player vào `UnityAvatar/WebGLBuild/`. `npm run build` chép player vào `public/unity-avatar/`; Express phục vụ frontend và WebGL từ thư mục này. Vercel Express xử lý các request không phải file tĩnh bằng entrypoint gốc. Chọn giới tính hoặc trang phục trong Character Studio sẽ tải lại avatar với lựa chọn tương ứng.
+Toàn bộ mô hình 3D (Three.js, Unity WebGL avatar, Character Studio) đã được gỡ bỏ khỏi giao diện.
 
 Tạo khóa mã hóa TOTP 32 byte bằng Node.js:
 
@@ -38,7 +36,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 ## Triển khai Vercel
 
-Vercel dùng `index.js` ở thư mục gốc làm Express Function; `server/index.js` chỉ khởi chạy server local. Vite build frontend và Unity WebGL player vào `public/`, nơi Express phục vụ file tĩnh. Không đặt `outputDirectory` hoặc rewrite tùy chỉnh trong `vercel.json`: để preset Express tự tìm entrypoint gốc và chuyển request API tới app.
+Vercel dùng `index.js` ở thư mục gốc làm Express Function; `server/index.js` chỉ khởi chạy server local. Vite build frontend vào `public/`, nơi Express phục vụ file tĩnh. Không đặt `outputDirectory` hoặc rewrite tùy chỉnh trong `vercel.json`: để preset Express tự tìm entrypoint gốc và chuyển request API tới app.
 
 1. Liên kết repo/project với Vercel, sau đó cấu hình biến môi trường cho **Preview** và **Production**.
 2. Cần `DATABASE_URL` (PostgreSQL hỗ trợ TLS) và `AUTH_ENCRYPTION_KEY` trong cả hai môi trường. Giữ khóa ổn định để giải mã TOTP; nếu Preview và Production dùng chung database thì phải dùng cùng khóa. Mặc định API dùng tối đa 2 kết nối PostgreSQL mỗi function; dùng connection string có pooling nếu nhà cung cấp hỗ trợ.
