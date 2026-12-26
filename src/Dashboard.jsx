@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, CalendarDays, Clock3, Dumbbell, Flame, Layers, Play, RotateCcw, Target } from 'lucide-react';
-import { DAY_LABELS, WORKOUT_COMBOS, getWeekPlanSummary } from './plannerLogic.js';
+import { ArrowRight, Clock3, Dumbbell, Flame, Play, RotateCcw, Target } from 'lucide-react';
+import { DAY_LABELS } from './plannerLogic.js';
 
 function formatDuration(minutes = 0) {
   if (minutes < 60) return `${minutes} phút`;
@@ -23,7 +23,6 @@ function Dashboard({
   onResumeWorkout,
   onCancelWorkout,
   onChooseExercises,
-  onOpenPlanner,
   onStartPlanDay,
 }) {
   const [now, setNow] = useState(Date.now());
@@ -31,8 +30,6 @@ function Dashboard({
   const savedGroups = [...new Set(saved.map((exercise) => exercise.group).filter(Boolean))];
   const planDays = weekPlan?.days || [];
   const todayPlan = planDays[todayIndex] || [];
-  const hasWeekPlan = Boolean(weekPlan) && planDays.some((day) => day.length > 0);
-  const planSummary = getWeekPlanSummary(weekPlan);
   const resumeItems = activeSession?.exercises
     || (todayPlan.length ? todayPlan : saved.length ? saved : recentSession?.exercises || []);
   const groups = activeSession?.groups
@@ -110,9 +107,6 @@ function Dashboard({
             {!activeSession && <ArrowRight size={16} />}
           </button>
           {activeSession && <button className="dashboard-cancel-button" onClick={onCancelWorkout}>Hủy buổi tập</button>}
-          <button className="dashboard-cancel-button dashboard-planner-link" onClick={() => onOpenPlanner('week')}>
-            <CalendarDays size={15} /> Thiết kế lịch tuần
-          </button>
         </div>
       </div>
       <div className="dashboard-goal-card">
@@ -190,52 +184,6 @@ function Dashboard({
       </article>
     </section>
 
-    <section className="dashboard-planners">
-      <article className="dashboard-panel week-overview-panel">
-        <div className="dashboard-panel-heading">
-          <div><div className="section-kicker">LỊCH TẬP TUẦN</div><h2>{hasWeekPlan ? `Kế hoạch ${planSummary.activeDays} ngày tập` : 'Thiết kế tuần của bạn'}</h2></div>
-          <button className="dashboard-text-link" onClick={() => onOpenPlanner('week')}>Mở lịch tuần <ArrowRight size={14} /></button>
-        </div>
-        {hasWeekPlan ? <>
-          <div className="week-overview-strip">
-            {planDays.map((day, index) => (
-              <button
-                key={DAY_LABELS[index]}
-                type="button"
-                className={`week-overview-day ${index === todayIndex ? 'is-today' : ''} ${day.length ? 'has-work' : 'is-rest'}`}
-                onClick={() => onOpenPlanner('week')}
-                title={day.length ? `${day.length} bài tập` : 'Ngày nghỉ'}
-              >
-                <span>{DAY_LABELS[index]}</span>
-                <strong>{day.length || '–'}</strong>
-                <small>{day.length ? 'bài' : 'nghỉ'}</small>
-              </button>
-            ))}
-          </div>
-          <p className="week-overview-note">{todayPlan.length ? `Hôm nay: ${todayPlan.slice(0, 2).map((item) => item.name).join(', ')}${todayPlan.length > 2 ? ` +${todayPlan.length - 2}` : ''}` : 'Hôm nay là ngày nghỉ. Bạn có thể thêm bài hoặc để cơ thể hồi phục.'}</p>
-        </> : <div className="dashboard-empty week-overview-empty">
-          <CalendarDays size={22} />
-          <p>Chưa có lịch tập. Hãy tự thiết kế hoặc để FITBODY gợi ý lịch theo số ngày bạn muốn tập.</p>
-          <button className="dashboard-panel-action" onClick={() => onOpenPlanner('week')}>Thiết kế lịch tuần<ArrowRight size={15} /></button>
-        </div>}
-      </article>
-
-      <article className="dashboard-panel combo-overview-panel">
-        <div className="dashboard-panel-heading">
-          <div><div className="section-kicker">COMBO DỰNG SẴN</div><h2>Chọn nhanh theo mục tiêu</h2></div>
-          <button className="dashboard-text-link" onClick={() => onOpenPlanner('combo')}>Xem tất cả <ArrowRight size={14} /></button>
-        </div>
-        <div className="combo-overview-list">
-          {WORKOUT_COMBOS.slice(0, 4).map((combo) => (
-            <button key={combo.id} type="button" className="combo-overview-item" onClick={() => onOpenPlanner('combo')}>
-              <span className="combo-overview-icon"><Layers size={15} /></span>
-              <span className="combo-overview-copy"><strong>{combo.name}</strong><small>{combo.exerciseNames.length} bài · ~{combo.minutes} phút</small></span>
-              <ArrowRight size={14} />
-            </button>
-          ))}
-        </div>
-      </article>
-    </section>
 
     <footer className="page-footer"><span>FITBODY <span className="footer-separator">·</span> Tập luyện theo cách của bạn</span><span><span className="footer-dot" /> Lưu tự động trên thiết bị và tài khoản</span></footer>
   </>;

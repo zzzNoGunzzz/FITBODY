@@ -1,9 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Layers, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
 import { apiRequest } from './api.js';
 import Dashboard from './Dashboard.jsx';
-import { ComboPanel, ExerciseLibraryPanel, WeekPlannerPanel } from './ExerciseLibrary.jsx';
+import { ExerciseLibraryPanel } from './ExerciseLibrary.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import WorkoutHistory from './WorkoutHistory.jsx';
 import WorkoutPlayer from './WorkoutPlayer.jsx';
@@ -161,7 +161,6 @@ const GROUPS = [
 const NAV = [
   { label: 'Tổng quan', icon: Home },
   { label: 'Chọn bài tập', icon: Dumbbell },
-  { label: 'Combo & Lịch tuần', icon: CalendarDays },
   { label: 'Lịch sử tập', icon: BarChart3 },
   { label: 'FitWorld', icon: Globe },
 ];
@@ -569,12 +568,8 @@ function App() {
   }
 
   function openPlannerMode(mode) {
-    if (!['library', 'combo', 'week'].includes(mode)) return;
-    setPlannerMode(mode);
-    if (mode === 'week' && !weekPlan.days[selectedDayIndex]?.length) {
-      const firstFilled = weekPlan.days.findIndex((day) => day.length > 0);
-      if (firstFilled >= 0 && selectedDayIndex !== todayIndex) setSelectedDayIndex(firstFilled);
-    }
+    if (mode !== 'library') return;
+    setPlannerMode('library');
   }
 
   function startWorkout(exercises = saved, { replace = false } = {}) {
@@ -910,7 +905,7 @@ function App() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Dumbbell size={21} strokeWidth={2.8} /></div><span>FITBODY</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
       <div className="side-caption">KHÔNG GIAN TẬP LUYỆN</div>
-      <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => setActiveNav(label)} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{(label === 'Chọn bài tập' || label === 'Combo & Lịch tuần') && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
+      <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => setActiveNav(label)} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
       <div className="sidebar-spacer" />
       <div className="weekly-card"><div className="weekly-top"><span>Tuần này</span><span className="week-dots"><i /><i /><i /><i /><i /><i /><i /></span></div><div className="weekly-number">{weeklyStats.sessionsThisWeek}<span> / {WEEKLY_GOAL} buổi tập</span></div><div className="weekly-track"><span style={{ width: `${Math.min((weeklyStats.sessionsThisWeek / WEEKLY_GOAL) * 100, 100)}%` }} /></div><div className="weekly-note"><Flame size={13} /> {weeklyStats.sessionsThisWeek >= WEEKLY_GOAL ? 'Đã đạt mục tiêu tuần!' : `Còn ${WEEKLY_GOAL - weeklyStats.sessionsThisWeek} buổi để đạt mục tiêu`}</div></div>
       <button className="profile" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()}><div className="avatar">{currentUser ? currentUser.avatar : 'B'}</div><div><strong>{currentUser ? currentUser.name : 'Buổi tập của bạn'}</strong><small>{currentUser ? currentUser.email : 'Chế độ cá nhân'}</small></div><ChevronDown size={16} /></button>
@@ -965,7 +960,6 @@ function App() {
           onResumeWorkout={() => setShowWorkoutPlayer(true)}
           onCancelWorkout={cancelWorkout}
           onChooseExercises={() => setActiveNav('Chọn bài tập')}
-          onOpenPlanner={(mode) => { setActiveNav('Chọn bài tập'); openPlannerMode(mode); }}
           onStartPlanDay={startPlanDay}
         /> : activeNav === 'Lịch sử tập' ? <WorkoutHistory
           history={history}
@@ -1080,8 +1074,6 @@ function App() {
           <div className="planner-mode-tabs" role="tablist" aria-label="Chế độ chọn bài tập">
             {[
               { id: 'library', label: 'Thư viện bài tập', detail: `${totalExercisesCount} bài`, icon: Dumbbell },
-              { id: 'combo', label: 'Combo bài tập', detail: `${WORKOUT_COMBOS.length} combo`, icon: Layers },
-              { id: 'week', label: 'Lịch tập tuần', detail: `${weekPlan.days.filter((day) => day.length).length}/7 ngày`, icon: CalendarDays },
             ].map(({ id, label, detail, icon: Icon }) => (
               <button
                 key={id}
@@ -1133,40 +1125,6 @@ function App() {
               activeDayIndex={selectedDayIndex}
             />
           )}
-          {plannerMode === 'combo' && (
-            <ComboPanel
-              combos={WORKOUT_COMBOS}
-              groups={GROUPS}
-              findExercise={findBaseExercise}
-              getConfig={(name) => exerciseConfigs[name]}
-              onStartCombo={startCombo}
-              onSaveCombo={saveCombo}
-              onAddComboToPlan={(combo) => addComboToPlan(combo, selectedDayIndex)}
-              onOpenExercise={setSelectedExercise}
-              activeDayIndex={selectedDayIndex}
-            />
-          )}
-          {plannerMode === 'week' && (
-            <WeekPlannerPanel
-              weekPlan={weekPlan}
-              groups={GROUPS}
-              saved={saved}
-              findExercise={findBaseExercise}
-              getConfig={(name) => exerciseConfigs[name]}
-              activeDayIndex={selectedDayIndex}
-              onSelectDay={setSelectedDayIndex}
-              onAddExercise={(dayIndex, exercise) => addExerciseToPlan(exercise, dayIndex)}
-              onAddCombo={addComboById}
-              onRemoveExercise={removeExerciseFromPlan}
-              onMoveExercise={moveExerciseInPlan}
-              onClearDay={clearPlanDay}
-              onCopyDay={copyPlanDay}
-              onApplySuggested={applySuggestedPlan}
-              onClearPlan={clearWholePlan}
-              onStartDay={startPlanDay}
-              onOpenExercise={setSelectedExercise}
-            />
-          )}
           </ErrorBoundary>
         </div>
 
@@ -1195,9 +1153,9 @@ function App() {
             <div className="session-symbol"><Timer size={19} /></div>
             <div className="session-copy">
               <strong>{activeSession ? 'Buổi tập đang diễn ra' : 'Sẵn sàng bắt đầu?'}</strong>
-              <span>{activeSession ? `${activeSession.exercises.length} bài tập đang thực hiện` : saved.length ? `${saved.length} bài · ${saved.reduce((sum, item) => sum + getExercisePlan(findBaseExercise(item), exerciseConfigs[item.name]).sets, 0)} hiệp tổng cộng` : 'Chọn bài tập, combo hoặc tạo lịch tuần để bắt đầu'}</span>
+              <span>{activeSession ? `${activeSession.exercises.length} bài tập đang thực hiện` : saved.length ? `${saved.length} bài · ${saved.reduce((sum, item) => sum + getExercisePlan(findBaseExercise(item), exerciseConfigs[item.name]).sets, 0)} hiệp tổng cộng` : 'Chọn bài tập để bắt đầu buổi tập'}</span>
             </div>
-            <button onClick={() => { if (activeSession) { setShowWorkoutPlayer(true); } else if (saved.length) { startWorkout(saved); } else { openPlannerMode('combo'); setToast('Hãy chọn một combo hoặc thêm bài tập trước nhé'); } }}>{activeSession ? 'Tiếp tục' : saved.length ? 'Bắt đầu tập' : 'Chọn combo'} <ArrowRight size={15} /></button>
+            <button onClick={() => { if (activeSession) { setShowWorkoutPlayer(true); } else if (saved.length) { startWorkout(saved); } else { setActiveNav('Chọn bài tập'); setToast('Hãy chọn bài tập trước khi bắt đầu'); } }}>{activeSession ? 'Tiếp tục' : saved.length ? 'Bắt đầu tập' : 'Chọn bài tập'} <ArrowRight size={15} /></button>
           </div>
         </section>
         <footer className="page-footer"><span>FITBODY <span className="footer-separator">·</span> Tập luyện theo cách của bạn</span><span><span className="footer-dot" /> Lưu tự động trên thiết bị và tài khoản</span></footer>
