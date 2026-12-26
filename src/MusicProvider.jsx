@@ -40,6 +40,7 @@ function loadInitialPrefs() {
 export function MusicProvider({ children }) {
   const audioRef = useRef(null);
   const resumeOnTrackChangeRef = useRef(false);
+  const endedAdvanceLockRef = useRef(false);
   const prefsRef = useRef(null);
   const [prefs, setPrefs] = useState(loadInitialPrefs);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -67,6 +68,12 @@ export function MusicProvider({ children }) {
     audio.volume = prefs.volume;
     audio.muted = prefs.muted;
   }, [prefs.volume, prefs.muted]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.loop = prefs.mode === 'repeat-one';
+  }, [prefs.mode]);
 
   const attemptPlay = useCallback(async () => {
     const audio = audioRef.current;
@@ -123,6 +130,7 @@ export function MusicProvider({ children }) {
     audio.load();
     setCurrentTime(0);
     setDuration(0);
+    endedAdvanceLockRef.current = false;
     if (resumeOnTrackChangeRef.current) {
       resumeOnTrackChangeRef.current = false;
       attemptPlay();
@@ -187,6 +195,12 @@ export function MusicProvider({ children }) {
     const prevIdx = getPrevTrackIndex(prefsRef.current.trackIndex, BACKGROUND_TRACKS.length);
     selectTrack(prevIdx, true);
   }, [selectTrack]);
+
+  const handleTrackEnded = useCallback(() => {
+    if (!prefsRef.current.enabled || endedAdvanceLockRef.current) return;
+    endedAdvanceLockRef.current = true;
+    nextTrack(true);
+  }, [nextTrack]);
 
   const setMode = useCallback((nextMode) => {
     setPrefs((prev) => ({ ...prev, mode: nextMode }));
@@ -273,9 +287,12 @@ export function MusicProvider({ children }) {
           setAutoplayBlocked(false);
         }}
         onPause={() => setIsPlaying(false)}
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
+        onLoadedMetadata={(event) => {
+          setDuration(event.currentTarget.duration || 0);
+          endedAdvanceLockRef.current = false;
+        }}
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime || 0)}
-        onEnded={() => nextTrack(true)}
+        onEnded={handleTrackEnded}
       />
     </MusicContext.Provider>
   );
