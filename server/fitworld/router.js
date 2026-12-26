@@ -22,7 +22,7 @@ import {
 
 const router = Router();
 
-let presenceSchemaPromise = null;
+let schemaPromise = null;
 const presenceLastChatAt = new Map();
 
 function clampNumber(value, min, max, fallback = 0) {
@@ -31,9 +31,100 @@ function clampNumber(value, min, max, fallback = 0) {
   return Math.max(min, Math.min(max, number));
 }
 
-async function ensurePresenceSchema() {
-  if (!presenceSchemaPromise) {
-    presenceSchemaPromise = pool.query(`
+async function ensureFitWorldSchema() {
+  if (!schemaPromise) {
+    schemaPromise = pool.query(`
+      CREATE TABLE IF NOT EXISTS fw_profiles (
+        user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        display_name text NOT NULL,
+        bio text NOT NULL DEFAULT '',
+        avatar jsonb NOT NULL DEFAULT '{}'::jsonb,
+        xp integer NOT NULL DEFAULT 0 CHECK (xp >= 0),
+        level integer NOT NULL DEFAULT 1 CHECK (level >= 1),
+        status text NOT NULL DEFAULT 'online',
+        privacy jsonb NOT NULL DEFAULT '{"allowFriendRequests":true,"allowInvites":true,"showOnline":true}'::jsonb,
+        equipped_items jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT fw_display_name_length CHECK (char_length(display_name) BETWEEN 1 AND 32),
+        CONSTRAINT fw_bio_length CHECK (char_length(bio) <= 160)
+      );
+      CREATE TABLE IF NOT EXISTS fw_friends (
+        requester_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        addressee_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        status text NOT NULL CHECK (status IN ('pending', 'accepted', 'blocked')),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (requester_id, addressee_id),
+        CONSTRAINT fw_friends_no_self CHECK (requester_id <> addressee_id)
+      );
+      CREATE INDEX IF NOT EXISTS fw_friends_addressee_idx ON fw_friends(addressee_id, status);
+      CREATE TABLE IF NOT EXISTS fw_rooms (
+        id text PRIMARY KEY,
+        zone_id text NOT NULL,
+        game_type text NOT NULL,
+        host_id uuid REFERENCES users(id) ON DELETE SET NULL,
+        name text NOT NULL,
+        is_private boolean NOT NULL DEFAULT false,
+        max_players integer NOT NULL DEFAULT 2 CHECK (max_players BETWEEN 2 AND 16),
+        status text NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'playing', 'finished', 'closed')),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS fw_rooms_status_idx ON fw_rooms(status, game_type);
+      CREATE TABLE IF NOT EXISTS fw_matches (
+        id uuid PRIMARY KEY,
+        room_id text,
+        game_type text NOT NULL,
+        winner_id uuid REFERENCES users(id) ON DELETE SET NULL,
+        outcome text NOT NULL DEFAULT 'completed',
+        state_summary jsonb NOT NULL DEFAULT '{}'::jsonb,
+        started_at timestamptz NOT NULL DEFAULT now(),
+        ended_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS fw_matches_game_idx ON fw_matches(game_type, ended_at DESC);
+      CREATE TABLE IF NOT EXISTS fw_match_players (
+        match_id uuid NOT NULL REFERENCES fw_matches(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        seat integer NOT NULL DEFAULT 0,
+        score integer NOT NULL DEFAULT 0,
+        outcome text NOT NULL DEFAULT 'draw' CHECK (outcome IN ('win', 'loss', 'draw', 'abandoned')),
+        PRIMARY KEY (match_id, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS fw_match_players_user_idx ON fw_match_players(user_id);
+      CREATE TABLE IF NOT EXISTS fw_inventory (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        item_id text NOT NULL,
+        unlocked_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, item_id)
+      );
+      CREATE TABLE IF NOT EXISTS fw_achievements (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        achievement_id text NOT NULL,
+        unlocked_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, achievement_id)
+      );
+      CREATE TABLE IF NOT EXISTS fw_challenge_records (
+        id uuid PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        exercise_kind text NOT NULL,
+        target integer NOT NULL CHECK (target >= 1 AND target <= 500),
+        valid_count integer NOT NULL DEFAULT 0 CHECK (valid_count >= 0),
+        completed boolean NOT NULL DEFAULT false,
+        consent_saved boolean NOT NULL DEFAULT true,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS fw_challenge_user_idx ON fw_challenge_records(user_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS fw_reports (
+        id uuid PRIMARY KEY,
+        reporter_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        target_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reason text NOT NULL,
+        context text NOT NULL DEFAULT '',
+        status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewed', 'dismissed')),
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS fw_reports_status_idx ON fw_reports(status, created_at DESC);
       CREATE TABLE IF NOT EXISTS fw_presence (
         user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         zone_id varchar(32) NOT NULL,
@@ -59,12 +150,14 @@ async function ensurePresenceSchema() {
       );
       ALTER TABLE fw_presence_events
         ADD COLUMN IF NOT EXISTS zone_id varchar(32) NOT NULL DEFAULT 'plaza';
+      CREATE INDEX IF NOT EXISTS fw_presence_events_zone_created_idx
+        ON fw_presence_events(zone_id, created_at DESC);
     `).catch((error) => {
-      presenceSchemaPromise = null;
+      schemaPromise = null;
       throw error;
     });
   }
-  await presenceSchemaPromise;
+  await schemaPromise;
 }
 
 function chooseRestInstance(zoneId, allRows, selfUserId) {
@@ -94,6 +187,7 @@ router.get('/meta', (_req, res) => {
 // Get or auto-create FitWorld player profile linked to FitBody user.
 router.get('/profile', requireUser, async (req, res, next) => {
   try {
+    await ensureFitWorldSchema();
     const existing = await pool.query(
       `SELECT user_id AS "userId", display_name AS "displayName", bio, avatar, xp, level,
               status, privacy, equipped_items AS "equippedItems", created_at AS "createdAt"
@@ -120,6 +214,7 @@ router.get('/profile', requireUser, async (req, res, next) => {
 
 router.put('/profile', csrfProtection, requireUser, async (req, res, next) => {
   try {
+    await ensureFitWorldSchema();
     const displayName = sanitizeDisplayName(req.body?.displayName, req.user.name);
     const bio = String(req.body?.bio || '').replace(/[<>]/g, '').trim().slice(0, 160);
     const avatar = sanitizeAvatar(req.body?.avatar);
@@ -152,6 +247,7 @@ router.put('/profile', csrfProtection, requireUser, async (req, res, next) => {
 // Leaderboard (public FitWorld displayName + xp/level only — never email!).
 router.get('/leaderboard', async (_req, res, next) => {
   try {
+    await ensureFitWorldSchema();
     const result = await pool.query(
       `SELECT user_id AS "userId", display_name AS "displayName", avatar, xp, level
        FROM fw_profiles
@@ -167,6 +263,7 @@ router.get('/leaderboard', async (_req, res, next) => {
 // Friends & Requests
 router.get('/friends', requireUser, async (req, res, next) => {
   try {
+    await ensureFitWorldSchema();
     const result = await pool.query(
       `SELECT f.requester_id AS "requesterId", f.addressee_id AS "addresseeId", f.status,
               CASE WHEN f.requester_id = $1 THEN p2.user_id ELSE p1.user_id END AS "userId",
@@ -190,6 +287,7 @@ router.get('/friends', requireUser, async (req, res, next) => {
 
 router.post('/friends/request', csrfProtection, requireUser, async (req, res, next) => {
   try {
+    await ensureFitWorldSchema();
     const targetId = String(req.body?.targetUserId || '');
     if (!targetId || targetId === req.user.id) {
       return res.status(400).json({ error: 'Người chơi không hợp lệ.' });
@@ -210,6 +308,7 @@ router.post('/friends/request', csrfProtection, requireUser, async (req, res, ne
 
 router.post('/friends/respond', csrfProtection, requireUser, async (req, res, next) => {
   try {
+    await ensureFitWorldSchema();
     const requesterId = String(req.body?.requesterId || '');
     const accept = Boolean(req.body?.accept);
     if (!requesterId) return res.status(400).json({ error: 'Thiếu thông tin lời mời.' });
@@ -233,6 +332,7 @@ router.post('/friends/respond', csrfProtection, requireUser, async (req, res, ne
 
 router.post('/players/report', csrfProtection, requireUser, async (req, res, next) => {
   try {
+    await ensureFitWorldSchema();
     const targetUserId = String(req.body?.targetUserId || '');
     const reason = String(req.body?.reason || '').trim().slice(0, 100);
     const context = String(req.body?.context || '').trim().slice(0, 300);
@@ -251,7 +351,7 @@ router.post('/players/report', csrfProtection, requireUser, async (req, res, nex
 // REST presence fallback for serverless hosts that cannot accept WebSocket upgrades.
 router.post('/presence/heartbeat', csrfProtection, requireUser, async (req, res, next) => {
   try {
-    await ensurePresenceSchema();
+    await ensureFitWorldSchema();
     const zoneId = FITWORLD_ZONES.some((zone) => zone.id === req.body?.zoneId)
       ? req.body.zoneId
       : 'plaza';
@@ -314,7 +414,7 @@ router.post('/presence/heartbeat', csrfProtection, requireUser, async (req, res,
 
 router.get('/presence/state', requireUser, async (req, res, next) => {
   try {
-    await ensurePresenceSchema();
+    await ensureFitWorldSchema();
     const zoneId = String(req.query.zoneId || 'plaza');
     await pool.query(`DELETE FROM fw_presence WHERE last_seen < now() - interval '30 seconds'`);
     const safeZoneId = FITWORLD_ZONES.some((zone) => zone.id === zoneId) ? zoneId : 'plaza';
@@ -357,7 +457,7 @@ router.get('/presence/state', requireUser, async (req, res, next) => {
 
 router.post('/presence/event', csrfProtection, requireUser, async (req, res, next) => {
   try {
-    await ensurePresenceSchema();
+    await ensureFitWorldSchema();
     const eventType = String(req.body?.eventType || '');
     if (!['chat', 'emote'].includes(eventType)) {
       return res.status(400).json({ error: 'Sự kiện FitWorld không hợp lệ.' });
@@ -394,6 +494,7 @@ router.post('/presence/event', csrfProtection, requireUser, async (req, res, nex
 // Voluntary Fitness Challenge result (saved ONLY when user explicitly consents).
 router.post('/challenges', csrfProtection, requireUser, async (req, res, next) => {
   try {
+    await ensureFitWorldSchema();
     const consent = Boolean(req.body?.consentSaved);
     if (!consent) return res.json({ ok: true, saved: false });
     const exerciseKind = String(req.body?.exerciseKind || '').slice(0, 40);

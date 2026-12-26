@@ -145,6 +145,7 @@ export class FitWorldRestClient {
     this.seenEvents = new Set();
     this.pollInFlight = false;
     this.connectionRetryTimer = null;
+    this.lastError = '';
   }
 
   on(event, handler) {
@@ -159,8 +160,9 @@ export class FitWorldRestClient {
     }
   }
 
-  #setStatus(status) {
+  #setStatus(status, error = '') {
     this.status = status;
+    this.lastError = error || '';
     this.#emit('status', status);
   }
 
@@ -211,8 +213,8 @@ export class FitWorldRestClient {
           this.#emit('player_emote', { userId: event.userId, emote: event.payload?.text || '' });
         }
       }
-    } catch {
-      this.#setStatus('error');
+    } catch (error) {
+      this.#setStatus('error', error?.message || 'Không thể đồng bộ FitWorld.');
     } finally {
       this.pollInFlight = false;
     }
@@ -240,9 +242,9 @@ export class FitWorldRestClient {
       });
       this.#poll();
       this.pollTimer = setInterval(() => this.#poll(), 1500);
-    }).catch(() => {
+    }).catch((error) => {
       if (this.manualClose) return;
-      this.#setStatus('error');
+      this.#setStatus('error', error?.status === 401 ? 'Phiên đăng nhập đã hết hạn.' : (error?.message || 'Không thể kết nối FitWorld.'));
       clearTimeout(this.connectionRetryTimer);
       this.connectionRetryTimer = setTimeout(() => {
         if (!this.manualClose) this.connect();
@@ -310,6 +312,8 @@ export class FitWorldAdaptiveClient {
     this.restFallbackTimer = null;
     this.manualClose = false;
     this.restStarted = false;
+    this.status = 'disconnected';
+    this.error = '';
   }
 
   on(event, handler) {
@@ -339,8 +343,16 @@ export class FitWorldAdaptiveClient {
     if (this.manualClose || this.restStarted) return;
     this.restStarted = true;
     clearTimeout(this.restFallbackTimer);
+    if (this.activeClient) {
+      this.activeClient.disconnect();
+    }
     const rest = new FitWorldRestClient(this.currentUser);
     this.activeClient = rest;
+    rest.on('status', (status) => {
+      this.status = status;
+      this.error = rest.lastError || '';
+      this.#emit('status', status);
+    });
     this.#forwardClient(rest);
     rest.connect();
   }
@@ -354,6 +366,7 @@ export class FitWorldAdaptiveClient {
     const ws = new FitWorldClient();
     this.activeClient = ws;
     ws.on('status', (status) => {
+      this.status = status;
       this.#emit('status', status);
       if (status === 'connected') {
         clearTimeout(this.restFallbackTimer);

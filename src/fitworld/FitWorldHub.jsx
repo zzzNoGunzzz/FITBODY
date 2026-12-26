@@ -44,6 +44,7 @@ const QUALITY_OPTIONS = [
 export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const clientRef = useRef(null);
   const [wsStatus, setWsStatus] = useState('disconnected');
+  const [wsError, setWsError] = useState('');
   const [panel, setPanel] = useState('world'); // world | games | friends | shop | leaderboard | fitness | profile | settings
   const [quality, setQuality] = useState('medium');
 
@@ -120,7 +121,10 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
     const client = new FitWorldAdaptiveClient(currentUser);
     clientRef.current = client;
 
-    client.on('status', setWsStatus);
+    client.on('status', (status) => {
+      setWsStatus(status);
+      setWsError(client.error || '');
+    });
     client.on('welcome', (msg) => {
       if (msg.self) {
         setProfile((prev) => ({ ...(prev || {}), ...msg.self }));
@@ -321,8 +325,8 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
     : wsStatus === 'connecting'
       ? 'Đang kết nối…'
       : shouldUseFitWorldRestFallback()
-        ? 'Offline · REST đang thử lại'
-        : 'Offline (Chưa kết nối realtime)';
+        ? `Offline · REST (${wsError || 'đang thử lại'})`
+        : `Offline (${wsError || 'Chưa kết nối realtime'})`;
 
   const myXp = profile?.xp || 0;
 
