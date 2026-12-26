@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Home, Layers, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Layers, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
+const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
 import { apiRequest } from './api.js';
 import Dashboard from './Dashboard.jsx';
 import { ComboPanel, ExerciseLibraryPanel, WeekPlannerPanel } from './ExerciseLibrary.jsx';
@@ -162,6 +163,7 @@ const NAV = [
   { label: 'Chọn bài tập', icon: Dumbbell },
   { label: 'Combo & Lịch tuần', icon: CalendarDays },
   { label: 'Lịch sử tập', icon: BarChart3 },
+  { label: 'FitWorld', icon: Globe },
 ];
 
 const EXERCISE_DESCRIPTIONS = {
@@ -1334,6 +1336,15 @@ function App() {
       onCancel={cancelWorkout}
       onMinimize={() => setShowWorkoutPlayer(false)}
     />}
+    {activeNav === 'FitWorld' && (
+      <Suspense fallback={<div style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'grid', placeItems: 'center', background: '#e0f2fe', color: '#0f172a', fontWeight: 700 }}>Đang tải FitWorld 3D…</div>}>
+        <FitWorldHub
+          currentUser={currentUser}
+          onOpenAuth={() => openAuth('login')}
+          onExit={() => setActiveNav('Tổng quan')}
+        />
+      </Suspense>
+    )}
     {toast && <div className="toast" role="status" aria-live="polite"><Check size={16} />{toast}</div>}
     </div>
   </>;

@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { pool } from './db.js';
 import accountDataRouter from './account-data.js';
 import authRouter from './auth.js';
+import fitworldRouter from './fitworld/router.js';
 
 const app = express();
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -23,8 +24,8 @@ app.use(helmet({
       // MediaPipe runtime is served from the same origin (public/mediapipe-wasm).
       // 'wasm-unsafe-eval' is required to instantiate its WASM module.
       'script-src': ["'self'", "'wasm-unsafe-eval'"],
-      // Pose model is downloaded from MediaPipe's public model host.
-      'connect-src': ["'self'", 'https://storage.googleapis.com'],
+      // Pose model is downloaded from MediaPipe's public model host; allow WS for FitWorld realtime.
+      'connect-src': ["'self'", 'https://storage.googleapis.com', 'ws:', 'wss:'],
     },
   },
   crossOriginEmbedderPolicy: false,
@@ -59,6 +60,7 @@ app.use('/api', (request, response, next) => {
 });
 app.use('/api/auth', authRouter);
 app.use('/api/account-data', accountDataRouter);
+app.use('/api/fitworld', fitworldRouter);
 app.use('/api', (request, response) => response.status(404).json({ error: 'API route not found.' }));
 
 app.use(express.static(buildDirectory, {
