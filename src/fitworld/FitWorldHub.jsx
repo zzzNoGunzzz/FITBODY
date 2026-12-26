@@ -30,7 +30,7 @@ import {
   SHOP_ITEMS,
   VOLUNTARY_CHALLENGES,
 } from './constants.js';
-import { FitWorldAdaptiveClient } from './wsClient.js';
+import { FitWorldAdaptiveClient, getFitWorldRealtimeLabel, shouldUseFitWorldRestFallback } from './wsClient.js';
 import FitWorldScene from './FitWorldScene.jsx';
 import { ActiveGameBoard } from './games/GameBoards.jsx';
 import './fitworld.css';
@@ -315,11 +315,14 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
     );
   }
 
+  const realtimeModeLabel = getFitWorldRealtimeLabel();
   const wsBadgeText = wsStatus === 'connected'
-    ? `Online · ${zoneInfo.instanceId} (${zoneInfo.playerCount}/${zoneInfo.maxCapacity})`
+    ? `${realtimeModeLabel} · ${zoneInfo.instanceId} (${zoneInfo.playerCount}/${zoneInfo.maxCapacity})`
     : wsStatus === 'connecting'
       ? 'Đang kết nối…'
-      : 'Offline (Chưa bật WS server)';
+      : shouldUseFitWorldRestFallback()
+        ? 'Offline · REST đang thử lại'
+        : 'Offline (Chưa kết nối realtime)';
 
   const myXp = profile?.xp || 0;
 

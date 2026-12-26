@@ -1,4 +1,4 @@
-// Real WebSocket client for local FitWorld multiplayer and REST fallback for serverless deployments.
+// Real WebSocket client for dedicated realtime servers and REST fallback for serverless deployments.
 import { apiRequest } from '../api.js';
 
 export function getFitWorldWsUrl() {
@@ -12,9 +12,17 @@ export function getFitWorldWsUrl() {
 export function shouldUseFitWorldRestFallback() {
   if (typeof window === 'undefined') return false;
   const override = import.meta?.env?.VITE_FITWORLD_WS_URL;
+  // Vercel Functions cannot keep the in-memory WebSocket server alive between requests.
+  // Without a dedicated realtime origin use authenticated REST presence instead.
   if (override) return false;
   const host = window.location.hostname;
   return host !== '127.0.0.1' && host !== 'localhost';
+}
+
+export function getFitWorldRealtimeLabel() {
+  if (shouldUseFitWorldRestFallback()) return 'REST online';
+  if (import.meta?.env?.VITE_FITWORLD_WS_URL) return 'WebSocket online';
+  return 'Local WebSocket';
 }
 
 export class FitWorldClient {
@@ -135,6 +143,8 @@ export class FitWorldRestClient {
     this.pollTimer = null;
     this.manualClose = false;
     this.seenEvents = new Set();
+    this.pollInFlight = false;
+    this.connectionRetryTimer = null;
   }
 
   on(event, handler) {
@@ -162,24 +172,32 @@ export class FitWorldRestClient {
   }
 
   async #poll() {
-    if (this.manualClose) return;
+    if (this.manualClose || this.pollInFlight) return;
+    this.pollInFlight = true;
     try {
-      await this.#heartbeat();
+      const heartbeat = await this.#heartbeat();
+      this.instanceId = heartbeat?.instanceId || this.instanceId;
       const state = await apiRequest(`/fitworld/presence/state?zoneId=${encodeURIComponent(this.zoneId)}`);
+      this.instanceId = state.instanceId || this.instanceId;
       const players = (state.players || []).filter((player) => player.userId !== this.currentUser?.id);
       this.#emit('zone_joined', {
         zoneId: this.zoneId,
         instanceId: this.instanceId,
         playerCount: players.length + 1,
-        maxCapacity: 50,
+        maxCapacity: state.maxCapacity || 50,
         players,
       });
-      this.#emit('presence', { totalOnline: (state.players || []).length });
+      this.#emit('presence', { totalOnline: state.totalOnline || (state.players || []).length });
       this.#emit('online_list', { players: state.players || [] });
+      this.#emit('block_updated', { blockedIds: [] });
 
       for (const event of state.events || []) {
         if (this.seenEvents.has(event.id)) continue;
         this.seenEvents.add(event.id);
+        if (this.seenEvents.size > 200) {
+          const first = this.seenEvents.values().next().value;
+          this.seenEvents.delete(first);
+        }
         const player = (state.players || []).find((item) => item.userId === event.userId);
         if (event.eventType === 'chat') {
           this.#emit('chat_message', {
@@ -195,6 +213,8 @@ export class FitWorldRestClient {
       }
     } catch {
       this.#setStatus('error');
+    } finally {
+      this.pollInFlight = false;
     }
   }
 
@@ -202,21 +222,32 @@ export class FitWorldRestClient {
     if (!this.manualClose && this.pollTimer) return;
     this.manualClose = false;
     this.#setStatus('connecting');
-    this.#heartbeat().then((result) => {
+    this.#heartbeat().then(async (result) => {
+      if (this.manualClose) return;
       this.instanceId = result.instanceId || this.instanceId;
+      const profileResult = await apiRequest('/fitworld/profile').catch(() => null);
+      if (this.manualClose) return;
+      const profile = profileResult?.profile;
       this.#setStatus('connected');
       this.#emit('welcome', {
         self: {
           userId: this.currentUser?.id,
-          displayName: this.currentUser?.name,
-          avatar: {},
-          xp: 0,
-          level: 1,
+          displayName: profile?.displayName || this.currentUser?.name,
+          avatar: profile?.avatar || {},
+          xp: profile?.xp || 0,
+          level: profile?.level || 1,
         },
       });
       this.#poll();
       this.pollTimer = setInterval(() => this.#poll(), 1500);
-    }).catch(() => this.#setStatus('error'));
+    }).catch(() => {
+      if (this.manualClose) return;
+      this.#setStatus('error');
+      clearTimeout(this.connectionRetryTimer);
+      this.connectionRetryTimer = setTimeout(() => {
+        if (!this.manualClose) this.connect();
+      }, 2000);
+    });
   }
 
   send(payload) {
@@ -227,6 +258,10 @@ export class FitWorldRestClient {
         this.instanceId = result.instanceId || this.instanceId;
         this.#poll();
       }).catch(() => {});
+      return true;
+    }
+    if (payload.type === 'list_online' || payload.type === 'list_rooms') {
+      this.#poll();
       return true;
     }
     if (payload.type === 'move') {
@@ -242,15 +277,15 @@ export class FitWorldRestClient {
     if (payload.type === 'chat') {
       apiRequest('/fitworld/presence/event', {
         method: 'POST',
-        body: { eventType: 'chat', text: payload.text },
-      }).catch(() => {});
+        body: { eventType: 'chat', zoneId: this.zoneId, text: payload.text },
+      }).then(() => this.#poll()).catch(() => {});
       return true;
     }
     if (payload.type === 'emote') {
       apiRequest('/fitworld/presence/event', {
         method: 'POST',
-        body: { eventType: 'emote', text: payload.emote },
-      }).catch(() => {});
+        body: { eventType: 'emote', zoneId: this.zoneId, text: payload.emote },
+      }).then(() => this.#poll()).catch(() => {});
       return true;
     }
     return true;
@@ -259,7 +294,10 @@ export class FitWorldRestClient {
   disconnect() {
     this.manualClose = true;
     clearInterval(this.pollTimer);
+    clearTimeout(this.connectionRetryTimer);
     this.pollTimer = null;
+    this.connectionRetryTimer = null;
+    this.pollInFlight = false;
     this.#setStatus('disconnected');
   }
 }
@@ -309,6 +347,10 @@ export class FitWorldAdaptiveClient {
 
   connect() {
     this.manualClose = false;
+    if (shouldUseFitWorldRestFallback()) {
+      this.#startRestFallback();
+      return;
+    }
     const ws = new FitWorldClient();
     this.activeClient = ws;
     ws.on('status', (status) => {

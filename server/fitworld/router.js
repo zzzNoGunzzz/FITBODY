@@ -8,17 +8,29 @@ import { pool } from '../db.js';
 import { csrfProtection, requireUser } from '../security.js';
 import {
   DEFAULT_AVATAR,
+  CHAT_RATE_LIMIT_MS,
   FITWORLD_ZONES,
   GAME_DEFINITIONS,
+  MAX_CHAT_LENGTH,
+  MAX_INSTANCE_CAPACITY,
   SHOP_ITEMS,
   levelFromXp,
   sanitizeAvatar,
   sanitizeDisplayName,
+  moderateChatMessage,
 } from './constants.js';
 
 const router = Router();
 
 let presenceSchemaPromise = null;
+const presenceLastChatAt = new Map();
+
+function clampNumber(value, min, max, fallback = 0) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.max(min, Math.min(max, number));
+}
+
 async function ensurePresenceSchema() {
   if (!presenceSchemaPromise) {
     presenceSchemaPromise = pool.query(`
@@ -40,16 +52,34 @@ async function ensurePresenceSchema() {
       CREATE TABLE IF NOT EXISTS fw_presence_events (
         id uuid PRIMARY KEY,
         user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        zone_id varchar(32) NOT NULL DEFAULT 'plaza',
         event_type varchar(32) NOT NULL,
         payload jsonb NOT NULL DEFAULT '{}'::jsonb,
         created_at timestamptz NOT NULL DEFAULT now()
       );
+      ALTER TABLE fw_presence_events
+        ADD COLUMN IF NOT EXISTS zone_id varchar(32) NOT NULL DEFAULT 'plaza';
     `).catch((error) => {
       presenceSchemaPromise = null;
       throw error;
     });
   }
   await presenceSchemaPromise;
+}
+
+function chooseRestInstance(zoneId, allRows, selfUserId) {
+  const counts = new Map();
+  for (const row of allRows) {
+    if (row.zoneId !== zoneId) continue;
+    counts.set(row.instanceId, (counts.get(row.instanceId) || 0) + 1);
+  }
+  const selfRow = allRows.find((row) => row.userId === selfUserId);
+  if (selfRow?.instanceId && selfRow.zoneId === zoneId) return selfRow.instanceId;
+  for (let number = 1; number <= 1000; number += 1) {
+    const instanceId = `${zoneId}-${number}`;
+    if ((counts.get(instanceId) || 0) < MAX_INSTANCE_CAPACITY) return instanceId;
+  }
+  return `${zoneId}-overflow`;
 }
 
 // Public metadata (safe without login).
@@ -239,7 +269,15 @@ router.post('/presence/heartbeat', csrfProtection, requireUser, async (req, res,
     const z = Number.isFinite(Number(state.z)) ? Number(state.z) : meta.spawn.z;
     const rotationY = Number.isFinite(Number(state.rotationY)) ? Number(state.rotationY) : 0;
     const animation = String(state.animation || 'idle').slice(0, 32);
-    const instanceId = `${zoneId}-1`;
+    const activeRows = await pool.query(
+      `SELECT user_id AS "userId", zone_id AS "zoneId", instance_id AS "instanceId"
+       FROM fw_presence
+       WHERE last_seen >= now() - interval '30 seconds'`,
+    );
+    const instanceId = chooseRestInstance(zoneId, activeRows.rows, req.user.id);
+    const clampedX = clampNumber(x, -48, 48, meta.spawn.x);
+    const clampedY = clampNumber(y, 0, 6, 0);
+    const clampedZ = clampNumber(z, -48, 48, meta.spawn.z);
 
     await pool.query(
       `INSERT INTO fw_presence
@@ -256,9 +294,19 @@ router.post('/presence/heartbeat', csrfProtection, requireUser, async (req, res,
         display_name = EXCLUDED.display_name,
         avatar = EXCLUDED.avatar,
         last_seen = now()`,
-      [req.user.id, zoneId, instanceId, x, y, z, rotationY, animation, displayName, JSON.stringify(avatar)],
+      [req.user.id, zoneId, instanceId, clampedX, clampedY, clampedZ, rotationY, animation, displayName, JSON.stringify(avatar)],
     );
-    res.json({ ok: true, instanceId });
+    const players = await pool.query(
+      `SELECT user_id AS "userId", zone_id AS "zoneId", instance_id AS "instanceId",
+              x, y, z, rotation_y AS "rotationY", animation,
+              display_name AS "displayName", avatar
+       FROM fw_presence
+       WHERE zone_id = $1 AND instance_id = $2 AND last_seen >= now() - interval '30 seconds'
+       ORDER BY last_seen DESC
+       LIMIT $3`,
+      [zoneId, instanceId, MAX_INSTANCE_CAPACITY],
+    );
+    res.json({ ok: true, instanceId, players: players.rows, maxCapacity: MAX_INSTANCE_CAPACITY });
   } catch (error) {
     next(error);
   }
@@ -269,26 +317,37 @@ router.get('/presence/state', requireUser, async (req, res, next) => {
     await ensurePresenceSchema();
     const zoneId = String(req.query.zoneId || 'plaza');
     await pool.query(`DELETE FROM fw_presence WHERE last_seen < now() - interval '30 seconds'`);
+    const safeZoneId = FITWORLD_ZONES.some((zone) => zone.id === zoneId) ? zoneId : 'plaza';
+    const activeRows = await pool.query(
+      `SELECT user_id AS "userId", zone_id AS "zoneId", instance_id AS "instanceId"
+       FROM fw_presence
+       WHERE last_seen >= now() - interval '30 seconds'`,
+    );
+    const instanceId = chooseRestInstance(safeZoneId, activeRows.rows, req.user.id);
     const result = await pool.query(
       `SELECT user_id AS "userId", zone_id AS "zoneId", instance_id AS "instanceId",
               x, y, z, rotation_y AS "rotationY", animation,
               display_name AS "displayName", avatar
        FROM fw_presence
-       WHERE zone_id = $1 AND last_seen >= now() - interval '30 seconds'
+       WHERE zone_id = $1 AND instance_id = $2 AND last_seen >= now() - interval '30 seconds'
        ORDER BY last_seen DESC
-       LIMIT 50`,
-      [FITWORLD_ZONES.some((zone) => zone.id === zoneId) ? zoneId : 'plaza'],
+       LIMIT $3`,
+      [safeZoneId, instanceId, MAX_INSTANCE_CAPACITY],
     );
     const events = await pool.query(
       `SELECT id, user_id AS "userId", event_type AS "eventType", payload, created_at AS "createdAt"
        FROM fw_presence_events
-       WHERE created_at >= now() - interval '2 minutes'
+       WHERE zone_id = $1 AND created_at >= now() - interval '2 minutes'
        ORDER BY created_at ASC
        LIMIT 100`,
+      [safeZoneId],
     );
     res.json({
       players: result.rows,
       events: events.rows,
+      instanceId,
+      maxCapacity: MAX_INSTANCE_CAPACITY,
+      totalOnline: activeRows.rows.length,
       serverTime: new Date().toISOString(),
     });
   } catch (error) {
@@ -303,12 +362,28 @@ router.post('/presence/event', csrfProtection, requireUser, async (req, res, nex
     if (!['chat', 'emote'].includes(eventType)) {
       return res.status(400).json({ error: 'Sự kiện FitWorld không hợp lệ.' });
     }
-    const text = String(req.body?.text || '').trim().slice(0, 300);
-    if (!text) return res.status(400).json({ error: 'Nội dung trống.' });
+    const rawText = String(req.body?.text || '').trim().slice(0, MAX_CHAT_LENGTH + 30);
+    if (!rawText) return res.status(400).json({ error: 'Nội dung trống.' });
+    let text = rawText;
+    if (eventType === 'chat') {
+      const now = Date.now();
+      const lastChatAt = presenceLastChatAt.get(req.user.id) || 0;
+      if (now - lastChatAt < CHAT_RATE_LIMIT_MS) {
+        return res.status(429).json({ error: 'Bạn đang gửi tin nhắn hơi nhanh. Hãy chờ một chút.' });
+      }
+      presenceLastChatAt.set(req.user.id, now);
+      if (presenceLastChatAt.size > 5000) presenceLastChatAt.clear();
+      const checked = moderateChatMessage(rawText);
+      if (!checked.ok) return res.status(400).json({ error: 'Nội dung trống.' });
+      text = checked.text;
+    }
+    const zoneId = FITWORLD_ZONES.some((zone) => zone.id === req.body?.zoneId)
+      ? req.body.zoneId
+      : 'plaza';
     await pool.query(
-      `INSERT INTO fw_presence_events (id, user_id, event_type, payload)
-       VALUES ($1, $2, $3, $4::jsonb)`,
-      [randomUUID(), req.user.id, eventType, JSON.stringify({ text })],
+      `INSERT INTO fw_presence_events (id, user_id, zone_id, event_type, payload)
+       VALUES ($1, $2, $3, $4, $5::jsonb)`,
+      [randomUUID(), req.user.id, zoneId, eventType, JSON.stringify({ text })],
     );
     res.json({ ok: true });
   } catch (error) {
