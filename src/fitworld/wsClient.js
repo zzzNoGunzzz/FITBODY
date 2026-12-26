@@ -263,3 +263,80 @@ export class FitWorldRestClient {
     this.#setStatus('disconnected');
   }
 }
+
+export class FitWorldAdaptiveClient {
+  constructor(currentUser) {
+    this.currentUser = currentUser;
+    this.listeners = new Map();
+    this.activeClient = null;
+    this.restFallbackTimer = null;
+    this.manualClose = false;
+    this.restStarted = false;
+  }
+
+  on(event, handler) {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+    this.listeners.get(event).add(handler);
+    return () => this.listeners.get(event)?.delete(handler);
+  }
+
+  #emit(event, payload) {
+    for (const handler of this.listeners.get(event) || []) {
+      try { handler(payload); } catch (error) { console.error('[FitWorldAdaptiveClient]', error); }
+    }
+  }
+
+  #forwardClient(client) {
+    for (const event of [
+      'status', 'welcome', 'zone_joined', 'player_joined', 'player_moved',
+      'player_updated', 'player_left', 'player_emote', 'chat_message',
+      'presence', 'online_list', 'rooms_list', 'room_state', 'room_invite',
+      'block_updated', 'error', 'message',
+    ]) {
+      client.on(event, (payload) => this.#emit(event, payload));
+    }
+  }
+
+  #startRestFallback() {
+    if (this.manualClose || this.restStarted) return;
+    this.restStarted = true;
+    clearTimeout(this.restFallbackTimer);
+    const rest = new FitWorldRestClient(this.currentUser);
+    this.activeClient = rest;
+    this.#forwardClient(rest);
+    rest.connect();
+  }
+
+  connect() {
+    this.manualClose = false;
+    const ws = new FitWorldClient();
+    this.activeClient = ws;
+    ws.on('status', (status) => {
+      this.#emit('status', status);
+      if (status === 'connected') {
+        clearTimeout(this.restFallbackTimer);
+        this.restStarted = false;
+        return;
+      }
+      if (!this.manualClose && !this.restStarted && (status === 'error' || status === 'disconnected')) {
+        clearTimeout(this.restFallbackTimer);
+        this.restFallbackTimer = setTimeout(() => this.#startRestFallback(), 900);
+      }
+    });
+    this.#forwardClient(ws);
+    ws.connect();
+  }
+
+  send(payload) {
+    return this.activeClient?.send(payload) || false;
+  }
+
+  disconnect() {
+    this.manualClose = true;
+    clearTimeout(this.restFallbackTimer);
+    if (this.activeClient) {
+      this.activeClient.disconnect();
+      this.activeClient = null;
+    }
+  }
+}
