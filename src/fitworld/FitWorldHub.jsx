@@ -77,6 +77,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const [gameCategory, setGameCategory] = useState('all');
   const [gamePlayerFilter, setGamePlayerFilter] = useState('all');
   const [matchActionSeq, setMatchActionSeq] = useState(0);
+  const [creatingRoom, setCreatingRoom] = useState(false);
 
   const [friends, setFriends] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
@@ -204,6 +205,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
     });
     client.on('room_state', (msg) => {
       setActiveRoom(msg.room || null);
+      setCreatingRoom(false);
       if (msg.room) setPanel('games');
     });
     client.on('room_invite', (msg) => {
@@ -214,6 +216,9 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
     });
     client.on('error', (msg) => {
       if (msg.error) showNotice(msg.error);
+    });
+    client.on('notice', (msg) => {
+      if (msg.message) showNotice(msg.message);
     });
 
     client.connect();
@@ -586,8 +591,20 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                     >
                       Tạo phòng nâng cao
                     </button>
+                    <button
+                      type="button"
+                      className="fw-btn-ghost"
+                      onClick={() => {
+                        const def = GAMES_CATALOG.find((g) => g.id === selectedGameType) || GAMES_CATALOG[0];
+                        clientRef.current?.send({ type: 'create_room', gameType: selectedGameType, name: `${def.name} nhanh`, isPrivate: false, config: { ...roomDraft, minPlayers: def.minPlayers, maxPlayers: def.maxPlayers, visibility: 'public' } });
+                        showNotice('Đang tạo phòng nhanh…');
+                      }}
+                    >
+                      Tạo nhanh
+                    </button>
                   </div>
                 </div>
+                {wsStatus !== 'connected' && <div className="fw-offline-banner">Realtime đang kết nối lại — bạn vẫn có thể tạo phòng qua REST.</div>}
 
                 <div className="fw-discovery-bar">
                   <input value={gameSearch} onChange={(e) => setGameSearch(e.target.value)} placeholder="Tìm game…" aria-label="Tìm game" />
@@ -658,10 +675,12 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                           <label className="fw-checkbox"><input type="checkbox" checked={roomDraft.allowSpectators} onChange={(e) => setRoomDraft({ ...roomDraft, allowSpectators: e.target.checked })} /> Cho phép xem trận</label>
                         </div>
                         <div className="fw-room-modal-foot">
-                          <button type="button" className="fw-btn-primary" onClick={() => {
-                            clientRef.current?.send({ type: 'create_room', gameType: selectedGameType, name: roomDraft.name, isPrivate: roomDraft.visibility !== 'public', config: { ...roomDraft, maxPlayers: Math.min(def.maxPlayers, Math.max(def.minPlayers, roomDraft.maxPlayers)), minPlayers: def.minPlayers } });
+                          <button type="button" className="fw-btn-primary" disabled={creatingRoom} onClick={() => {
+                            setCreatingRoom(true);
+                            const sent = clientRef.current?.send({ type: 'create_room', gameType: selectedGameType, name: roomDraft.name, isPrivate: roomDraft.visibility !== 'public', config: { ...roomDraft, maxPlayers: Math.min(def.maxPlayers, Math.max(def.minPlayers, roomDraft.maxPlayers)), minPlayers: def.minPlayers } });
+                            if (!sent) setCreatingRoom(false);
                             setRoomModalOpen(false);
-                          }}>Tạo phòng</button>
+                          }}>{creatingRoom ? 'Đang tạo…' : 'Tạo phòng'}</button>
                           <button type="button" className="fw-btn-ghost" onClick={() => setRoomModalOpen(false)}>Hủy</button>
                         </div>
                       </div>

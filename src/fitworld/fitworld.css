@@ -1,5 +1,8 @@
 /* FitWorld — Cute 3D Multiplayer Social World UI */
 
+/* FitWorld 2.0 readability pass: force clear high-contrast text on light game surfaces. */
+.fw-root,
+.fw-root * { box-sizing: border-box; }
 .fw-root {
   position: fixed;
   inset: 0;
@@ -7,9 +10,26 @@
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, #e0f2fe 0%, #f0f9ff 100%);
-  color: #0f172a;
+  color: #0f172a !important;
+  -webkit-font-smoothing: antialiased;
   font-family: system-ui, -apple-system, sans-serif;
 }
+.fw-root h1, .fw-root h2, .fw-root h3, .fw-root h4, .fw-root strong,
+.fw-root p, .fw-root span, .fw-root small, .fw-root label { color: #0f172a; }
+.fw-root p, .fw-root small, .fw-root .fw-muted, .fw-root .fw-empty-msg { color: #334155 !important; }
+.fw-panel-page, .fw-room-screen, .fw-game-card, .fw-card { color: #0f172a; }
+.fw-room-screen h2, .fw-room-screen h3, .fw-room-screen strong, .fw-room-screen span,
+.fw-game-card h3, .fw-game-card strong, .fw-card h3, .fw-card strong { color: #0f172a; }
+.fw-room-screen small, .fw-game-card small, .fw-card small { color: #475569; }
+.fw-game-card p, .fw-panel-header p, .fw-room-config-summary span { color: #334155; }
+.fw-member-chip { color: #0c4a6e; background: #e0f2fe; }
+.fw-room-modal, .fw-room-modal * { color: #0f172a; }
+.fw-room-modal h3 { color: #111827 !important; }
+.fw-room-modal small { color: #475569 !important; }
+.fw-room-form-grid input,
+.fw-room-form-grid select,
+.fw-discovery-bar input,
+.fw-discovery-bar select { color: #0f172a !important; }
 
 .fw-entry {
   align-items: center;
@@ -874,6 +894,16 @@
   margin: 8px 0 18px;
 }
 .fw-room-modal-foot { justify-content: flex-end; }
+.fw-offline-banner {
+  margin: -6px 0 14px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #9a3412;
+  font-size: 12px;
+  font-weight: 700;
+}
 @keyframes fw-pop-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }

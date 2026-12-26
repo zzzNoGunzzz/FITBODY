@@ -19,11 +19,76 @@ import {
   sanitizeDisplayName,
   moderateChatMessage,
 } from './constants.js';
+import { RoomManager } from './roomManager.js';
 
 const router = Router();
 
 let schemaPromise = null;
 const presenceLastChatAt = new Map();
+const restRoomManager = new RoomManager();
+
+function roomBucket(roomId) {
+  return `fw-room:${String(roomId || '').toUpperCase()}`;
+}
+
+async function saveRestRoom(room) {
+  if (!room) return;
+  const payload = restRoomManager.serializeRoomForStorage(room);
+  await pool.query(
+    `INSERT INTO fw_room_state (room_id, payload, updated_at)
+     VALUES ($1, $2::jsonb, now())
+     ON CONFLICT (room_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()`,
+    [room.id, JSON.stringify(payload)],
+  );
+}
+
+async function loadRestRoom(roomId) {
+  const normalized = String(roomId || '').toUpperCase();
+  const existing = restRoomManager.rooms.get(normalized);
+  if (existing) return existing;
+  const result = await pool.query(
+    `SELECT payload FROM fw_room_state WHERE room_id = $1 AND updated_at > now() - interval '12 hours'`,
+    [normalized],
+  );
+  if (!result.rowCount) return null;
+  return restRoomManager.hydrateRoom(result.rows[0].payload);
+}
+
+async function listRestRooms() {
+  await pool.query(`DELETE FROM fw_room_state WHERE updated_at < now() - interval '12 hours'`);
+  const result = await pool.query(
+    `SELECT payload FROM fw_room_state WHERE updated_at > now() - interval '12 hours' ORDER BY updated_at DESC LIMIT 60`,
+  );
+  for (const row of result.rows) restRoomManager.hydrateRoom(row.payload);
+  return restRoomManager.listPublicRooms();
+}
+
+async function findRestRoomOfUser(user) {
+  for (const room of restRoomManager.rooms.values()) {
+    if (room.members.some((member) => member.userId === user.id && member.connected !== false)) return room;
+  }
+  const result = await pool.query(
+    `SELECT payload FROM fw_room_state WHERE updated_at > now() - interval '12 hours' ORDER BY updated_at DESC LIMIT 200`,
+  );
+  for (const row of result.rows) {
+    const room = restRoomManager.hydrateRoom(row.payload);
+    if (room && room.members.some((member) => member.userId === user.id && member.connected !== false)) return room;
+  }
+  return null;
+}
+
+function roomMember(room, user) {
+  return room.members.find((member) => member.userId === user.id) || null;
+}
+
+function ensureRoomMember(room, user) {
+  const member = roomMember(room, user);
+  if (member) {
+    member.connected = true;
+    member.displayName = sanitizeDisplayName(user.name || member.displayName);
+  }
+  return member;
+}
 
 function clampNumber(value, min, max, fallback = 0) {
   const number = Number(value);
@@ -152,6 +217,12 @@ async function ensureFitWorldSchema() {
         ADD COLUMN IF NOT EXISTS zone_id varchar(32) NOT NULL DEFAULT 'plaza';
       CREATE INDEX IF NOT EXISTS fw_presence_events_zone_created_idx
         ON fw_presence_events(zone_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS fw_room_state (
+        room_id text PRIMARY KEY,
+        payload jsonb NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS fw_room_state_updated_idx ON fw_room_state(updated_at DESC);
     `).catch((error) => {
       schemaPromise = null;
       throw error;
@@ -182,6 +253,141 @@ router.get('/meta', (_req, res) => {
     games: Object.values(GAME_DEFINITIONS),
     shopItems: SHOP_ITEMS,
   });
+});
+
+// ---- Serverless-compatible FitWorld rooms for REST/Vercel deployment ----
+async function persistRestRoomsForUser(room) {
+  if (!room) return;
+  try {
+    await saveRestRoom(room);
+  } catch (error) {
+    console.error('[fitworld] Failed to persist room state.', error);
+  }
+}
+
+router.get('/rooms', requireUser, async (_req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    await listRestRooms();
+    res.json({ rooms: restRoomManager.listPublicRooms() });
+  } catch (error) { next(error); }
+});
+
+router.get('/room/current', requireUser, async (req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    const room = await findRestRoomOfUser(req.user);
+    res.json({ room: room ? restRoomManager.serializeRoom(room) : null });
+  } catch (error) { next(error); }
+});
+
+router.post('/rooms', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    const existing = await findRestRoomOfUser(req.user);
+    if (existing) restRoomManager.leaveRoom(req.user.id);
+    const room = restRoomManager.createRoom({
+      hostUser: { userId: req.user.id, displayName: sanitizeDisplayName(req.user.name), avatar: DEFAULT_AVATAR },
+      gameType: req.body?.gameType || 'chess',
+      name: req.body?.name,
+      isPrivate: Boolean(req.body?.isPrivate),
+      zoneId: req.body?.zoneId || 'game-center',
+      config: req.body?.config || req.body?.settings || {},
+    });
+    const stored = restRoomManager.rooms.get(room.id);
+    await persistRestRoomsForUser(stored);
+    res.json({ room });
+  } catch (error) { next(error); }
+});
+
+router.post('/rooms/:roomId/join', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    const room = await loadRestRoom(req.params.roomId);
+    if (!room) return res.status(404).json({ error: 'Không tìm thấy phòng chơi.' });
+    const result = restRoomManager.joinRoom(req.params.roomId, {
+      userId: req.user.id,
+      displayName: sanitizeDisplayName(req.user.name),
+      avatar: DEFAULT_AVATAR,
+    }, { password: req.body?.password || '' });
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    const stored = restRoomManager.rooms.get(room.id);
+    await persistRestRoomsForUser(stored);
+    res.json({ room: restRoomManager.serializeRoom(stored) });
+  } catch (error) { next(error); }
+});
+
+router.post('/rooms/:roomId/config', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    const room = await loadRestRoom(req.params.roomId);
+    if (!room) return res.status(404).json({ error: 'Không tìm thấy phòng chơi.' });
+    const result = restRoomManager.updateConfig(req.user.id, req.body?.config || req.body?.settings || {});
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    await persistRestRoomsForUser(restRoomManager.rooms.get(room.id));
+    res.json({ room: result.room });
+  } catch (error) { next(error); }
+});
+
+router.post('/rooms/:roomId/ready', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    const room = await loadRestRoom(req.params.roomId);
+    if (!room) return res.status(404).json({ error: 'Không tìm thấy phòng chơi.' });
+    const result = restRoomManager.setReady(req.user.id, Boolean(req.body?.ready));
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    await persistRestRoomsForUser(restRoomManager.rooms.get(room.id));
+    res.json({ room: result.room });
+  } catch (error) { next(error); }
+});
+
+router.post('/rooms/:roomId/start', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    const room = await loadRestRoom(req.params.roomId);
+    if (!room) return res.status(404).json({ error: 'Không tìm thấy phòng chơi.' });
+    const result = restRoomManager.startMatch(req.user.id);
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    await persistRestRoomsForUser(restRoomManager.rooms.get(room.id));
+    res.json({ room: result.room });
+  } catch (error) { next(error); }
+});
+
+router.post('/rooms/:roomId/action', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    const room = await loadRestRoom(req.params.roomId);
+    if (!room) return res.status(404).json({ error: 'Không tìm thấy phòng chơi.' });
+    const result = restRoomManager.submitAction(req.user.id, req.body?.action || {});
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    await persistRestRoomsForUser(restRoomManager.rooms.get(room.id));
+    res.json({ room: result.room, finished: Boolean(result.finished) });
+  } catch (error) { next(error); }
+});
+
+router.post('/rooms/:roomId/rematch', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    const room = await loadRestRoom(req.params.roomId);
+    if (!room) return res.status(404).json({ error: 'Không tìm thấy phòng chơi.' });
+    const result = restRoomManager.voteRematch(req.user.id);
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    await persistRestRoomsForUser(restRoomManager.rooms.get(room.id));
+    res.json({ room: result.room, rematchStarted: result.rematchStarted });
+  } catch (error) { next(error); }
+});
+
+router.post('/rooms/leave', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensureFitWorldSchema();
+    const room = await findRestRoomOfUser(req.user);
+    if (!room) return res.json({ ok: true, room: null });
+    restRoomManager.leaveRoom(req.user.id);
+    const remaining = restRoomManager.rooms.get(room.id);
+    if (remaining) await persistRestRoomsForUser(remaining);
+    else await pool.query('DELETE FROM fw_room_state WHERE room_id = $1', [room.id]);
+    res.json({ ok: true, room: remaining ? restRoomManager.serializeRoom(remaining) : null });
+  } catch (error) { next(error); }
 });
 
 // Get or auto-create FitWorld player profile linked to FitBody user.

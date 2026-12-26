@@ -380,7 +380,12 @@ export function attachFitWorldRealtime(httpServer, options = {}) {
           name: msg.name,
           isPrivate: Boolean(msg.isPrivate),
           zoneId: msg.zoneId || 'game-center',
-          config: msg.config || msg.settings || {},
+          config: {
+            ...(msg.config || msg.settings || {}),
+            ...(msg.visibility ? { visibility: msg.visibility } : {}),
+            ...(msg.description ? { description: msg.description } : {}),
+            ...(msg.password ? { password: msg.password } : {}),
+          },
         });
         sendJson(client.ws, { type: 'room_state', room });
         broadcastRoomsList();

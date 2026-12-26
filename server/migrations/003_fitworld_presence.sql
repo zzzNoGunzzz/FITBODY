@@ -129,3 +129,11 @@ ALTER TABLE fw_presence_events
 
 CREATE INDEX IF NOT EXISTS fw_presence_events_zone_created_idx
   ON fw_presence_events(zone_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS fw_room_state (
+  room_id text PRIMARY KEY,
+  payload jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS fw_room_state_updated_idx ON fw_room_state(updated_at DESC);

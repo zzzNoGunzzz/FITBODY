@@ -4,7 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { GAME_DEFINITIONS, VALID_ROOM_VISIBILITY, computeMatchPoints } from './constants.js';
-import { applyGameAction, createGameState, serializeGameState } from './gameEngines.js';
+import { applyGameAction, createGameState, deserializeGameForStorage, serializeGameForStorage, serializeGameState } from './gameEngines.js';
 
 function shortRoomCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -52,12 +52,73 @@ function normalizeRoomConfig(def, input = {}, existing = {}) {
 }
 
 export class RoomManager {
-  constructor({ onMatchFinished = null } = {}) {
+  constructor({ onMatchFinished = null, onRoomChanged = null } = {}) {
     /** @type {Map<string, object>} */
     this.rooms = new Map();
     /** @type {Map<string, string>} userId -> roomId */
     this.userToRoom = new Map();
     this.onMatchFinished = onMatchFinished;
+    this.onRoomChanged = onRoomChanged;
+  }
+
+  hydrateRoom(raw) {
+    if (!raw || !raw.id || !GAME_DEFINITIONS[raw.gameType]) return null;
+    if (this.rooms.has(raw.id)) return this.rooms.get(raw.id);
+    const room = {
+      id: raw.id,
+      zoneId: raw.zoneId || 'game-center',
+      gameType: raw.gameType,
+      name: String(raw.name || GAME_DEFINITIONS[raw.gameType].name).slice(0, 60),
+      hostId: raw.hostId,
+      visibility: raw.visibility || (raw.isPrivate ? 'private' : 'public'),
+      isPrivate: raw.isPrivate || (raw.visibility && raw.visibility !== 'public') || false,
+      maxPlayers: Number(raw.maxPlayers) || GAME_DEFINITIONS[raw.gameType].maxPlayers,
+      minPlayers: Number(raw.minPlayers) || GAME_DEFINITIONS[raw.gameType].minPlayers,
+      config: normalizeRoomConfig(GAME_DEFINITIONS[raw.gameType], raw.config || {}, {}),
+      status: raw.status || 'waiting',
+      members: Array.isArray(raw.members) ? raw.members.map((m) => ({ ...m, ready: m.ready !== false, connected: m.connected !== false })) : [],
+      game: deserializeGameForStorage(raw.game),
+      matchId: raw.matchId || null,
+      matchPoints: raw.matchPoints || {},
+      rematchVotes: new Set(Array.isArray(raw.rematchVotes) ? raw.rematchVotes : []),
+      pendingDisconnects: new Map(),
+      createdAt: raw.createdAt || Date.now(),
+    };
+    if (!room.members.length) return null;
+    this.rooms.set(room.id, room);
+    for (const member of room.members) this.userToRoom.set(member.userId, room.id);
+    return room;
+  }
+
+  serializeRoomForStorage(room) {
+    if (!room) return null;
+    return {
+      id: room.id,
+      zoneId: room.zoneId,
+      gameType: room.gameType,
+      name: room.name,
+      hostId: room.hostId,
+      visibility: room.visibility,
+      isPrivate: room.isPrivate,
+      maxPlayers: room.maxPlayers,
+      minPlayers: room.minPlayers,
+      config: room.config,
+      status: room.status,
+      members: room.members.map((m) => ({
+        userId: m.userId,
+        displayName: m.displayName,
+        avatar: m.avatar,
+        ready: Boolean(m.ready),
+        connected: m.connected !== false,
+        joinedAt: m.joinedAt || Date.now(),
+        lastActionId: m.lastActionId || null,
+      })),
+      game: serializeGameForStorage(room.game),
+      matchId: room.matchId,
+      matchPoints: room.matchPoints || {},
+      rematchVotes: [...(room.rematchVotes || [])],
+      createdAt: room.createdAt,
+    };
   }
 
   createRoom({ hostUser, gameType = 'chess', name = '', isPrivate = false, zoneId = 'game-center', config = {} }) {

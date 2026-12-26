@@ -586,6 +586,44 @@ export function applyGameAction(state, userId, action) {
   }
 }
 
+export function serializeGameForStorage(state) {
+  if (!state) return null;
+  if (state.type === 'chess') {
+    return {
+      type: 'chess',
+      fen: state.chess.fen(),
+      players: state.players,
+      status: state.status,
+      winnerId: state.winnerId,
+      outcome: state.outcome,
+      history: state.history,
+      startedAt: state.startedAt,
+      endedAt: state.endedAt,
+    };
+  }
+  // All other engines are plain JSON objects (memory deck keeps real symbols here).
+  return JSON.parse(JSON.stringify(state));
+}
+
+export function deserializeGameForStorage(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.type === 'chess') {
+    const chess = new Chess(raw.fen || undefined);
+    return {
+      type: 'chess',
+      chess,
+      players: raw.players,
+      status: raw.status || 'playing',
+      winnerId: raw.winnerId || null,
+      outcome: raw.outcome || null,
+      history: Array.isArray(raw.history) ? raw.history : [],
+      startedAt: raw.startedAt || Date.now(),
+      endedAt: raw.endedAt || null,
+    };
+  }
+  return raw;
+}
+
 export function serializeGameState(state) {
   if (!state) return null;
   switch (state.type) {
