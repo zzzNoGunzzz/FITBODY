@@ -147,6 +147,10 @@ export class FitWorldRestClient {
     this.connectionRetryTimer = null;
     this.lastError = '';
     this.currentRestRoom = null;
+    this.lastHeartbeatAt = 0;
+    this.lastRoomSyncAt = 0;
+    this.lastPresencePollAt = 0;
+    this.movePollScheduled = false;
   }
 
   on(event, handler) {
@@ -174,15 +178,20 @@ export class FitWorldRestClient {
     });
   }
 
-  async #poll() {
+  async #poll({ forcePresence = false } = {}) {
     if (this.manualClose || this.pollInFlight) return;
     this.pollInFlight = true;
+    const now = Date.now();
     try {
-      const heartbeat = await this.#heartbeat();
-      this.instanceId = heartbeat?.instanceId || this.instanceId;
-      if (this.currentRestRoom?.id) {
+      if (forcePresence || now - this.lastHeartbeatAt >= 3000) {
+        const heartbeat = await this.#heartbeat();
+        this.instanceId = heartbeat?.instanceId || this.instanceId;
+        this.lastHeartbeatAt = now;
+      }
+      if (this.currentRestRoom?.id && now - this.lastRoomSyncAt >= 900) {
         try {
           const currentRoom = await apiRequest('/fitworld/room/current');
+          this.lastRoomSyncAt = now;
           if (currentRoom?.room) {
             this.currentRestRoom = currentRoom.room;
             this.#emit('room_state', { room: currentRoom.room });
@@ -193,8 +202,9 @@ export class FitWorldRestClient {
         } catch { /* room polling is best effort */ }
       }
       const state = await apiRequest(`/fitworld/presence/state?zoneId=${encodeURIComponent(this.zoneId)}`);
+      this.lastPresencePollAt = Date.now();
       this.instanceId = state.instanceId || this.instanceId;
-      const players = (state.players || []).filter((player) => player.userId !== this.currentUser?.id);
+      const players = (state.sameInstancePlayers || state.players || []).filter((player) => player.userId !== this.currentUser?.id);
       this.#emit('zone_joined', {
         zoneId: this.zoneId,
         instanceId: this.instanceId,
@@ -253,7 +263,7 @@ export class FitWorldRestClient {
           level: profile?.level || 1,
         },
       });
-      this.#poll();
+      this.#poll({ forcePresence: true });
       apiRequest('/fitworld/room/current').then((result) => {
         if (result?.room) {
           this.currentRestRoom = result.room;
@@ -261,7 +271,7 @@ export class FitWorldRestClient {
         }
       }).catch(() => {});
       apiRequest('/fitworld/rooms').then((result) => this.#emit('rooms_list', { rooms: result.rooms || [] })).catch(() => {});
-      this.pollTimer = setInterval(() => this.#poll(), 1500);
+      this.pollTimer = setInterval(() => this.#poll(), 2500);
     }).catch((error) => {
       if (this.manualClose) return;
       this.#setStatus('error', error?.status === 401 ? 'Phiên đăng nhập đã hết hạn.' : (error?.message || 'Không thể kết nối FitWorld.'));
@@ -349,27 +359,38 @@ export class FitWorldRestClient {
       return true;
     }
     if (payload.type === 'move') {
-      this.#heartbeat({
+      // Coalesce movement into one lightweight heartbeat; avoid overlapping requests.
+      this.pendingMoveState = {
         x: payload.x,
         y: payload.y,
         z: payload.z,
         rotationY: payload.rotationY,
         animation: payload.animation,
-      }).catch(() => {});
+      };
+      if (!this.movePollScheduled) {
+        this.movePollScheduled = true;
+        setTimeout(() => {
+          this.movePollScheduled = false;
+          const state = this.pendingMoveState;
+          this.pendingMoveState = null;
+          if (!state || this.manualClose) return;
+          this.#heartbeat(state).then(() => { this.lastHeartbeatAt = Date.now(); }).catch(() => {});
+        }, 120);
+      }
       return true;
     }
     if (payload.type === 'chat') {
       apiRequest('/fitworld/presence/event', {
         method: 'POST',
         body: { eventType: 'chat', zoneId: this.zoneId, text: payload.text },
-      }).then(() => this.#poll()).catch(() => {});
+      }).then(() => this.#poll({ forcePresence: true })).catch(() => {});
       return true;
     }
     if (payload.type === 'emote') {
       apiRequest('/fitworld/presence/event', {
         method: 'POST',
         body: { eventType: 'emote', zoneId: this.zoneId, text: payload.emote },
-      }).then(() => this.#poll()).catch(() => {});
+      }).then(() => this.#poll({ forcePresence: true })).catch(() => {});
       return true;
     }
     return true;

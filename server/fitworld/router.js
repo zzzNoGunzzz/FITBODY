@@ -575,10 +575,12 @@ router.post('/presence/heartbeat', csrfProtection, requireUser, async (req, res,
     const z = Number.isFinite(Number(state.z)) ? Number(state.z) : meta.spawn.z;
     const rotationY = Number.isFinite(Number(state.rotationY)) ? Number(state.rotationY) : 0;
     const animation = String(state.animation || 'idle').slice(0, 32);
+    // Only inspect recent presence in the current zone; no full-table scan per heartbeat.
     const activeRows = await pool.query(
       `SELECT user_id AS "userId", zone_id AS "zoneId", instance_id AS "instanceId"
        FROM fw_presence
-       WHERE last_seen >= now() - interval '30 seconds'`,
+       WHERE zone_id = $1 AND last_seen >= now() - interval '30 seconds'`,
+      [zoneId],
     );
     const instanceId = chooseRestInstance(zoneId, activeRows.rows, req.user.id);
     const clampedX = clampNumber(x, -48, 48, meta.spawn.x);
@@ -627,7 +629,8 @@ router.get('/presence/state', requireUser, async (req, res, next) => {
     const activeRows = await pool.query(
       `SELECT user_id AS "userId", zone_id AS "zoneId", instance_id AS "instanceId"
        FROM fw_presence
-       WHERE last_seen >= now() - interval '30 seconds'`,
+       WHERE zone_id = $1 AND last_seen >= now() - interval '30 seconds'`,
+      [safeZoneId],
     );
     const instanceId = chooseRestInstance(safeZoneId, activeRows.rows, req.user.id);
     const result = await pool.query(
@@ -654,6 +657,7 @@ router.get('/presence/state', requireUser, async (req, res, next) => {
       instanceId,
       maxCapacity: MAX_INSTANCE_CAPACITY,
       totalOnline: activeRows.rows.length,
+      sameInstancePlayers: result.rows,
       serverTime: new Date().toISOString(),
     });
   } catch (error) {
