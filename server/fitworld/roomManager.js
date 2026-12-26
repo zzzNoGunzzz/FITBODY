@@ -3,11 +3,52 @@
 // disconnect, game start, authoritative moves, rematch, and match history callback.
 
 import { randomUUID } from 'node:crypto';
-import { GAME_DEFINITIONS } from './constants.js';
+import { GAME_DEFINITIONS, VALID_ROOM_VISIBILITY, computeMatchPoints } from './constants.js';
 import { applyGameAction, createGameState, serializeGameState } from './gameEngines.js';
 
 function shortRoomCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
+}
+
+const MAX_PLAYERS_BY_GAME = {
+  chess: 2,
+  checkers: 2,
+  'tic-tac-toe': 2,
+  'connect-four': 2,
+  'memory-card': 4,
+  'reaction-test': 6,
+};
+
+function normalizeRoomConfig(def, input = {}, existing = {}) {
+  const maxAllowed = MAX_PLAYERS_BY_GAME[def.id] || def.maxPlayers;
+  const requestedMax = Number(input.maxPlayers ?? existing.maxPlayers ?? def.maxPlayers);
+  const maxPlayers = Math.max(def.minPlayers, Math.min(maxAllowed, Number.isFinite(requestedMax) ? Math.floor(requestedMax) : def.maxPlayers));
+  const requestedMin = Number(input.minPlayers ?? existing.minPlayers ?? def.minPlayers);
+  const minPlayers = Math.max(def.minPlayers, Math.min(maxPlayers, Number.isFinite(requestedMin) ? Math.floor(requestedMin) : def.minPlayers));
+  const rounds = Math.max(1, Math.min(5, Math.floor(Number(input.rounds ?? existing.rounds ?? 1) || 1)));
+  const turnTimeSec = Math.max(10, Math.min(180, Math.floor(Number(input.turnTimeSec ?? existing.turnTimeSec ?? 45) || 45)));
+  const visibility = VALID_ROOM_VISIBILITY.has(input.visibility)
+    ? input.visibility
+    : (input.isPrivate ? 'private' : (VALID_ROOM_VISIBILITY.has(existing.visibility) ? existing.visibility : 'public'));
+  const deckPairs = Math.max(4, Math.min(8, Math.floor(Number(input.deckPairs ?? existing.deckPairs ?? 8) || 8)));
+  const minDelayMs = Math.max(600, Math.min(5000, Math.floor(Number(input.minDelayMs ?? existing.minDelayMs ?? 1800) || 1800)));
+  const maxDelayMs = Math.max(minDelayMs + 200, Math.min(8000, Math.floor(Number(input.maxDelayMs ?? existing.maxDelayMs ?? 4200) || 4200)));
+  return {
+    maxPlayers,
+    minPlayers,
+    rounds,
+    turnTimeSec,
+    visibility,
+    password: String(input.password ?? existing.password ?? '').slice(0, 32),
+    description: String(input.description ?? existing.description ?? '').replace(/[<>]/g, '').slice(0, 120),
+    allowInvites: input.allowInvites !== false && existing.allowInvites !== false,
+    allowSpectators: input.allowSpectators !== false && existing.allowSpectators !== false,
+    forcedCapture: input.forcedCapture !== false,
+    deckPairs,
+    minDelayMs,
+    maxDelayMs,
+    matchMode: String(input.matchMode ?? existing.matchMode ?? 'casual').slice(0, 24),
+  };
 }
 
 export class RoomManager {
@@ -19,12 +60,13 @@ export class RoomManager {
     this.onMatchFinished = onMatchFinished;
   }
 
-  createRoom({ hostUser, gameType = 'chess', name = '', isPrivate = false, zoneId = 'game-center' }) {
+  createRoom({ hostUser, gameType = 'chess', name = '', isPrivate = false, zoneId = 'game-center', config = {} }) {
     const def = GAME_DEFINITIONS[gameType] || GAME_DEFINITIONS.chess;
     this.leaveRoom(hostUser.userId);
 
     let id = shortRoomCode();
     while (this.rooms.has(id)) id = shortRoomCode();
+    const normalized = normalizeRoomConfig(def, { ...config, isPrivate }, {});
 
     const room = {
       id,
@@ -32,10 +74,12 @@ export class RoomManager {
       gameType: def.id,
       name: String(name || `${def.name} · ${hostUser.displayName}`).slice(0, 60),
       hostId: hostUser.userId,
-      isPrivate: Boolean(isPrivate),
-      maxPlayers: def.maxPlayers,
-      minPlayers: def.minPlayers,
-      status: 'waiting', // waiting | playing | finished
+      isPrivate: normalized.visibility !== 'public',
+      visibility: normalized.visibility,
+      maxPlayers: normalized.maxPlayers,
+      minPlayers: normalized.minPlayers,
+      config: normalized,
+      status: 'waiting', // waiting | configuring | ready_check | starting | playing | finished | closed
       members: [
         {
           userId: hostUser.userId,
@@ -43,10 +87,15 @@ export class RoomManager {
           avatar: hostUser.avatar,
           ready: true,
           joinedAt: Date.now(),
+          connected: true,
+          lastActionId: null,
         },
       ],
       game: null,
       matchId: null,
+      matchPoints: {},
+      rematchVotes: new Set(),
+      pendingDisconnects: new Map(),
       createdAt: Date.now(),
     };
 
@@ -55,27 +104,114 @@ export class RoomManager {
     return this.serializeRoom(room);
   }
 
-  joinRoom(roomId, user) {
+  joinRoom(roomId, user, { password = '' } = {}) {
     const room = this.rooms.get(String(roomId || '').toUpperCase());
     if (!room) return { ok: false, error: 'Không tìm thấy phòng chơi.' };
 
     const already = room.members.find((m) => m.userId === user.userId);
     if (already) {
+      already.connected = true;
+      if (room.pendingDisconnects.has(user.userId)) {
+        clearTimeout(room.pendingDisconnects.get(user.userId).timer);
+        room.pendingDisconnects.delete(user.userId);
+      }
       return { ok: true, room: this.serializeRoom(room) };
     }
     if (room.status === 'playing') return { ok: false, error: 'Phòng đang trong trận đấu.' };
+    if (room.status === 'starting') return { ok: false, error: 'Trận đấu đang bắt đầu.' };
     if (room.members.length >= room.maxPlayers) return { ok: false, error: 'Phòng đã đầy.' };
+    if (room.config?.password && room.config.password !== String(password || '')) {
+      return { ok: false, error: 'Mật khẩu phòng không đúng.' };
+    }
 
     this.leaveRoom(user.userId);
     room.members.push({
       userId: user.userId,
       displayName: user.displayName,
       avatar: user.avatar,
-      ready: true,
+      ready: false,
       joinedAt: Date.now(),
+      connected: true,
+      lastActionId: null,
     });
     this.userToRoom.set(user.userId, room.id);
     return { ok: true, room: this.serializeRoom(room) };
+  }
+
+  updateConfig(userId, patch = {}) {
+    const room = this.getRoomOf(userId);
+    if (!room) return { ok: false, error: 'Bạn chưa ở trong phòng.' };
+    if (room.hostId !== userId) return { ok: false, error: 'Chỉ chủ phòng mới được đổi cài đặt.' };
+    if (room.status === 'playing' || room.status === 'starting') return { ok: false, error: 'Không thể đổi cài đặt khi trận đang diễn ra.' };
+    const def = GAME_DEFINITIONS[room.gameType];
+    room.config = normalizeRoomConfig(def, patch, room.config);
+    room.maxPlayers = room.config.maxPlayers;
+    room.minPlayers = room.config.minPlayers;
+    room.visibility = room.config.visibility;
+    room.isPrivate = room.visibility !== 'public';
+    room.status = 'configuring';
+    room.rematchVotes.clear();
+    return { ok: true, room: this.serializeRoom(room) };
+  }
+
+  kickMember(userId, targetUserId) {
+    const room = this.getRoomOf(userId);
+    if (!room) return { ok: false, error: 'Bạn chưa ở trong phòng.' };
+    if (room.hostId !== userId) return { ok: false, error: 'Chỉ chủ phòng mới được mời ra khỏi phòng.' };
+    if (!targetUserId || targetUserId === userId) return { ok: false, error: 'Không thể kick người chơi này.' };
+    if (room.status === 'playing') return { ok: false, error: 'Không thể kick khi trận đang diễn ra.' };
+    const target = room.members.find((m) => m.userId === targetUserId);
+    if (!target) return { ok: false, error: 'Người chơi không ở trong phòng.' };
+    room.members = room.members.filter((m) => m.userId !== targetUserId);
+    this.userToRoom.delete(targetUserId);
+    return { ok: true, room: this.serializeRoom(room), kickedUserId: targetUserId };
+  }
+
+  transferHost(userId, targetUserId) {
+    const room = this.getRoomOf(userId);
+    if (!room) return { ok: false, error: 'Bạn chưa ở trong phòng.' };
+    if (room.hostId !== userId) return { ok: false, error: 'Chỉ chủ phòng mới có thể chuyển quyền.' };
+    if (room.status === 'playing') return { ok: false, error: 'Không thể chuyển quyền khi trận đang diễn ra.' };
+    const target = room.members.find((m) => m.userId === targetUserId);
+    if (!target) return { ok: false, error: 'Người chơi không ở trong phòng.' };
+    room.hostId = targetUserId;
+    return { ok: true, room: this.serializeRoom(room) };
+  }
+
+  voteRematch(userId) {
+    const room = this.getRoomOf(userId);
+    if (!room) return { ok: false, error: 'Bạn chưa ở trong phòng.' };
+    if (room.status !== 'finished') return { ok: false, error: 'Trận đấu chưa kết thúc.' };
+    room.rematchVotes.add(userId);
+    const allVoted = room.members.every((m) => room.rematchVotes.has(m.userId));
+    if (allVoted) {
+      room.rematchVotes.clear();
+      room.game = null;
+      room.status = 'waiting';
+    }
+    return { ok: true, rematchStarted: allVoted, room: this.serializeRoom(room) };
+  }
+
+  markDisconnected(userId) {
+    const room = this.getRoomOf(userId);
+    if (!room) return null;
+    const member = room.members.find((m) => m.userId === userId);
+    if (!member) return null;
+    member.connected = false;
+    if (room.status !== 'playing') {
+      return { room, immediate: this.leaveRoom(userId) };
+    }
+    if (room.pendingDisconnects.has(userId)) return { room, pending: true };
+    const timer = setTimeout(() => {
+      room.pendingDisconnects.delete(userId);
+      const stillDisconnected = room.members.find((m) => m.userId === userId && m.connected === false);
+      if (!stillDisconnected) return;
+      this.leaveRoom(userId);
+      if (this.onRoomChanged) this.onRoomChanged(room);
+    }, 30000);
+    timer.unref?.();
+    room.pendingDisconnects.set(userId, { timer, at: Date.now() });
+    return { room, pending: true };
   }
 
   leaveRoom(userId) {
@@ -98,13 +234,18 @@ export class RoomManager {
       room.hostId = room.members[0].userId;
     }
 
-    // If a player disconnects during an active match, treat as forfeit.
+    // If a player leaves during an active match, treat as forfeit.
     if (wasPlaying && room.game && room.game.status === 'playing') {
+      const pending = room.pendingDisconnects.get(userId);
+      if (pending) clearTimeout(pending.timer);
+      room.pendingDisconnects.delete(userId);
       applyGameAction(room.game, userId, { kind: 'resign' });
       room.status = 'finished';
-      if (this.onMatchFinished) {
-        void this.onMatchFinished(room, room.game);
-      }
+      this.#finishMatch(room);
+    }
+    if (room.members.length === 0) {
+      for (const entry of room.pendingDisconnects.values()) clearTimeout(entry.timer);
+      room.pendingDisconnects.clear();
     }
 
     return { roomId, closed: false, room: this.serializeRoom(room) };
@@ -118,19 +259,25 @@ export class RoomManager {
     const def = GAME_DEFINITIONS[gameType];
     if (!def) return { ok: false, error: 'Trò chơi không hợp lệ.' };
     room.gameType = def.id;
-    room.maxPlayers = def.maxPlayers;
-    room.minPlayers = def.minPlayers;
+    room.config = normalizeRoomConfig(def, {}, {});
+    room.maxPlayers = room.config.maxPlayers;
+    room.minPlayers = room.config.minPlayers;
+    room.visibility = room.config.visibility;
+    room.isPrivate = room.visibility !== 'public';
     room.game = null;
     room.status = 'waiting';
+    room.rematchVotes.clear();
     return { ok: true, room: this.serializeRoom(room) };
   }
 
   setReady(userId, ready) {
     const room = this.getRoomOf(userId);
     if (!room) return { ok: false, error: 'Bạn chưa ở trong phòng.' };
+    if (room.status === 'playing' || room.status === 'starting') return { ok: false, error: 'Trận đấu đang diễn ra.' };
     const member = room.members.find((m) => m.userId === userId);
     if (!member) return { ok: false, error: 'Bạn không thuộc phòng này.' };
     member.ready = Boolean(ready);
+    room.status = room.members.every((m) => m.ready) ? 'ready_check' : 'waiting';
     return { ok: true, room: this.serializeRoom(room) };
   }
 
@@ -138,28 +285,57 @@ export class RoomManager {
     const room = this.getRoomOf(userId);
     if (!room) return { ok: false, error: 'Bạn chưa ở trong phòng.' };
     if (room.hostId !== userId) return { ok: false, error: 'Chỉ chủ phòng mới có thể bắt đầu trận.' };
+    if (room.status === 'playing') return { ok: false, error: 'Trận đấu đang diễn ra.' };
     if (room.members.length < room.minPlayers) {
       return { ok: false, error: `Cần tối thiểu ${room.minPlayers} người chơi để bắt đầu.` };
     }
-    const playerIds = room.members.slice(0, room.maxPlayers).map((m) => m.userId);
-    room.game = createGameState(room.gameType, playerIds);
+    const activeMembers = room.members.filter((m) => m.connected !== false).slice(0, room.maxPlayers);
+    if (activeMembers.length < room.minPlayers) {
+      return { ok: false, error: `Cần tối thiểu ${room.minPlayers} người chơi đang online để bắt đầu.` };
+    }
+    if (activeMembers.some((m) => !m.ready)) {
+      return { ok: false, error: 'Tất cả người chơi phải sẵn sàng trước khi bắt đầu.' };
+    }
+    const playerIds = activeMembers.map((m) => m.userId);
+    room.game = createGameState(room.gameType, playerIds, room.config);
     room.matchId = randomUUID();
     room.status = 'playing';
+    room.rematchVotes.clear();
+    room.matchPoints = {};
     return { ok: true, room: this.serializeRoom(room) };
   }
 
   submitAction(userId, action) {
     const room = this.getRoomOf(userId);
     if (!room || !room.game) return { ok: false, error: 'Không có trận đấu nào đang diễn ra.' };
+    if (room.status !== 'playing') return { ok: false, error: 'Trận đấu không ở trạng thái đang chơi.' };
+    const member = room.members.find((m) => m.userId === userId);
+    if (!member) return { ok: false, error: 'Bạn không thuộc phòng này.' };
+    const actionId = action?.actionId ? String(action.actionId) : null;
+    if (actionId && member.lastActionId === actionId) {
+      return { ok: true, duplicate: true, room: this.serializeRoom(room) };
+    }
     const result = applyGameAction(room.game, userId, action || {});
     if (!result.ok) return result;
+    if (actionId) member.lastActionId = actionId;
     if (result.finished || room.game.status === 'finished') {
       room.status = 'finished';
-      if (this.onMatchFinished) {
-        void this.onMatchFinished(room, room.game);
-      }
+      this.#finishMatch(room);
     }
     return { ok: true, finished: room.status === 'finished', room: this.serializeRoom(room) };
+  }
+
+  #finishMatch(room) {
+    room.matchPoints = computeMatchPoints({
+      gameType: room.gameType,
+      winnerId: room.game?.winnerId || null,
+      playerIds: room.members.map((m) => m.userId),
+      outcome: room.game?.outcome || 'completed',
+      rounds: room.config?.rounds || 1,
+    });
+    if (this.onMatchFinished) {
+      void this.onMatchFinished(room, room.game);
+    }
   }
 
   getRoomOf(userId) {
@@ -169,15 +345,19 @@ export class RoomManager {
 
   listPublicRooms() {
     return [...this.rooms.values()]
-      .filter((r) => !r.isPrivate && r.status !== 'closed')
+      .filter((r) => r.visibility === 'public' && r.status !== 'closed')
       .map((r) => ({
         id: r.id,
         name: r.name,
+        description: r.config?.description || '',
         gameType: r.gameType,
         zoneId: r.zoneId,
         hostId: r.hostId,
+        visibility: r.visibility,
         playerCount: r.members.length,
         maxPlayers: r.maxPlayers,
+        minPlayers: r.minPlayers,
+        rounds: r.config?.rounds || 1,
         status: r.status,
         createdAt: r.createdAt,
       }));
@@ -192,15 +372,21 @@ export class RoomManager {
       zoneId: room.zoneId,
       hostId: room.hostId,
       isPrivate: room.isPrivate,
+      visibility: room.visibility,
+      description: room.config?.description || '',
       maxPlayers: room.maxPlayers,
       minPlayers: room.minPlayers,
+      config: { ...(room.config || {}), password: undefined, hasPassword: Boolean(room.config?.password) },
       status: room.status,
       matchId: room.matchId,
+      matchPoints: room.matchPoints || {},
+      rematchVotes: [...(room.rematchVotes || [])],
       members: room.members.map((m) => ({
         userId: m.userId,
         displayName: m.displayName,
         avatar: m.avatar,
         ready: m.ready,
+        connected: m.connected !== false,
       })),
       game: serializeGameState(room.game),
       createdAt: room.createdAt,

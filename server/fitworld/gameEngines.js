@@ -229,7 +229,7 @@ export function applyConnectFourMove(state, userId, action) {
 // 4. CHECKERS (8x8 diagonal moves, captures & kings)
 // ---------------------------------------------------------------------------
 
-export function createCheckersGame(playerIds) {
+export function createCheckersGame(playerIds, config = {}) {
   const board = Array.from({ length: 8 }, () => Array(8).fill(null));
   for (let r = 0; r < 3; r += 1) {
     for (let c = 0; c < 8; c += 1) {
@@ -249,6 +249,9 @@ export function createCheckersGame(playerIds) {
     status: 'playing',
     winnerId: null,
     outcome: null,
+    continuation: null,
+    forcedCapture: config.forcedCapture !== false && process.env.FITWORLD_ENFORCE_FORCED_CAPTURE !== 'false',
+    ruleVariant: 'English draughts · bắt quân bắt buộc · ăn liên hoàn',
     startedAt: Date.now(),
     endedAt: null,
   };
@@ -257,6 +260,27 @@ export function createCheckersGame(playerIds) {
 function getCheckersDirs(piece) {
   if (piece.king) return [[-1, -1], [-1, 1], [1, -1], [1, 1]];
   return piece.color === 'r' ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]];
+}
+
+function hasAnyCheckersCapture(board, color) {
+  for (let r = 0; r < 8; r += 1) {
+    for (let c = 0; c < 8; c += 1) {
+      const p = board[r][c];
+      if (p && p.color === color && hasCheckersJumpFrom(board, r, c, p)) return true;
+    }
+  }
+  return false;
+}
+
+function hasCheckersJumpFrom(board, r, c, piece) {
+  for (const [dr, dc] of getCheckersDirs(piece)) {
+    const nr = r + dr;
+    const nc = c + dc;
+    const jr = r + dr * 2;
+    const jc = c + dc * 2;
+    if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8 && board[nr]?.[nc] && board[nr][nc].color !== piece.color && !board[jr][jc]) return true;
+  }
+  return false;
 }
 
 function hasAnyCheckersMove(board, color) {
@@ -309,7 +333,14 @@ export function applyCheckersMove(state, userId, action) {
   const isStep = Math.abs(dr) === 1 && Math.abs(dc) === 1 && dirs.some(([r, c]) => r === dr && c === dc);
   const isJump = Math.abs(dr) === 2 && Math.abs(dc) === 2 && dirs.some(([r, c]) => r === dr / 2 && c === dc / 2);
 
+  // Standard English draughts: captures are mandatory when any capture exists.
+  const anyCapture = state.forcedCapture !== false && hasAnyCheckersCapture(state.board, state.turn);
+  if (anyCapture && !isJump) return { ok: false, error: 'Luật bắt quân: bạn phải thực hiện nước ăn quân.' };
   if (!isStep && !isJump) return { ok: false, error: 'Nước đi không hợp lệ.' };
+  if (state.continuation && !isJump) return { ok: false, error: 'Bạn còn lượt ăn quân liên hoàn.' };
+  if (state.continuation && (fromR !== state.continuation.row || fromC !== state.continuation.col)) {
+    return { ok: false, error: 'Phải tiếp tục ăn quân bằng quân vừa đi.' };
+  }
 
   if (isJump) {
     const midR = fromR + dr / 2;
@@ -321,7 +352,15 @@ export function applyCheckersMove(state, userId, action) {
 
   state.board[fromR][fromC] = null;
   const crowned = (piece.color === 'r' && toR === 0) || (piece.color === 'b' && toR === 7);
-  state.board[toR][toC] = { ...piece, king: piece.king || crowned };
+  const movedPiece = { ...piece, king: piece.king || crowned };
+  state.board[toR][toC] = movedPiece;
+
+  // Multi-capture continuation: the same piece may keep jumping before turn passes.
+  if (isJump && !crowned && hasCheckersJumpFrom(state.board, toR, toC, movedPiece)) {
+    state.continuation = { row: toR, col: toC };
+    return { ok: true, finished: false, continuation: true };
+  }
+  state.continuation = null;
 
   const oppColor = state.turn === 'r' ? 'b' : 'r';
   if (!hasAnyCheckersMove(state.board, oppColor)) {
@@ -350,8 +389,10 @@ function shuffle(arr) {
   return copy;
 }
 
-export function createMemoryCardGame(playerIds) {
-  const deck = shuffle([...MEMORY_SYMBOLS, ...MEMORY_SYMBOLS]).map((symbol, index) => ({
+export function createMemoryCardGame(playerIds, config = {}) {
+  const pairCount = Math.max(4, Math.min(MEMORY_SYMBOLS.length, Math.floor(Number(config.deckPairs) || MEMORY_SYMBOLS.length)));
+  const symbols = MEMORY_SYMBOLS.slice(0, pairCount);
+  const deck = shuffle([...symbols, ...symbols]).map((symbol, index) => ({
     index,
     symbol,
     matched: false,
@@ -388,6 +429,7 @@ export function applyMemoryMove(state, userId, action) {
 
   // Acknowledge hiding mismatched cards before next turn proceeds.
   if (state.pendingHide && action.kind === 'ack-hide') {
+    if (state.playerIds[state.turnIndex] !== userId) return { ok: false, error: 'Chỉ người đang mở bài được xác nhận.' };
     state.flipped = [];
     state.pendingHide = false;
     state.turnIndex = (state.turnIndex + 1) % state.playerIds.length;
@@ -396,15 +438,7 @@ export function applyMemoryMove(state, userId, action) {
 
   const activeUser = state.playerIds[state.turnIndex];
   if (activeUser !== userId) return { ok: false, error: 'Chưa đến lượt của bạn.' };
-  if (state.pendingHide) {
-    // Auto-clear previous mismatch if player clicks a new card quickly.
-    state.flipped = [];
-    state.pendingHide = false;
-    state.turnIndex = (state.turnIndex + 1) % state.playerIds.length;
-    if (state.playerIds[state.turnIndex] !== userId) {
-      return { ok: false, error: 'Đã chuyển lượt cho người chơi tiếp theo.' };
-    }
-  }
+  if (state.pendingHide) return { ok: false, error: 'Đang ẩn cặp bài trước khi chuyển lượt.' };
 
   const index = Number(action.index);
   const card = state.deck[index];
@@ -464,8 +498,10 @@ export function serializeMemory(state) {
 // 6. REACTION TEST (Server-timed go signal, anti-cheat early click check)
 // ---------------------------------------------------------------------------
 
-export function createReactionGame(playerIds) {
-  const delayMs = 1800 + Math.floor(Math.random() * 2400);
+export function createReactionGame(playerIds, config = {}) {
+  const minDelayMs = Math.max(600, Math.min(5000, Number(config.minDelayMs) || 1800));
+  const maxDelayMs = Math.max(minDelayMs + 200, Math.min(8000, Number(config.maxDelayMs) || 4200));
+  const delayMs = minDelayMs + Math.floor(Math.random() * Math.max(1, maxDelayMs - minDelayMs));
   const times = {};
   playerIds.forEach((id) => { times[id] = null; });
   return {
@@ -526,14 +562,14 @@ export function serializeReaction(state) {
 // Dispatcher
 // ---------------------------------------------------------------------------
 
-export function createGameState(gameType, playerIds) {
+export function createGameState(gameType, playerIds, config = {}) {
   switch (gameType) {
     case 'chess': return createChessGame(playerIds);
     case 'tic-tac-toe': return createTicTacToeGame(playerIds);
     case 'connect-four': return createConnectFourGame(playerIds);
-    case 'checkers': return createCheckersGame(playerIds);
-    case 'memory-card': return createMemoryCardGame(playerIds);
-    case 'reaction-test': return createReactionGame(playerIds);
+    case 'checkers': return createCheckersGame(playerIds, config);
+    case 'memory-card': return createMemoryCardGame(playerIds, config);
+    case 'reaction-test': return createReactionGame(playerIds, config);
     default: throw new Error(`Unsupported game type: ${gameType}`);
   }
 }

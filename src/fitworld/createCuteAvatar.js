@@ -331,6 +331,31 @@ export function animateCuteAvatar(avatar, animation = 'idle', t = 0) {
     rightArmPivot.rotation.x = -2.4;
     leftLegPivot.rotation.x = -0.35;
     rightLegPivot.rotation.x = 0.25;
+  } else if (animation === 'fall') {
+    leftArmPivot.rotation.x = -1.8;
+    rightArmPivot.rotation.x = -1.8;
+    leftArmPivot.rotation.z = 0.55;
+    rightArmPivot.rotation.z = -0.55;
+    leftLegPivot.rotation.x = 0.28;
+    rightLegPivot.rotation.x = -0.28;
+  } else if (animation === 'land') {
+    bodyPivot.position.y = -0.12;
+    bodyPivot.rotation.x = 0.12;
+    leftArmPivot.rotation.x = -0.45;
+    rightArmPivot.rotation.x = -0.45;
+  } else if (animation === 'laugh') {
+    bodyPivot.position.y = Math.abs(Math.sin(t * 10)) * 0.06;
+    headGroup.rotation.x = -0.1 + Math.sin(t * 10) * 0.08;
+    leftArmPivot.rotation.x = -0.35;
+    rightArmPivot.rotation.x = -0.35;
+  } else if (animation === 'sad') {
+    bodyPivot.rotation.x = 0.16;
+    headGroup.rotation.x = 0.24;
+    leftArmPivot.rotation.x = 0.28;
+    rightArmPivot.rotation.x = 0.28;
+  } else if (animation === 'interact') {
+    rightArmPivot.rotation.x = -0.9 + Math.sin(t * 7) * 0.18;
+    headGroup.rotation.y = Math.sin(t * 4) * 0.08;
   } else if (animation === 'wave') {
     rightArmPivot.rotation.z = -2.5 + Math.sin(t * 12) * 0.4;
     headGroup.rotation.z = Math.sin(t * 4) * 0.08;

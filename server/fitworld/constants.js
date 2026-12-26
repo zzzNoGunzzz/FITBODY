@@ -17,16 +17,19 @@ export const FITWORLD_ZONES = [
 export const VALID_ZONE_IDS = new Set(FITWORLD_ZONES.map((z) => z.id));
 
 export const GAME_DEFINITIONS = {
-  chess: { id: 'chess', name: 'Cờ vua', category: 'board', minPlayers: 2, maxPlayers: 2, description: 'Luật chuẩn FIDE, xác thực nước đi & chiếu hết trên server.' },
-  checkers: { id: 'checkers', name: 'Cờ đam', category: 'board', minPlayers: 2, maxPlayers: 2, description: 'Cờ đam 8×8 với bắt quân, ăn liên hoàn và phong vua.' },
-  'tic-tac-toe': { id: 'tic-tac-toe', name: 'Cờ caro 3×3', category: 'board', minPlayers: 2, maxPlayers: 2, description: 'Nhanh gọn, xếp 3 quân liên tiếp để thắng.' },
-  'connect-four': { id: 'connect-four', name: 'Nối 4 quân', category: 'board', minPlayers: 2, maxPlayers: 2, description: 'Thả quân theo cột, nối 4 quân ngang/dọc/chéo.' },
-  'memory-card': { id: 'memory-card', name: 'Lật bài trí nhớ', category: 'card', minPlayers: 2, maxPlayers: 4, description: 'Tìm cặp bài giống nhau theo lượt (không cá cược).' },
-  'reaction-test': { id: 'reaction-test', name: 'Thử thách phản xạ', category: 'mini', minPlayers: 2, maxPlayers: 6, description: 'Server phát tín hiệu ngẫu nhiên, so tốc độ phản xạ ms.' },
+  chess: { id: 'chess', name: 'Cờ vua', category: 'board', minPlayers: 2, maxPlayers: 2, description: 'Luật chuẩn FIDE, xác thực nước đi & chiếu hết trên server.', duration: '10–20 phút', difficulty: 'Trung bình', settings: ['turnTimeSec', 'allowDrawOffer'] },
+  checkers: { id: 'checkers', name: 'Cờ đam', category: 'board', minPlayers: 2, maxPlayers: 2, description: 'Cờ đam 8×8: bắt quân bắt buộc, ăn liên hoàn và phong vua.', duration: '8–15 phút', difficulty: 'Cơ bản', settings: ['forcedCapture', 'turnTimeSec'] },
+  'tic-tac-toe': { id: 'tic-tac-toe', name: 'Cờ caro 3×3', category: 'board', minPlayers: 2, maxPlayers: 2, description: 'Nhanh gọn, xếp 3 quân liên tiếp để thắng.', duration: '2–3 phút', difficulty: 'Dễ', settings: ['rounds', 'turnTimeSec'] },
+  'connect-four': { id: 'connect-four', name: 'Nối 4 quân', category: 'board', minPlayers: 2, maxPlayers: 2, description: 'Thả quân theo cột, nối 4 quân ngang/dọc/chéo.', duration: '3–6 phút', difficulty: 'Cơ bản', settings: ['rounds', 'turnTimeSec'] },
+  'memory-card': { id: 'memory-card', name: 'Lật bài trí nhớ', category: 'card', minPlayers: 2, maxPlayers: 4, description: 'Tìm cặp bài giống nhau theo lượt (không cá cược).', duration: '4–8 phút', difficulty: 'Dễ', settings: ['deckPairs', 'turnTimeSec'] },
+  'reaction-test': { id: 'reaction-test', name: 'Thử thách phản xạ', category: 'mini', minPlayers: 2, maxPlayers: 6, description: 'Server phát tín hiệu ngẫu nhiên, so tốc độ phản xạ ms.', duration: '1–2 phút', difficulty: 'Dễ', settings: ['rounds', 'minDelayMs', 'maxDelayMs'] },
 };
 
+export const VALID_ROOM_VISIBILITY = new Set(['public', 'private', 'friends', 'invite']);
+export const VALID_ROOM_PHASES = new Set(['waiting', 'configuring', 'ready_check', 'starting', 'playing', 'finished', 'closed']);
+
 export const VALID_ANIMATIONS = new Set([
-  'idle', 'walk', 'run', 'jump', 'sit', 'wave', 'cheer', 'dance', 'interact',
+  'idle', 'walk', 'run', 'jump', 'fall', 'land', 'sit', 'wave', 'cheer', 'dance', 'sad', 'laugh', 'interact',
 ]);
 
 export const QUICK_MESSAGES = [
@@ -111,6 +114,19 @@ export function moderateChatMessage(raw) {
     }
   }
   return { ok: true, flagged, text };
+}
+
+export function computeMatchPoints({ gameType = 'chess', winnerId = null, playerIds = [], outcome = 'completed', rounds = 1 } = {}) {
+  const points = {};
+  const roundCount = Math.max(1, Math.min(5, Number(rounds) || 1));
+  for (const id of playerIds) {
+    if (!id) continue;
+    if (!winnerId) points[id] = 4 * roundCount;
+    else if (id === winnerId) points[id] = 10 * roundCount;
+    else points[id] = outcome === 'abandoned' ? 1 : 3 * roundCount;
+  }
+  if (gameType === 'reaction-test' && winnerId) points[winnerId] = 8 * roundCount;
+  return points;
 }
 
 export function levelFromXp(xp = 0) {

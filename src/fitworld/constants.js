@@ -20,12 +20,19 @@ export const LANDMARK_INTERACTIONS = [
 ];
 
 export const GAMES_CATALOG = [
-  { id: 'chess', name: 'Cờ vua', category: 'board', players: '2 người', emoji: '♟️', desc: 'Luật chuẩn FIDE, chiếu & chiếu hết xác thực server.' },
-  { id: 'checkers', name: 'Cờ đam', category: 'board', players: '2 người', emoji: '🔴', desc: 'Di chuyển chéo 8×8, ăn quân và phong vua.' },
-  { id: 'tic-tac-toe', name: 'Cờ caro 3×3', category: 'board', players: '2 người', emoji: '❌', desc: 'Nhanh gọn, 3 quân liên tiếp để thắng.' },
-  { id: 'connect-four', name: 'Nối 4 quân', category: 'board', players: '2 người', emoji: '🟡', desc: 'Thả quân theo cột, nối 4 quân thẳng/chéo.' },
-  { id: 'memory-card', name: 'Lật bài trí nhớ', category: 'card', players: '2–4 người', emoji: '🃏', desc: 'Ghép cặp lá bài theo lượt (không cá cược).' },
-  { id: 'reaction-test', name: 'Thử thách phản xạ', category: 'mini', players: '2–6 người', emoji: '⚡', desc: 'Bấm ngay khi server bật tín hiệu xanh!' },
+  { id: 'chess', name: 'Cờ vua', category: 'board', minPlayers: 2, maxPlayers: 2, players: '2 người', emoji: '♟️', duration: '10–20 phút', difficulty: 'Trung bình', desc: 'Luật chuẩn FIDE, chiếu & chiếu hết xác thực server.' },
+  { id: 'checkers', name: 'Cờ đam', category: 'board', minPlayers: 2, maxPlayers: 2, players: '2 người', emoji: '🔴', duration: '8–15 phút', difficulty: 'Cơ bản', desc: 'Bắt quân bắt buộc, ăn liên hoàn và phong vua.' },
+  { id: 'tic-tac-toe', name: 'Cờ caro 3×3', category: 'board', minPlayers: 2, maxPlayers: 2, players: '2 người', emoji: '❌', duration: '2–3 phút', difficulty: 'Dễ', desc: 'Nhanh gọn, 3 quân liên tiếp để thắng.' },
+  { id: 'connect-four', name: 'Nối 4 quân', category: 'board', minPlayers: 2, maxPlayers: 2, players: '2 người', emoji: '🟡', duration: '3–6 phút', difficulty: 'Cơ bản', desc: 'Thả quân theo cột, nối 4 quân thẳng/chéo.' },
+  { id: 'memory-card', name: 'Lật bài trí nhớ', category: 'card', minPlayers: 2, maxPlayers: 4, players: '2–4 người', emoji: '🃏', duration: '4–8 phút', difficulty: 'Dễ', desc: 'Ghép cặp lá bài theo lượt (không cá cược).' },
+  { id: 'reaction-test', name: 'Thử thách phản xạ', category: 'mini', minPlayers: 2, maxPlayers: 6, players: '2–6 người', emoji: '⚡', duration: '1–2 phút', difficulty: 'Dễ', desc: 'Bấm ngay khi server bật tín hiệu xanh!' },
+];
+
+export const ROOM_VISIBILITIES = [
+  { id: 'public', label: 'Công khai' },
+  { id: 'private', label: 'Riêng tư' },
+  { id: 'friends', label: 'Chỉ bạn bè' },
+  { id: 'invite', label: 'Chỉ được mời' },
 ];
 
 export const QUICK_MESSAGES = [

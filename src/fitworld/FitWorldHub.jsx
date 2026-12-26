@@ -27,6 +27,7 @@ import {
   GAMES_CATALOG,
   MAX_INSTANCE_CAPACITY,
   QUICK_MESSAGES,
+  ROOM_VISIBILITIES,
   SHOP_ITEMS,
   VOLUNTARY_CHALLENGES,
 } from './constants.js';
@@ -70,6 +71,12 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const [joinCode, setJoinCode] = useState('');
   const [selectedGameType, setSelectedGameType] = useState('chess');
   const [isPrivateRoom, setIsPrivateRoom] = useState(false);
+  const [roomModalOpen, setRoomModalOpen] = useState(false);
+  const [roomDraft, setRoomDraft] = useState({ name: '', description: '', visibility: 'public', password: '', minPlayers: 2, maxPlayers: 2, rounds: 1, turnTimeSec: 45, allowInvites: true, allowSpectators: true, deckPairs: 8, minDelayMs: 1800, maxDelayMs: 4200 });
+  const [gameSearch, setGameSearch] = useState('');
+  const [gameCategory, setGameCategory] = useState('all');
+  const [gamePlayerFilter, setGamePlayerFilter] = useState('all');
+  const [matchActionSeq, setMatchActionSeq] = useState(0);
 
   const [friends, setFriends] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
@@ -495,11 +502,12 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                   {activeRoom.members.map((m) => (
                     <span key={m.userId} className="fw-member-chip">
                       {m.userId === activeRoom.hostId ? '👑 ' : ''}{m.displayName}
+                      {m.connected === false ? ' · offline' : m.ready ? ' · ✅ Sẵn sàng' : ' · ⏳ Chưa sẵn sàng'}
                     </span>
                   ))}
                 </div>
 
-                {activeRoom.status === 'waiting' && (
+                {(activeRoom.status === 'waiting' || activeRoom.status === 'configuring' || activeRoom.status === 'ready_check') && (
                   <div className="fw-lobby-controls">
                     <select
                       value={activeRoom.gameType}
@@ -508,6 +516,9 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                     >
                       {GAMES_CATALOG.map((g) => <option key={g.id} value={g.id}>{g.emoji} {g.name}</option>)}
                     </select>
+                    <button type="button" className="fw-btn-ghost sm" onClick={() => clientRef.current?.send({ type: 'set_ready', ready: !(activeRoom.members.find((m) => m.userId === currentUser.id)?.ready) })}>
+                      {activeRoom.members.find((m) => m.userId === currentUser.id)?.ready ? 'Hủy sẵn sàng' : 'Sẵn sàng'}
+                    </button>
                     {activeRoom.hostId === currentUser.id ? (
                       <button type="button" className="fw-btn-primary" onClick={() => clientRef.current?.send({ type: 'start_match' })}>
                         Bắt đầu trận đấu
@@ -515,6 +526,15 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                     ) : (
                       <span>Chờ chủ phòng bắt đầu…</span>
                     )}
+                  </div>
+                )}
+
+                {activeRoom.config && activeRoom.status !== 'playing' && (
+                  <div className="fw-room-config-summary">
+                    <span>Hiển thị: {activeRoom.visibility}</span>
+                    <span>Số người: {activeRoom.minPlayers}–{activeRoom.maxPlayers}</span>
+                    <span>Số vòng: {activeRoom.config.rounds || 1}</span>
+                    <span>Thời gian lượt: {activeRoom.config.turnTimeSec || 45}s</span>
                   </div>
                 )}
 
@@ -530,11 +550,14 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
 
                 {activeRoom.status === 'finished' && (
                   <div className="fw-post-match">
-                    {activeRoom.hostId === currentUser.id && (
-                      <button type="button" className="fw-btn-primary" onClick={() => clientRef.current?.send({ type: 'start_match' })}>
-                        Chơi lại
-                      </button>
-                    )}
+                    <div className="fw-match-points">
+                      {activeRoom.members.map((m) => (
+                        <span key={m.userId} className="fw-member-chip">{m.displayName}: {activeRoom.matchPoints?.[m.userId] || 0} MP</span>
+                      ))}
+                    </div>
+                    <button type="button" className="fw-btn-primary" onClick={() => clientRef.current?.send({ type: 'vote_rematch' })}>
+                      Chơi lại ({activeRoom.rematchVotes?.length || 0}/{activeRoom.members.length})
+                    </button>
                     <button type="button" className="fw-btn-ghost" onClick={() => setPanel('fitness')}>
                       <Dumbbell size={15} /> Thử thách Fitness tự nguyện (bỏ qua thoải mái)
                     </button>
@@ -552,37 +575,99 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                     <select value={selectedGameType} onChange={(e) => setSelectedGameType(e.target.value)}>
                       {GAMES_CATALOG.map((g) => <option key={g.id} value={g.id}>{g.emoji} {g.name}</option>)}
                     </select>
-                    <label className="fw-checkbox">
-                      <input type="checkbox" checked={isPrivateRoom} onChange={(e) => setIsPrivateRoom(e.target.checked)} />
-                      <Lock size={12} /> Riêng tư
-                    </label>
                     <button
                       type="button"
                       className="fw-btn-primary"
-                      onClick={() => clientRef.current?.send({ type: 'create_room', gameType: selectedGameType, isPrivate: isPrivateRoom })}
+                      onClick={() => {
+                        const def = GAMES_CATALOG.find((g) => g.id === selectedGameType) || GAMES_CATALOG[0];
+                        setRoomDraft((draft) => ({ ...draft, minPlayers: def.minPlayers, maxPlayers: def.maxPlayers, name: '', description: '', visibility: 'public', password: '' }));
+                        setRoomModalOpen(true);
+                      }}
                     >
-                      Tạo phòng
+                      Tạo phòng nâng cao
                     </button>
                   </div>
                 </div>
 
+                <div className="fw-discovery-bar">
+                  <input value={gameSearch} onChange={(e) => setGameSearch(e.target.value)} placeholder="Tìm game…" aria-label="Tìm game" />
+                  <select value={gameCategory} onChange={(e) => setGameCategory(e.target.value)} aria-label="Thể loại">
+                    <option value="all">Tất cả thể loại</option>
+                    <option value="board">Board</option>
+                    <option value="card">Card</option>
+                    <option value="mini">Mini</option>
+                  </select>
+                  <select value={gamePlayerFilter} onChange={(e) => setGamePlayerFilter(e.target.value)} aria-label="Số người">
+                    <option value="all">Mọi số người</option>
+                    <option value="2">2 người</option>
+                    <option value="4">Tới 4 người</option>
+                    <option value="6">Tới 6 người</option>
+                  </select>
+                </div>
+
                 <div className="fw-game-catalog">
-                  {GAMES_CATALOG.map((g) => (
+                  {GAMES_CATALOG.filter((g) => {
+                    if (gameSearch && !`${g.name} ${g.desc}`.toLowerCase().includes(gameSearch.toLowerCase())) return false;
+                    if (gameCategory !== 'all' && g.category !== gameCategory) return false;
+                    if (gamePlayerFilter !== 'all' && g.maxPlayers < Number(gamePlayerFilter)) return false;
+                    return true;
+                  }).map((g) => (
                     <article key={g.id} className="fw-game-card">
                       <div className="fw-game-emoji">{g.emoji}</div>
                       <h3>{g.name}</h3>
-                      <small>{g.players} · {g.category}</small>
+                      <small>{g.players} · {g.category} · {g.duration}</small>
                       <p>{g.desc}</p>
+                      <div className="fw-game-meta"><span>Độ khó: {g.difficulty}</span><span>Multiplayer server</span></div>
                       <button
                         type="button"
                         className="fw-btn-primary sm"
-                        onClick={() => clientRef.current?.send({ type: 'create_room', gameType: g.id, isPrivate: false })}
+                        onClick={() => {
+                          setSelectedGameType(g.id);
+                          setRoomDraft((draft) => ({ ...draft, minPlayers: g.minPlayers, maxPlayers: g.maxPlayers, name: '', description: '', visibility: 'public', password: '' }));
+                          setRoomModalOpen(true);
+                        }}
                       >
                         Tạo phòng chơi
                       </button>
                     </article>
                   ))}
                 </div>
+
+                {roomModalOpen && (() => {
+                  const def = GAMES_CATALOG.find((g) => g.id === selectedGameType) || GAMES_CATALOG[0];
+                  return (
+                    <div className="fw-modal-backdrop" role="dialog" aria-modal="true" aria-label="Tạo phòng nâng cao">
+                      <div className="fw-room-modal">
+                        <div className="fw-room-modal-head">
+                          <div><h3>Tạo phòng · {def.emoji} {def.name}</h3><small>Điều chỉnh theo luật game. Giới hạn server: {def.minPlayers}–{def.maxPlayers} người.</small></div>
+                          <button type="button" className="fw-icon-btn" onClick={() => setRoomModalOpen(false)} aria-label="Đóng">×</button>
+                        </div>
+                        <div className="fw-room-form-grid">
+                          <label>Tên phòng<input value={roomDraft.name} onChange={(e) => setRoomDraft({ ...roomDraft, name: e.target.value })} maxLength={60} placeholder={`${def.name} vui vẻ`} /></label>
+                          <label>Mô tả<input value={roomDraft.description} onChange={(e) => setRoomDraft({ ...roomDraft, description: e.target.value })} maxLength={120} placeholder="Chơi vui, fair play…" /></label>
+                          <label>Hiển thị<select value={roomDraft.visibility} onChange={(e) => setRoomDraft({ ...roomDraft, visibility: e.target.value })}>{ROOM_VISIBILITIES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
+                          {['private', 'invite'].includes(roomDraft.visibility) && <label>Mật khẩu<input value={roomDraft.password} onChange={(e) => setRoomDraft({ ...roomDraft, password: e.target.value })} maxLength={32} placeholder="Tùy chọn" /></label>}
+                          <label>Số người tối đa<input type="number" min={def.minPlayers} max={def.maxPlayers} value={roomDraft.maxPlayers} onChange={(e) => setRoomDraft({ ...roomDraft, maxPlayers: Math.max(def.minPlayers, Math.min(def.maxPlayers, Number(e.target.value) || def.minPlayers)) })} /></label>
+                          {def.id !== 'chess' && def.id !== 'checkers' && <label>Số vòng<input type="number" min={1} max={5} value={roomDraft.rounds} onChange={(e) => setRoomDraft({ ...roomDraft, rounds: Number(e.target.value) || 1 })} /></label>}
+                          {def.id !== 'reaction-test' && <label>Thời gian mỗi lượt (giây)<input type="number" min={10} max={180} value={roomDraft.turnTimeSec} onChange={(e) => setRoomDraft({ ...roomDraft, turnTimeSec: Number(e.target.value) || 45 })} /></label>}
+                          {def.id === 'memory-card' && <label>Số cặp bài<input type="number" min={4} max={8} value={roomDraft.deckPairs} onChange={(e) => setRoomDraft({ ...roomDraft, deckPairs: Number(e.target.value) || 8 })} /></label>}
+                          {def.id === 'reaction-test' && <><label>Độ trễ tối thiểu (ms)<input type="number" min={600} max={5000} value={roomDraft.minDelayMs} onChange={(e) => setRoomDraft({ ...roomDraft, minDelayMs: Number(e.target.value) || 1800 })} /></label><label>Độ trễ tối đa (ms)<input type="number" min={800} max={8000} value={roomDraft.maxDelayMs} onChange={(e) => setRoomDraft({ ...roomDraft, maxDelayMs: Number(e.target.value) || 4200 })} /></label></>}
+                        </div>
+                        <div className="fw-room-modal-flags">
+                          <label className="fw-checkbox"><input type="checkbox" checked={roomDraft.allowInvites} onChange={(e) => setRoomDraft({ ...roomDraft, allowInvites: e.target.checked })} /> Cho phép mời bạn bè</label>
+                          <label className="fw-checkbox"><input type="checkbox" checked={roomDraft.allowSpectators} onChange={(e) => setRoomDraft({ ...roomDraft, allowSpectators: e.target.checked })} /> Cho phép xem trận</label>
+                        </div>
+                        <div className="fw-room-modal-foot">
+                          <button type="button" className="fw-btn-primary" onClick={() => {
+                            clientRef.current?.send({ type: 'create_room', gameType: selectedGameType, name: roomDraft.name, isPrivate: roomDraft.visibility !== 'public', config: { ...roomDraft, maxPlayers: Math.min(def.maxPlayers, Math.max(def.minPlayers, roomDraft.maxPlayers)), minPlayers: def.minPlayers } });
+                            setRoomModalOpen(false);
+                          }}>Tạo phòng</button>
+                          <button type="button" className="fw-btn-ghost" onClick={() => setRoomModalOpen(false)}>Hủy</button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="fw-rooms-section">
                   <div className="fw-rooms-head">

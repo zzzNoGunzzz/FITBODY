@@ -138,6 +138,55 @@ test('RoomManager transfers host automatically when host disconnects', () => {
   assert.equal(left.room.hostId, 'g');
 });
 
+test('RoomManager validates visibility, readiness, duplicate actions and rematch votes', () => {
+  const rm = new RoomManager();
+  const host = { userId: 'h', displayName: 'Host', avatar: {} };
+  const guest = { userId: 'g', displayName: 'Guest', avatar: {} };
+  const room = rm.createRoom({ hostUser: host, gameType: 'tic-tac-toe', config: { visibility: 'private', password: '1234', maxPlayers: 2 } });
+  assert.equal(room.visibility, 'private');
+  assert.equal(room.config.hasPassword, true);
+  assert.equal(rm.joinRoom(room.id, guest, { password: 'wrong' }).ok, false);
+  assert.equal(rm.joinRoom(room.id, guest, { password: '1234' }).ok, true);
+  assert.equal(rm.startMatch('h').ok, false); // guest not ready yet
+  assert.equal(rm.setReady('g', true).ok, true);
+  const started = rm.startMatch('h');
+  assert.equal(started.ok, true);
+  assert.equal(started.room.status, 'playing');
+  assert.equal(rm.updateConfig('h', { maxPlayers: 2 }).ok, false); // locked during match
+  assert.equal(rm.submitAction('h', { actionId: 'same', index: 0 }).ok, true);
+  assert.equal(rm.submitAction('h', { actionId: 'same', index: 0 }).duplicate, true);
+  assert.equal(rm.submitAction('g', { actionId: 'g1', index: 3 }).ok, true);
+  assert.equal(rm.submitAction('h', { actionId: 'h2', index: 1 }).ok, true);
+  assert.equal(rm.submitAction('g', { actionId: 'g2', index: 4 }).ok, true);
+  const finished = rm.submitAction('h', { actionId: 'h3', index: 2 });
+  assert.equal(finished.finished, true);
+  assert.ok(finished.room.matchPoints.h > finished.room.matchPoints.g);
+  const vote = rm.voteRematch('g');
+  assert.equal(vote.ok, true);
+  assert.equal(vote.rematchStarted, false);
+  const rematch = rm.voteRematch('h');
+  assert.equal(rematch.rematchStarted, true);
+  assert.equal(rematch.room.status, 'waiting');
+});
+
+test('Checkers enforces mandatory captures and multi-capture continuation', () => {
+  const state = createGameState('checkers', ['r', 'b'], { forcedCapture: true });
+  state.board = Array.from({ length: 8 }, () => Array(8).fill(null));
+  state.board[7][0] = { color: 'r', king: false };
+  state.board[6][1] = { color: 'b', king: false };
+  // Player r has a capture from 7,0 -> 5,2; simple step must be rejected.
+  assert.equal(applyGameAction(state, 'r', { fromR: 7, fromC: 0, toR: 6, toC: 1 }).ok, false);
+  const jump = applyGameAction(state, 'r', { fromR: 7, fromC: 0, toR: 5, toC: 2 });
+  assert.equal(jump.ok, true);
+  assert.equal(jump.finished, true);
+});
+
+test('Memory Card config trims deck size and exposes only revealed cards', () => {
+  const mem = createGameState('memory-card', ['a', 'b'], { deckPairs: 4 });
+  assert.equal(mem.deck.length, 8);
+  assert.equal(serializeGameState(mem).cards.every((card) => card.symbol === null), true);
+});
+
 // ---------------------------------------------------------------------------
 // 5. Real 2-client WebSocket Multiplayer Integration Test
 // ---------------------------------------------------------------------------
@@ -201,6 +250,10 @@ test('Real WebSocket server rejects unauth, syncs 2 clients, rooms, and chess mo
   const joinedRoomP = waitForMessage(wsB, (m) => m.type === 'room_state' && m.room?.id === room.id);
   wsB.send(JSON.stringify({ type: 'join_room', roomId: room.id }));
   await joinedRoomP;
+
+  const readyP = waitForMessage(wsA, (m) => m.type === 'room_state' && m.room?.members?.find((member) => member.userId === 'user-b')?.ready === true);
+  wsB.send(JSON.stringify({ type: 'set_ready', ready: true }));
+  await readyP;
 
   const startedP = waitForMessage(wsB, (m) => m.type === 'room_state' && m.room?.status === 'playing');
   wsA.send(JSON.stringify({ type: 'start_match' }));

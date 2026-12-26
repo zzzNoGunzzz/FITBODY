@@ -14,29 +14,59 @@ function isWebGLAvailable() {
 
 function buildCuteWorld(scene, quality = 'medium') {
   const shadows = quality === 'high';
-  // Sky & warm cozy daylight
-  scene.background = new THREE.Color('#bae6fd');
-  scene.fog = new THREE.Fog('#dbeafe', 42, 105);
+  // Cute 3D chibi world: layered sky, soft lighting and instanced foliage.
+  scene.background = new THREE.Color(quality === 'low' ? '#c7ecff' : '#93d8ff');
+  scene.fog = new THREE.Fog(quality === 'low' ? '#e0f2fe' : '#dbeafe', 38, 112);
 
-  const hemi = new THREE.HemisphereLight('#ffffff', '#86efac', 1.1);
+  const hemi = new THREE.HemisphereLight('#ffffff', '#86efac', quality === 'low' ? 0.9 : 1.2);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight('#fff7ed', 1.15);
-  sun.position.set(22, 34, 18);
+  const sun = new THREE.DirectionalLight('#fff7ed', quality === 'high' ? 1.45 : 1.25);
+  sun.position.set(24, 36, 20);
   sun.castShadow = shadows;
   if (shadows) {
     sun.shadow.mapSize.width = 1024;
     sun.shadow.mapSize.height = 1024;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.camera.left = -45;
+    sun.shadow.camera.right = 45;
+    sun.shadow.camera.top = 45;
+    sun.shadow.camera.bottom = -45;
   }
   scene.add(sun);
+  scene.userData = { sun, hemi, quality }; 
 
-  // Soft grassy plaza island
+  // Soft grassy plaza island with layered shoreline.
   const ground = new THREE.Mesh(
     new THREE.CylinderGeometry(52, 54, 1.2, 48),
-    new THREE.MeshStandardMaterial({ color: '#86efac', roughness: 0.92 }),
+    new THREE.MeshStandardMaterial({ color: '#7fe7a8', roughness: 0.94 }),
   );
   ground.position.y = -0.6;
   ground.receiveShadow = true;
   scene.add(ground);
+  const shoreline = new THREE.Mesh(
+    new THREE.TorusGeometry(54, 0.8, 10, 64),
+    new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.85 }),
+  );
+  shoreline.rotation.x = Math.PI / 2;
+  shoreline.position.y = -0.28;
+  scene.add(shoreline);
+
+  // Small reflective pond and stepping stones behind the plaza.
+  const pond = new THREE.Mesh(
+    new THREE.CircleGeometry(6.5, 32),
+    new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.18, metalness: 0.08, transparent: true, opacity: 0.82 }),
+  );
+  pond.rotation.x = -Math.PI / 2;
+  pond.position.set(29, 0.03, -3);
+  scene.add(pond);
+  for (let i = 0; i < 4; i += 1) {
+    const stone = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.85, 1.0, 0.12, 10),
+      new THREE.MeshStandardMaterial({ color: i % 2 ? '#fde68a' : '#fbcfe8', roughness: 0.7 }),
+    );
+    stone.position.set(25.5 + i * 2.1, 0.12, -3 + Math.sin(i) * 0.7);
+    scene.add(stone);
+  }
 
   // Central tiled stone circle
   const plazaTile = new THREE.Mesh(
@@ -170,26 +200,73 @@ function buildCuteWorld(scene, quality = 'medium') {
   lbGroup.add(lbTop);
   scene.add(lbGroup);
 
-  // Cute stylized rounded trees around the plaza perimeter
+  // Cute stylized rounded trees using instanced foliage for performance.
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.9 });
   const leafPalette = ['#4ade80', '#22c55e', '#f9a8d4', '#86efac'];
-  const treeCount = quality === 'low' ? 10 : 20;
+  const treeCount = quality === 'low' ? 12 : quality === 'medium' ? 20 : 28;
+  const treePositions = [];
   for (let i = 0; i < treeCount; i += 1) {
     const angle = (i / treeCount) * Math.PI * 2;
     const dist = 28 + (i % 3) * 5.5;
-    const tx = Math.cos(angle) * dist;
-    const tz = Math.sin(angle) * dist;
-    const tree = new THREE.Group();
-    tree.position.set(tx, 0, tz);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.46, 2.2, 8), trunkMat);
-    trunk.position.y = 1.1;
-    const crown = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.75 + (i % 2) * 0.4, 1),
-      new THREE.MeshStandardMaterial({ color: leafPalette[i % leafPalette.length], roughness: 0.78 }),
+    treePositions.push({ x: Math.cos(angle) * dist, z: Math.sin(angle) * dist, scale: 1 + (i % 3) * 0.12 });
+  }
+  const trunkInstances = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.46, 2.2, 8), trunkMat, treeCount);
+  const leafInstances = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.75, 1), new THREE.MeshStandardMaterial({ color: '#34d399', roughness: 0.78 }), treeCount);
+  const dummy = new THREE.Object3D();
+  treePositions.forEach((treePos, index) => {
+    dummy.position.set(treePos.x, 1.1, treePos.z);
+    dummy.rotation.set(0, index * 0.7, 0);
+    dummy.scale.setScalar(treePos.scale);
+    dummy.updateMatrix();
+    trunkInstances.setMatrixAt(index, dummy.matrix);
+    dummy.position.set(treePos.x, 3.1 * treePos.scale, treePos.z);
+    dummy.scale.setScalar(treePos.scale * (0.92 + (index % 3) * 0.08));
+    dummy.updateMatrix();
+    leafInstances.setMatrixAt(index, dummy.matrix);
+  });
+  trunkInstances.castShadow = shadows;
+  leafInstances.castShadow = shadows;
+  trunkInstances.receiveShadow = true;
+  leafInstances.receiveShadow = true;
+  scene.add(trunkInstances, leafInstances);
+
+  // Cute flower patches and low decorative rocks around the plaza.
+  const flowerCount = quality === 'low' ? 24 : 48;
+  const flowerGeo = new THREE.SphereGeometry(0.22, 8, 6);
+  const flowerInstances = new THREE.InstancedMesh(flowerGeo, new THREE.MeshStandardMaterial({ color: '#f472b6', roughness: 0.6 }), flowerCount);
+  for (let i = 0; i < flowerCount; i += 1) {
+    const angle = (i / flowerCount) * Math.PI * 2;
+    const dist = 13 + (i % 4) * 7;
+    dummy.position.set(Math.cos(angle) * dist, 0.18, Math.sin(angle) * dist);
+    dummy.scale.setScalar(0.7 + (i % 3) * 0.25);
+    dummy.updateMatrix();
+    flowerInstances.setMatrixAt(i, dummy.matrix);
+  }
+  scene.add(flowerInstances);
+
+  // Strings of festival lanterns over the central plaza.
+  const lanternPositions = [[-8, 5.2, 2], [0, 6.0, 1], [8, 5.2, 2], [-6, 5.6, -7], [6, 5.6, -7]];
+  lanternPositions.forEach(([x, y, z], index) => {
+    const lantern = new THREE.Mesh(
+      new THREE.SphereGeometry(0.34, 12, 10),
+      new THREE.MeshStandardMaterial({ color: index % 2 ? '#fde047' : '#f9a8d4', emissive: index % 2 ? '#ca8a04' : '#db2777', emissiveIntensity: 0.35 }),
     );
-    crown.position.y = 3.1;
-    tree.add(trunk, crown);
-    scene.add(tree);
+    lantern.position.set(x, y, z);
+    scene.add(lantern);
+  });
+
+  // Rounded benches and planters for social-lounge feel.
+  const benchMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.78 });
+  for (const [x, z, rot] of [[-5, 7, 0.3], [5, 7, -0.3], [-10, -3, 1.2], [10, -3, -1.2]]) {
+    const bench = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.28, 0.72), benchMat);
+    seat.position.y = 0.62;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 0.18), benchMat);
+    back.position.set(0, 1.02, -0.34);
+    bench.add(seat, back);
+    bench.position.set(x, 0, z);
+    bench.rotation.y = rot;
+    scene.add(bench);
   }
 
   // Fluffy floating clouds
@@ -235,6 +312,9 @@ function FitWorldScene({
   const keysRef = useRef(new Set());
   const localPosRef = useRef({ x: 0, y: 0, z: 6, vy: 0, rotY: Math.PI, anim: 'idle' });
   const cameraYawRef = useRef(0);
+  const cameraPitchRef = useRef(0.32);
+  const cameraDistanceRef = useRef(11.5);
+  const wheelCleanupRef = useRef(null);
   const remoteMapRef = useRef(remotePlayers);
   const onMoveRef = useRef(onMove);
   const onInteractRef = useRef(onInteract);
@@ -334,20 +414,31 @@ function FitWorldScene({
     // Mouse / touch camera orbit
     let dragging = false;
     let lastX = 0;
+    let lastY = 0;
     const onPointerDown = (e) => {
       dragging = true;
       lastX = e.clientX;
+      lastY = e.clientY;
     };
     const onPointerMove = (e) => {
       if (!dragging) return;
       const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
       lastX = e.clientX;
+      lastY = e.clientY;
       cameraYawRef.current -= dx * 0.0065;
+      cameraPitchRef.current = Math.max(-0.05, Math.min(0.85, cameraPitchRef.current + dy * 0.004));
     };
     const onPointerUp = () => { dragging = false; };
+    const onWheel = (e) => {
+      e.preventDefault();
+      cameraDistanceRef.current = Math.max(7, Math.min(18, cameraDistanceRef.current + e.deltaY * 0.012));
+    };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    wheelCleanupRef.current = () => renderer.domElement.removeEventListener('wheel', onWheel);
 
     // Keyboard controls
     const onKeyDown = (e) => {
@@ -509,13 +600,20 @@ function FitWorldScene({
         if (c.position.x > 55) c.position.x = -55;
       });
 
-      // Smooth 3rd-person camera follow
-      const camDist = 11.5;
+      // Smooth 3rd-person camera follow with pitch zoom and soft bounds.
+      const camDist = cameraDistanceRef.current;
+      const camHeight = 5.6 + cameraPitchRef.current * 5.2;
       const desiredCam = new THREE.Vector3(
         lp.x + Math.sin(cameraYawRef.current) * camDist,
-        lp.y + 6.8,
+        Math.max(2.4, lp.y + camHeight),
         lp.z + Math.cos(cameraYawRef.current) * camDist,
       );
+      const maxCamRadius = 50;
+      const camRadius = Math.hypot(desiredCam.x, desiredCam.z);
+      if (camRadius > maxCamRadius) {
+        desiredCam.x *= maxCamRadius / camRadius;
+        desiredCam.z *= maxCamRadius / camRadius;
+      }
       camera.position.lerp(desiredCam, 0.14);
       camera.lookAt(lp.x, lp.y + 1.5, lp.z);
 
@@ -532,6 +630,8 @@ function FitWorldScene({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      wheelCleanupRef.current?.();
+      wheelCleanupRef.current = null;
       for (const entry of avatarMeshes.values()) {
         scene.remove(entry.mesh);
         disposeAvatar(entry.mesh);

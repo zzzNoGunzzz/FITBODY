@@ -10,6 +10,7 @@ import { tokenHash } from '../security.js';
 import {
   CHAT_RATE_LIMIT_MS,
   DEFAULT_AVATAR,
+  computeMatchPoints,
   MAX_INSTANCE_CAPACITY,
   MAX_MOVE_SPEED,
   VALID_ANIMATIONS,
@@ -86,7 +87,7 @@ async function defaultPersistMatch(room, game) {
         game.type,
         game.winnerId || null,
         game.outcome || 'completed',
-        JSON.stringify({ winnerId: game.winnerId || null, outcome: game.outcome || 'completed' }),
+        JSON.stringify({ winnerId: game.winnerId || null, outcome: game.outcome || 'completed', matchPoints: computeMatchPoints({ gameType: game.type, winnerId: game.winnerId || null, playerIds: room.members.map((m) => m.userId), outcome: game.outcome || 'completed', rounds: room.config?.rounds || 1 }) }),
         game.startedAt || Date.now(),
         game.endedAt || Date.now(),
       ],
@@ -95,12 +96,13 @@ async function defaultPersistMatch(room, game) {
       const m = room.members[i];
       const isWinner = game.winnerId && game.winnerId === m.userId;
       const outcome = !game.winnerId ? 'draw' : isWinner ? 'win' : 'loss';
-      const xpGain = isWinner ? 30 : 12;
+      const matchPoints = computeMatchPoints({ gameType: game.type, winnerId: game.winnerId || null, playerIds: room.members.map((member) => member.userId), outcome: game.outcome || 'completed', rounds: room.config?.rounds || 1 });
+      const xpGain = matchPoints[m.userId] || (isWinner ? 30 : 12);
       await pool.query(
         `INSERT INTO fw_match_players (match_id, user_id, seat, score, outcome)
          VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (match_id, user_id) DO NOTHING`,
-        [room.matchId, m.userId, i, game.scores?.[m.userId] ?? (isWinner ? 1 : 0), outcome],
+        [room.matchId, m.userId, i, game.scores?.[m.userId] ?? matchPoints[m.userId] ?? (isWinner ? 1 : 0), outcome],
       );
       await pool.query(
         `UPDATE fw_profiles
@@ -122,7 +124,11 @@ export function attachFitWorldRealtime(httpServer, options = {}) {
 
   const instanceManager = new InstanceManager(maxCapacity);
   const clients = new Map(); // userId -> { ws, user, lastChatAt, lastMoveAt, blockedIds: Set }
-  const roomManager = new RoomManager({ onMatchFinished: persistMatch });
+  const roomManager = new RoomManager({ onMatchFinished: persistMatch, onRoomChanged: (room) => {
+    if (room && !roomManager.rooms.has(room.id)) return;
+    broadcastToRoom(room, { type: 'room_state', room: roomManager.serializeRoom(room) });
+    broadcastRoomsList();
+  } });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 
@@ -374,6 +380,7 @@ export function attachFitWorldRealtime(httpServer, options = {}) {
           name: msg.name,
           isPrivate: Boolean(msg.isPrivate),
           zoneId: msg.zoneId || 'game-center',
+          config: msg.config || msg.settings || {},
         });
         sendJson(client.ws, { type: 'room_state', room });
         broadcastRoomsList();
@@ -381,7 +388,40 @@ export function attachFitWorldRealtime(httpServer, options = {}) {
       }
 
       case 'join_room': {
-        const result = roomManager.joinRoom(msg.roomId, client.user);
+        const result = roomManager.joinRoom(msg.roomId, client.user, { password: msg.password || '' });
+        if (!result.ok) return sendJson(client.ws, { type: 'error', error: result.error });
+        broadcastToRoom(result.room, { type: 'room_state', room: result.room });
+        broadcastRoomsList();
+        return;
+      }
+
+      case 'update_room_config': {
+        const result = roomManager.updateConfig(uid, msg.config || msg.settings || {});
+        if (!result.ok) return sendJson(client.ws, { type: 'error', error: result.error });
+        broadcastToRoom(result.room, { type: 'room_state', room: result.room });
+        broadcastRoomsList();
+        return;
+      }
+
+      case 'kick_member': {
+        const result = roomManager.kickMember(uid, String(msg.targetUserId || ''));
+        if (!result.ok) return sendJson(client.ws, { type: 'error', error: result.error });
+        const target = clients.get(result.kickedUserId);
+        if (target) sendJson(target.ws, { type: 'room_state', room: null, kicked: true });
+        broadcastToRoom(result.room, { type: 'room_state', room: result.room });
+        broadcastRoomsList();
+        return;
+      }
+
+      case 'transfer_host': {
+        const result = roomManager.transferHost(uid, String(msg.targetUserId || ''));
+        if (!result.ok) return sendJson(client.ws, { type: 'error', error: result.error });
+        broadcastToRoom(result.room, { type: 'room_state', room: result.room });
+        return;
+      }
+
+      case 'vote_rematch': {
+        const result = roomManager.voteRematch(uid);
         if (!result.ok) return sendJson(client.ws, { type: 'error', error: result.error });
         broadcastToRoom(result.room, { type: 'room_state', room: result.room });
         broadcastRoomsList();
@@ -450,7 +490,9 @@ export function attachFitWorldRealtime(httpServer, options = {}) {
       case 'game_action': {
         const result = roomManager.submitAction(uid, msg.action);
         if (!result.ok) return sendJson(client.ws, { type: 'error', error: result.error });
-        broadcastToRoom(result.room, { type: 'room_state', room: result.room });
+        if (!result.duplicate) {
+          broadcastToRoom(result.room, { type: 'room_state', room: result.room });
+        }
         if (result.finished) {
           broadcastRoomsList();
         }
@@ -471,9 +513,18 @@ export function attachFitWorldRealtime(httpServer, options = {}) {
     if (leftInst) {
       broadcastToInstance(leftInst.instanceId, { type: 'player_left', userId: uid });
     }
-    const leftRoom = roomManager.leaveRoom(uid);
-    if (leftRoom && !leftRoom.closed && leftRoom.room) {
-      broadcastToRoom(leftRoom.room, { type: 'room_state', room: leftRoom.room });
+    const pendingRoom = roomManager.markDisconnected(uid);
+    if (pendingRoom?.immediate) {
+      if (pendingRoom.immediate.closed) {
+        for (const member of pendingRoom.room.members) {
+          const target = clients.get(member.userId);
+          if (target) sendJson(target.ws, { type: 'room_state', room: null });
+        }
+      } else if (pendingRoom.immediate.room) {
+        broadcastToRoom(pendingRoom.immediate.room, { type: 'room_state', room: pendingRoom.immediate.room });
+      }
+    } else if (pendingRoom?.room) {
+      broadcastToRoom(pendingRoom.room, { type: 'room_state', room: roomManager.serializeRoom(pendingRoom.room) });
     }
     broadcastRoomsList();
     broadcastPresence();
