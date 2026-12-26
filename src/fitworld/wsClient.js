@@ -1,8 +1,5 @@
-// Real WebSocket client for FitWorld multiplayer.
-// - Connects to `VITE_FITWORLD_WS_URL` (for separate realtime host in production)
-//   or same-origin `/ws` (proxied locally via Vite to port 3000).
-// - Handles automatic exponential-backoff reconnection and ping heartbeat.
-// - NEVER fabricates fake players or fake server responses.
+// Real WebSocket client for local FitWorld multiplayer and REST fallback for serverless deployments.
+import { apiRequest } from '../api.js';
 
 export function getFitWorldWsUrl() {
   const override = import.meta?.env?.VITE_FITWORLD_WS_URL;
@@ -10,6 +7,14 @@ export function getFitWorldWsUrl() {
   if (typeof window === 'undefined') return 'ws://127.0.0.1:3000/ws';
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}/ws`;
+}
+
+export function shouldUseFitWorldRestFallback() {
+  if (typeof window === 'undefined') return false;
+  const override = import.meta?.env?.VITE_FITWORLD_WS_URL;
+  if (override) return false;
+  const host = window.location.hostname;
+  return host !== '127.0.0.1' && host !== 'localhost';
 }
 
 export class FitWorldClient {
@@ -20,7 +25,7 @@ export class FitWorldClient {
     this.heartbeatTimer = null;
     this.attempts = 0;
     this.manualClose = false;
-    this.status = 'disconnected'; // disconnected | connecting | connected | unauthorized | error
+    this.status = 'disconnected';
   }
 
   on(event, handler) {
@@ -43,9 +48,7 @@ export class FitWorldClient {
   }
 
   connect() {
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
-      return;
-    }
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
     this.manualClose = false;
     clearTimeout(this.reconnectTimer);
     this.#setStatus('connecting');
@@ -64,28 +67,20 @@ export class FitWorldClient {
       this.attempts = 0;
       this.#setStatus('connected');
       clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = setInterval(() => {
-        this.send({ type: 'ping' });
-      }, 20000);
+      this.heartbeatTimer = setInterval(() => this.send({ type: 'ping' }), 20000);
     };
 
     socket.onmessage = (event) => {
       let msg;
-      try {
-        msg = JSON.parse(String(event.data));
-      } catch {
-        return;
-      }
-      if (msg && msg.type) {
+      try { msg = JSON.parse(String(event.data)); } catch { return; }
+      if (msg?.type) {
         this.#emit(msg.type, msg);
         this.#emit('message', msg);
       }
     };
 
     socket.onerror = () => {
-      if (this.status !== 'connected') {
-        this.#setStatus('error');
-      }
+      if (this.status !== 'connected') this.#setStatus('error');
     };
 
     socket.onclose = (event) => {
@@ -109,9 +104,7 @@ export class FitWorldClient {
     const delay = Math.min(12000, 1000 * (2 ** Math.min(this.attempts, 4)));
     this.attempts += 1;
     clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = setTimeout(() => {
-      this.connect();
-    }, delay);
+    this.reconnectTimer = setTimeout(() => this.connect(), delay);
   }
 
   send(payload) {
@@ -128,6 +121,145 @@ export class FitWorldClient {
       try { this.ws.close(1000, 'client-exit'); } catch { /* ignore */ }
       this.ws = null;
     }
+    this.#setStatus('disconnected');
+  }
+}
+
+export class FitWorldRestClient {
+  constructor(currentUser) {
+    this.currentUser = currentUser;
+    this.listeners = new Map();
+    this.status = 'disconnected';
+    this.zoneId = 'plaza';
+    this.instanceId = 'plaza-1';
+    this.pollTimer = null;
+    this.manualClose = false;
+    this.seenEvents = new Set();
+  }
+
+  on(event, handler) {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+    this.listeners.get(event).add(handler);
+    return () => this.listeners.get(event)?.delete(handler);
+  }
+
+  #emit(event, payload) {
+    for (const handler of this.listeners.get(event) || []) {
+      try { handler(payload); } catch (error) { console.error('[FitWorldRestClient]', error); }
+    }
+  }
+
+  #setStatus(status) {
+    this.status = status;
+    this.#emit('status', status);
+  }
+
+  async #heartbeat(state = {}) {
+    return apiRequest('/fitworld/presence/heartbeat', {
+      method: 'POST',
+      body: { zoneId: this.zoneId, state },
+    });
+  }
+
+  async #poll() {
+    if (this.manualClose) return;
+    try {
+      await this.#heartbeat();
+      const state = await apiRequest(`/fitworld/presence/state?zoneId=${encodeURIComponent(this.zoneId)}`);
+      const players = (state.players || []).filter((player) => player.userId !== this.currentUser?.id);
+      this.#emit('zone_joined', {
+        zoneId: this.zoneId,
+        instanceId: this.instanceId,
+        playerCount: players.length + 1,
+        maxCapacity: 50,
+        players,
+      });
+      this.#emit('presence', { totalOnline: (state.players || []).length });
+      this.#emit('online_list', { players: state.players || [] });
+
+      for (const event of state.events || []) {
+        if (this.seenEvents.has(event.id)) continue;
+        this.seenEvents.add(event.id);
+        const player = (state.players || []).find((item) => item.userId === event.userId);
+        if (event.eventType === 'chat') {
+          this.#emit('chat_message', {
+            userId: event.userId,
+            displayName: player?.displayName || 'Người chơi',
+            text: event.payload?.text || '',
+            scope: 'zone',
+          });
+        }
+        if (event.eventType === 'emote') {
+          this.#emit('player_emote', { userId: event.userId, emote: event.payload?.text || '' });
+        }
+      }
+    } catch {
+      this.#setStatus('error');
+    }
+  }
+
+  connect() {
+    if (!this.manualClose && this.pollTimer) return;
+    this.manualClose = false;
+    this.#setStatus('connecting');
+    this.#heartbeat().then((result) => {
+      this.instanceId = result.instanceId || this.instanceId;
+      this.#setStatus('connected');
+      this.#emit('welcome', {
+        self: {
+          userId: this.currentUser?.id,
+          displayName: this.currentUser?.name,
+          avatar: {},
+          xp: 0,
+          level: 1,
+        },
+      });
+      this.#poll();
+      this.pollTimer = setInterval(() => this.#poll(), 1500);
+    }).catch(() => this.#setStatus('error'));
+  }
+
+  send(payload) {
+    if (!payload?.type) return false;
+    if (payload.type === 'join_zone') {
+      this.zoneId = String(payload.zoneId || 'plaza');
+      this.#heartbeat().then((result) => {
+        this.instanceId = result.instanceId || this.instanceId;
+        this.#poll();
+      }).catch(() => {});
+      return true;
+    }
+    if (payload.type === 'move') {
+      this.#heartbeat({
+        x: payload.x,
+        y: payload.y,
+        z: payload.z,
+        rotationY: payload.rotationY,
+        animation: payload.animation,
+      }).catch(() => {});
+      return true;
+    }
+    if (payload.type === 'chat') {
+      apiRequest('/fitworld/presence/event', {
+        method: 'POST',
+        body: { eventType: 'chat', text: payload.text },
+      }).catch(() => {});
+      return true;
+    }
+    if (payload.type === 'emote') {
+      apiRequest('/fitworld/presence/event', {
+        method: 'POST',
+        body: { eventType: 'emote', text: payload.emote },
+      }).catch(() => {});
+      return true;
+    }
+    return true;
+  }
+
+  disconnect() {
+    this.manualClose = true;
+    clearInterval(this.pollTimer);
+    this.pollTimer = null;
     this.#setStatus('disconnected');
   }
 }

@@ -18,6 +18,40 @@ import {
 
 const router = Router();
 
+let presenceSchemaPromise = null;
+async function ensurePresenceSchema() {
+  if (!presenceSchemaPromise) {
+    presenceSchemaPromise = pool.query(`
+      CREATE TABLE IF NOT EXISTS fw_presence (
+        user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        zone_id varchar(32) NOT NULL,
+        instance_id varchar(64) NOT NULL,
+        x double precision NOT NULL DEFAULT 0,
+        y double precision NOT NULL DEFAULT 0,
+        z double precision NOT NULL DEFAULT 6,
+        rotation_y double precision NOT NULL DEFAULT 0,
+        animation varchar(32) NOT NULL DEFAULT 'idle',
+        display_name varchar(32) NOT NULL,
+        avatar jsonb NOT NULL DEFAULT '{}'::jsonb,
+        last_seen timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS fw_presence_zone_seen_idx
+        ON fw_presence(zone_id, last_seen DESC);
+      CREATE TABLE IF NOT EXISTS fw_presence_events (
+        id uuid PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        event_type varchar(32) NOT NULL,
+        payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+    `).catch((error) => {
+      presenceSchemaPromise = null;
+      throw error;
+    });
+  }
+  await presenceSchemaPromise;
+}
+
 // Public metadata (safe without login).
 router.get('/meta', (_req, res) => {
   res.json({
@@ -179,6 +213,104 @@ router.post('/players/report', csrfProtection, requireUser, async (req, res, nex
       [randomUUID(), req.user.id, targetUserId, reason, context],
     );
     res.json({ ok: true, message: 'Đã ghi nhận báo cáo để xem xét.' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// REST presence fallback for serverless hosts that cannot accept WebSocket upgrades.
+router.post('/presence/heartbeat', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensurePresenceSchema();
+    const zoneId = FITWORLD_ZONES.some((zone) => zone.id === req.body?.zoneId)
+      ? req.body.zoneId
+      : 'plaza';
+    const meta = FITWORLD_ZONES.find((zone) => zone.id === zoneId) || FITWORLD_ZONES[0];
+    const profile = await pool.query(
+      `SELECT display_name AS "displayName", avatar
+       FROM fw_profiles WHERE user_id = $1`,
+      [req.user.id],
+    );
+    const displayName = sanitizeDisplayName(profile.rows[0]?.displayName || req.user.name);
+    const avatar = sanitizeAvatar(profile.rows[0]?.avatar);
+    const state = req.body?.state && typeof req.body.state === 'object' ? req.body.state : {};
+    const x = Number.isFinite(Number(state.x)) ? Number(state.x) : meta.spawn.x;
+    const y = Number.isFinite(Number(state.y)) ? Number(state.y) : 0;
+    const z = Number.isFinite(Number(state.z)) ? Number(state.z) : meta.spawn.z;
+    const rotationY = Number.isFinite(Number(state.rotationY)) ? Number(state.rotationY) : 0;
+    const animation = String(state.animation || 'idle').slice(0, 32);
+    const instanceId = `${zoneId}-1`;
+
+    await pool.query(
+      `INSERT INTO fw_presence
+        (user_id, zone_id, instance_id, x, y, z, rotation_y, animation, display_name, avatar, last_seen)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, now())
+       ON CONFLICT (user_id) DO UPDATE SET
+        zone_id = EXCLUDED.zone_id,
+        instance_id = EXCLUDED.instance_id,
+        x = EXCLUDED.x,
+        y = EXCLUDED.y,
+        z = EXCLUDED.z,
+        rotation_y = EXCLUDED.rotation_y,
+        animation = EXCLUDED.animation,
+        display_name = EXCLUDED.display_name,
+        avatar = EXCLUDED.avatar,
+        last_seen = now()`,
+      [req.user.id, zoneId, instanceId, x, y, z, rotationY, animation, displayName, JSON.stringify(avatar)],
+    );
+    res.json({ ok: true, instanceId });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/presence/state', requireUser, async (req, res, next) => {
+  try {
+    await ensurePresenceSchema();
+    const zoneId = String(req.query.zoneId || 'plaza');
+    await pool.query(`DELETE FROM fw_presence WHERE last_seen < now() - interval '30 seconds'`);
+    const result = await pool.query(
+      `SELECT user_id AS "userId", zone_id AS "zoneId", instance_id AS "instanceId",
+              x, y, z, rotation_y AS "rotationY", animation,
+              display_name AS "displayName", avatar
+       FROM fw_presence
+       WHERE zone_id = $1 AND last_seen >= now() - interval '30 seconds'
+       ORDER BY last_seen DESC
+       LIMIT 50`,
+      [FITWORLD_ZONES.some((zone) => zone.id === zoneId) ? zoneId : 'plaza'],
+    );
+    const events = await pool.query(
+      `SELECT id, user_id AS "userId", event_type AS "eventType", payload, created_at AS "createdAt"
+       FROM fw_presence_events
+       WHERE created_at >= now() - interval '2 minutes'
+       ORDER BY created_at ASC
+       LIMIT 100`,
+    );
+    res.json({
+      players: result.rows,
+      events: events.rows,
+      serverTime: new Date().toISOString(),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/presence/event', csrfProtection, requireUser, async (req, res, next) => {
+  try {
+    await ensurePresenceSchema();
+    const eventType = String(req.body?.eventType || '');
+    if (!['chat', 'emote'].includes(eventType)) {
+      return res.status(400).json({ error: 'Sự kiện FitWorld không hợp lệ.' });
+    }
+    const text = String(req.body?.text || '').trim().slice(0, 300);
+    if (!text) return res.status(400).json({ error: 'Nội dung trống.' });
+    await pool.query(
+      `INSERT INTO fw_presence_events (id, user_id, event_type, payload)
+       VALUES ($1, $2, $3, $4::jsonb)`,
+      [randomUUID(), req.user.id, eventType, JSON.stringify({ text })],
+    );
+    res.json({ ok: true });
   } catch (error) {
     next(error);
   }

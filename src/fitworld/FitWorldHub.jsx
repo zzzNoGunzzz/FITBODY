@@ -30,7 +30,7 @@ import {
   SHOP_ITEMS,
   VOLUNTARY_CHALLENGES,
 } from './constants.js';
-import { FitWorldClient } from './wsClient.js';
+import { FitWorldClient, FitWorldRestClient, shouldUseFitWorldRestFallback } from './wsClient.js';
 import FitWorldScene from './FitWorldScene.jsx';
 import { ActiveGameBoard } from './games/GameBoards.jsx';
 import './fitworld.css';
@@ -117,7 +117,9 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   // Connect real WebSocket multiplayer client when logged in.
   useEffect(() => {
     if (!currentUser) return undefined;
-    const client = new FitWorldClient();
+    const client = shouldUseFitWorldRestFallback()
+      ? new FitWorldRestClient(currentUser)
+      : new FitWorldClient();
     clientRef.current = client;
 
     client.on('status', setWsStatus);
