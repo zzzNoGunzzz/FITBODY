@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { cp, mkdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import mockApiPlugin from './vite.mock-plugin.mjs';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const wasmSource = resolve(projectRoot, 'node_modules/@mediapipe/tasks-vision/wasm');
@@ -36,14 +37,14 @@ function mediapipeWasmPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), mediapipeWasmPlugin()],
+  plugins: [react(), mediapipeWasmPlugin(), ...(process.env.FW_MOCK_API ? [mockApiPlugin()] : [])],
   publicDir: false,
   build: {
     outDir: 'public',
   },
   server: {
     host: '127.0.0.1',
-    proxy: {
+    proxy: process.env.FW_MOCK_API ? {} : {
       '/api': 'http://127.0.0.1:3000',
       '/ws': {
         target: 'ws://127.0.0.1:3000',

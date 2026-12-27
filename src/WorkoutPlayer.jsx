@@ -16,7 +16,11 @@ import {
 import WorkoutCamera from './WorkoutCamera.jsx';
 import FitnessBattle from './FitnessBattle.jsx';
 import { WorkoutMusicStrip } from './MusicPlayerBar.jsx';
-import { detectExerciseKind, EXERCISE_KINDS } from './exerciseSessions.js';
+import {
+  detectExerciseKind,
+  EXERCISE_KINDS,
+  getExerciseAnalysisProfile,
+} from './exerciseSessions.js';
 import {
   advanceRep,
   completeCurrentSet,
@@ -31,6 +35,33 @@ function formatTimer(seconds = 0) {
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function getMovementFeedback(analysis) {
+  if (!analysis) return 'Đang chờ AI nhận diện đủ các khớp cần thiết.';
+  if (analysis.stage === 'no-pose') {
+    return analysis.check?.message || 'Chưa nhận diện được cơ thể trong khung hình.';
+  }
+  if (analysis.confidence < 0.5) {
+    return 'Độ tin cậy nhận diện thấp. Chỉnh camera, ánh sáng và tránh che khuất các khớp cần theo dõi.';
+  }
+  if (analysis.event?.type === 'rep-rejected') {
+    if (analysis.event.reason === 'partial-range') return 'REP chưa được tính: bạn chưa đạt đủ biên độ mục tiêu.';
+    if (analysis.event.reason === 'too-fast') return 'REP chưa được tính: hãy thực hiện chậm và kiểm soát hơn.';
+    if (analysis.event.reason === 'cooldown') return 'Hãy chờ ổn định trước khi bắt đầu REP tiếp theo.';
+  }
+  if (analysis.event?.type === 'rep-completed') return 'Đã ghi nhận một REP hợp lệ.';
+
+  const formError = analysis.formIssues?.find((item) => item.severity === 'error');
+  if (formError) return `${formError.message} REP sẽ chưa được tính khi lỗi này còn xuất hiện.`;
+  if (analysis.movementPhase === 'idle') return 'Vào vị trí bắt đầu để AI xác nhận tư thế trước khi đếm.';
+  if (analysis.movementPhase === 'ready') return 'Vị trí bắt đầu đã xác nhận. Bắt đầu chuyển động.';
+  if (analysis.movementPhase === 'outgoing') return 'Tiếp tục chuyển động đến khi đạt ngưỡng biên độ mục tiêu.';
+  if (analysis.movementPhase === 'peak') return 'Đã đạt pha đích. Hãy quay lại hoàn toàn vị trí bắt đầu.';
+  if (analysis.movementPhase === 'returning') return 'Đang trở về vị trí bắt đầu; hoàn tất chuyển động để tính REP.';
+  if (analysis.stage === 'hold') return 'Tư thế đạt yêu cầu. Tiếp tục giữ ổn định.';
+  if (analysis.stage === 'adjust') return 'Điều chỉnh tư thế theo hướng dẫn trước khi tiếp tục.';
+  return 'AI đang theo dõi chuyển động thực tế.';
 }
 
 /**
@@ -52,6 +83,7 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
   const [repPulse, setRepPulse] = useState(0);
   const [battleOpen, setBattleOpen] = useState(false);
   const [aiStatus, setAiStatus] = useState({ status: 'loading', label: 'Đang khởi tạo AI…' });
+  const [poseAnalysis, setPoseAnalysis] = useState(null);
   const [holdSeconds, setHoldSeconds] = useState(0);
   const [manualTimerSec, setManualTimerSec] = useState(0);
 
@@ -76,6 +108,7 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
   // Real AI mapping — null means honest manual/timer tracking (never fake push-up!).
   const aiKindId = useMemo(() => detectExerciseKind(exercise?.name || ''), [exercise?.name]);
   const aiKind = aiKindId ? EXERCISE_KINDS[aiKindId] : null;
+  const analysisProfile = useMemo(() => getExerciseAnalysisProfile(aiKindId), [aiKindId]);
   const isHoldMode = Boolean(aiKind?.mode === 'hold' || plan.isHold);
   const isManualTracking = !aiKind;
 
@@ -101,6 +134,7 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
   useEffect(() => {
     setHoldSeconds(0);
     setManualTimerSec(0);
+    setPoseAnalysis(null);
     lastHoldFloorRef.current = 0;
   }, [safeExerciseIndex, currentItem.completedSets]);
 
@@ -171,6 +205,10 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
     setAiStatus(state);
   }, []);
 
+  const handlePoseUpdate = useCallback((analysis) => {
+    setPoseAnalysis(analysis);
+  }, []);
+
   // Keyboard shortcuts
   useEffect(() => {
     function onKeyDown(event) {
@@ -212,6 +250,23 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
       : currentItem.repCount;
   const displayTarget = isHoldMode ? formatTimer(currentItem.targetCount) : currentItem.targetCount;
   const canUndo = !isHoldMode && (currentItem.repCount > 0 || currentItem.completedSets > 0);
+  const movementValue = Number.isFinite(poseAnalysis?.repValue) ? poseAnalysis.repValue : 0;
+  const rangeTarget = poseAnalysis?.thresholds?.up;
+  const rangeProgress = Number.isFinite(rangeTarget) && rangeTarget > 0
+    ? Math.max(0, Math.min(100, (movementValue / rangeTarget) * 100))
+    : 0;
+  const currentAngle = analysisProfile?.angleMetric
+    ? poseAnalysis?.metrics?.[analysisProfile.angleMetric]
+    : null;
+  const rangeTargetStart = analysisProfile?.angleAtContraction && poseAnalysis?.thresholds
+    ? Math.round(analysisProfile.angleAtContraction(poseAnalysis.thresholds.down))
+    : null;
+  const rangeTargetEnd = analysisProfile?.angleAtContraction && poseAnalysis?.thresholds
+    ? Math.round(analysisProfile.angleAtContraction(poseAnalysis.thresholds.up))
+    : null;
+  const rangeTargetValue = analysisProfile?.rangeAtContraction && poseAnalysis?.thresholds
+    ? analysisProfile.rangeAtContraction(poseAnalysis.thresholds.up)
+    : null;
 
   return (
     <div className="workout-camera-screen-backdrop">
@@ -293,6 +348,7 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
             onRep={handleAutoRep}
             onHoldTick={handleHoldTick}
             onAiStateChange={handleAiStateChange}
+            onPoseUpdate={handlePoseUpdate}
           >
             {/* Floating rep / hold counter */}
             <div className={`wcs-counter-hud ${isCurrentExerciseDone ? 'is-done' : ''}`} key={repPulse}>
@@ -325,6 +381,69 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
             )}
           </WorkoutCamera>
         </div>
+
+        {aiKindId ? (
+          <section className="wcs-analysis-panel" aria-live="polite" aria-label="AI Movement Analysis">
+            <div className="wcs-analysis-heading">
+              <div>
+                <span>AI MOVEMENT ANALYSIS</span>
+                <small>{aiKind?.cameraHint}</small>
+              </div>
+              <strong className={`wcs-analysis-confidence ${poseAnalysis?.confidence >= 0.5 ? 'is-ready' : ''}`}>
+                AI {Math.round((poseAnalysis?.confidence || 0) * 100)}%
+              </strong>
+            </div>
+            <div className="wcs-analysis-grid">
+              <div className="wcs-analysis-item">
+                <small>Đang theo dõi</small>
+                <strong>{analysisProfile?.joints?.join(' · ') || 'Các khớp cần thiết theo bài tập'}</strong>
+              </div>
+              <div className="wcs-analysis-item">
+                <small>{analysisProfile?.angleLabel || analysisProfile?.rangeLabel || 'Trạng thái chuyển động'}</small>
+                <strong>
+                  {Number.isFinite(currentAngle)
+                    ? `${Math.round(currentAngle)}°`
+                    : analysisProfile?.rangeMetric && Number.isFinite(poseAnalysis?.metrics?.[analysisProfile.rangeMetric])
+                      ? poseAnalysis.metrics[analysisProfile.rangeMetric].toFixed(2)
+                      : poseAnalysis?.stateLabel || 'Đang chờ dữ liệu'}
+                </strong>
+                {Number.isFinite(rangeTargetStart) && Number.isFinite(rangeTargetEnd) && (
+                  <small>Ngưỡng đầu {rangeTargetStart}° · pha đích {rangeTargetEnd}°</small>
+                )}
+                {Number.isFinite(rangeTargetValue) && (
+                  <small>Ngưỡng nâng gót mục tiêu: {rangeTargetValue.toFixed(2)} (tỷ lệ khung hình)</small>
+                )}
+              </div>
+              <div className="wcs-analysis-item wcs-analysis-rom">
+                <small>Biên độ hiện tại · mục tiêu</small>
+                <strong>
+                  {isHoldMode
+                    ? 'Bài giữ tư thế · không áp dụng biên độ REP'
+                    : poseAnalysis?.confidence >= 0.5 && poseAnalysis?.thresholds
+                    ? `${Math.round(movementValue * 100)}% · ${Math.round(poseAnalysis.thresholds.up * 100)}%`
+                    : 'Chưa đủ dữ liệu tin cậy'}
+                </strong>
+                <div className="wcs-analysis-track" aria-label={`Tiến trình biên độ ${Math.round(rangeProgress)} phần trăm`}>
+                  <span style={{ width: `${rangeProgress}%` }} />
+                </div>
+              </div>
+            </div>
+            <div className={`wcs-analysis-feedback ${poseAnalysis?.event?.type === 'rep-completed' ? 'is-success' : ''}`}>
+              <span>{poseAnalysis?.stateLabel || 'ĐANG CHỜ'}</span>
+              <p>{getMovementFeedback(poseAnalysis)}</p>
+            </div>
+            <div className="wcs-analysis-legend" aria-label="Chú giải skeleton">
+              <span><i className="is-detected" /> Skeleton confidence tốt</span>
+              <span><i className="is-uncertain" /> Skeleton confidence thấp</span>
+              <span>AI confidence phản ánh nhận diện, không phải điểm form</span>
+            </div>
+          </section>
+        ) : (
+          <section className="wcs-analysis-panel wcs-analysis-manual">
+            <span>AI MOVEMENT ANALYSIS</span>
+            <p>Bài tập này chưa có analyzer chuyển động đáng tin cậy. Số lần được theo dõi thủ công, không phải kết quả AI.</p>
+          </section>
+        )}
 
         {/* Minimal bottom bar: Pause, End Workout, Manual Fallback (only for non-AI), Global Music */}
         <footer className="wcs-bottombar">

@@ -56,7 +56,7 @@ const LANDMARK_NAMES = {
 
 export const MIN_REQUIRED_VISIBLE_RATIO = 0.6;
 
-function drawSkeleton(canvas, landmarks, { tone, mirrored }) {
+function drawSkeleton(canvas, landmarks, { tone }) {
   const context = canvas.getContext('2d');
   if (!context) return;
   const { width, height } = canvas;
@@ -64,13 +64,13 @@ function drawSkeleton(canvas, landmarks, { tone, mirrored }) {
   if (!landmarks) return;
 
   const palette = {
-    ok: { stroke: '#22d3ee', dot: '#a5f3fc', ring: '#0ea5e9' },
+    ok: { stroke: '#22c55e', dot: '#bbf7d0', ring: '#16a34a' },
     warn: { stroke: '#facc15', dot: '#fef08a', ring: '#eab308' },
     bad: { stroke: '#fb7185', dot: '#fecdd3', ring: '#e11d48' },
-    idle: { stroke: '#a78bfa', dot: '#f6f0ff', ring: '#9b7cf5' },
+    idle: { stroke: '#e2e8f0', dot: '#ffffff', ring: '#94a3b8' },
   }[tone] || { stroke: '#a78bfa', dot: '#f6f0ff', ring: '#9b7cf5' };
 
-  const toX = (point) => (mirrored ? 1 - point.x : point.x) * width;
+  const toX = (point) => point.x * width;
   const toY = (point) => point.y * height;
 
   context.lineCap = 'round';
@@ -336,11 +336,7 @@ function WorkoutCamera({
               setReminderSnapshot(getReminderSnapshot(reminderRef.current));
             }
 
-            tone = reminderRef.current.activeIssue
-              ? (reminderRef.current.activeIssue.severity === 'error' ? 'bad' : 'warn')
-              : result.confidence >= 0.5
-                ? 'ok'
-                : 'warn';
+            tone = result.confidence >= 0.65 ? 'ok' : 'warn';
 
             if (result.confidence < 0.5) {
               emitAiStatus('low-confidence', 'Độ tin cậy thấp');
@@ -352,16 +348,22 @@ function WorkoutCamera({
               emitAiStatus('detecting', 'AI đang nhận diện');
             }
 
-            onPoseUpdateRef.current?.({
-              repValue: result.repValue,
-              stage: result.stage,
-              stateLabel: result.stateLabel,
-              confidence: result.confidence,
-              formScore: result.formScore,
-              metrics: result.metrics,
-              holdSeconds: result.holdSeconds,
-              check,
-            });
+            if (now - lastUiSyncRef.current > 180 || result.event) {
+              onPoseUpdateRef.current?.({
+                repValue: result.repValue,
+                stage: result.stage,
+                stateLabel: result.stateLabel,
+                movementPhase: result.movementPhase,
+                confidence: result.confidence,
+                formScore: result.formScore,
+                metrics: result.metrics,
+                thresholds: result.thresholds,
+                event: result.event,
+                formIssues: result.formIssues,
+                holdSeconds: result.holdSeconds,
+                check,
+              });
+            }
 
             if (debugEnabledRef.current && (now - lastDebugSyncRef.current > 120 || result.event)) {
               lastDebugSyncRef.current = now;
@@ -403,6 +405,31 @@ function WorkoutCamera({
           tone = 'bad';
           emitAiStatus('no-body', 'Chưa thấy cơ thể');
           if (isActiveRef.current) {
+            if (now - lastUiSyncRef.current > 180) {
+              onPoseUpdateRef.current?.({
+                stage: 'no-pose',
+                stateLabel: 'NO POSE',
+                movementPhase: 'idle',
+                confidence: 0,
+                repValue: 0,
+                metrics: {},
+                thresholds: sessionRef.current?.machine
+                  ? {
+                      down: sessionRef.current.machine.downThreshold,
+                      up: sessionRef.current.machine.upThreshold,
+                    }
+                  : null,
+                event: null,
+                formIssues: [],
+                check: {
+                  ok: false,
+                  visibleCount: 0,
+                  requiredCount: (REQUIRED_BY_KIND[currentKind] || []).length,
+                  missing: [],
+                  message: 'Chưa thấy cơ thể trong khung hình.',
+                },
+              });
+            }
             updateReminders(reminderRef.current, { issues: [], confidence: 0, now });
             if (debugEnabledRef.current && now - lastDebugSyncRef.current > 200) {
               lastDebugSyncRef.current = now;
@@ -423,7 +450,7 @@ function WorkoutCamera({
         if (now - lastUiSyncRef.current > 180) {
           lastUiSyncRef.current = now;
         }
-        drawSkeleton(canvas, landmarks, { tone, mirrored: facingModeRef.current === 'user' });
+        drawSkeleton(canvas, landmarks, { tone });
       } catch (error) {
         console.error('[WorkoutCamera] Lỗi phân tích tư thế:', error);
         setCameraError('Không thể phân tích hình ảnh camera. Hãy thử kết nối lại.');

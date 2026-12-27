@@ -9,7 +9,13 @@ import {
   analyzePlank,
   analyzeBicepCurl,
 } from './exerciseAnalyzers.js';
-import { createExerciseSession, processFrame, detectExerciseKind, resetExerciseSession } from './exerciseSessions.js';
+import {
+  createExerciseSession,
+  processFrame,
+  detectExerciseKind,
+  getExerciseAnalysisProfile,
+  resetExerciseSession,
+} from './exerciseSessions.js';
 import { pickCoachCue } from './fitnessCoach.js';
 import {
   computeOpponentReps,
@@ -372,6 +378,35 @@ test('exercise session counts multiple reps accurately and rejects partial reps'
   step(170, 450);
   assert.equal(reps, 2);
   assert.ok(events.includes('rep-completed'));
+});
+
+test('exercise session does not count a rep when a critical form error is detected', () => {
+  const session = createExerciseSession('push-up');
+  let reps = 0;
+  let t = 0;
+  const step = (angle, hipOffset, durationMs) => {
+    for (let elapsed = 0; elapsed < durationMs; elapsed += 33) {
+      if (processFrame(session, pushupLandmarks(angle, hipOffset), t).rep) reps += 1;
+      t += 33;
+    }
+  };
+
+  step(170, 0, 350);
+  step(90, 0.12, 400);
+  step(170, 0, 500);
+
+  assert.equal(reps, 0);
+});
+
+test('movement analysis profile derives angle targets from the configured rep thresholds', () => {
+  const session = createExerciseSession('push-up');
+  const profile = getExerciseAnalysisProfile('push-up');
+
+  assert.ok(profile.joints.includes('Khuỷu tay'));
+  assert.equal(profile.angleMetric, 'elbowAngle');
+  const targetAngle = profile.angleAtContraction(session.machine.upThreshold);
+  const actual = analyzePushup(pushupLandmarks(targetAngle));
+  assert.ok(Math.abs(actual.metrics.contraction - session.machine.upThreshold) < 0.01);
 });
 
 test('bicep curl and squat sessions count full cycles cleanly', () => {

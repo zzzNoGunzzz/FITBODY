@@ -1,5 +1,7 @@
 // FitWorld frontend constants (kept in sync with server/fitworld/constants.js).
 
+import { FITNESS_ART, GAME_ART, ITEM_ART } from './assets/art.js';
+
 export const MAX_INSTANCE_CAPACITY = 50;
 
 export const FITWORLD_ZONES = [
@@ -17,6 +19,9 @@ export const LANDMARK_INTERACTIONS = [
   { id: 'social-lounge', label: 'Mở Social Lounge', x: -18, z: 10, radius: 6, action: 'social' },
   { id: 'shop', label: 'Mở Avatar Shop', x: 18, z: 10, radius: 5.5, action: 'shop' },
   { id: 'leaderboard', label: 'Xem Bảng Xếp Hạng', x: 11, z: 2, radius: 4.5, action: 'leaderboard' },
+  { id: 'npc-mia', label: 'Chào hỏi NPC Mia', x: -14, z: 6.5, radius: 3, action: 'npc', npcId: 'mia' },
+  { id: 'npc-leo', label: 'Chào hỏi NPC Leo', x: -12.5, z: -8.5, radius: 3, action: 'npc', npcId: 'leo' },
+  { id: 'checkin-board', label: 'Check-in tại Plaza', x: 5.4, z: 5.4, radius: 2.8, action: 'checkin' },
 ];
 
 export const GAMES_CATALOG = [
@@ -28,7 +33,7 @@ export const GAMES_CATALOG = [
   { id: 'reaction-test', name: 'Thử thách phản xạ', category: 'mini', minPlayers: 2, maxPlayers: 6, players: '2–6 người', emoji: '⚡', duration: '1–2 phút', difficulty: 'Dễ', desc: 'Bấm ngay khi server bật tín hiệu xanh!' },
   { id: 'parkour-race', name: 'Parkour Race', category: 'mini', minPlayers: 2, maxPlayers: 8, players: '2–8 người', emoji: '🏃', duration: '2–4 phút', difficulty: 'Trung bình', desc: 'Đua parkour: checkpoint, nhảy nền, server tính giờ & xếp hạng.' },
   { id: 'treasure-hunt', name: 'Treasure Hunt', category: 'mini', minPlayers: 2, maxPlayers: 8, players: '2–8 người', emoji: '💎', duration: '3–5 phút', difficulty: 'Dễ', desc: 'Săn kho báu: thu thập vật phẩm nhanh nhất, đồng bộ toàn phòng.' },
-];
+].map((g) => ({ ...g, art: GAME_ART[g.id] || '' }));
 
 export const ROOM_VISIBILITIES = [
   { id: 'public', label: 'Công khai' },
@@ -105,11 +110,11 @@ export const SHOP_ITEMS = [
   { id: 'top-mint', slot: 'topColor', value: '#34d399', name: 'Áo Bạc Hà', unlockXp: 0, free: true },
   { id: 'top-lavender', slot: 'topColor', value: '#a78bfa', name: 'Áo Oải Hương', unlockXp: 80, free: false },
   { id: 'top-gold', slot: 'topColor', value: '#fbbf24', name: 'Áo Nắng Vàng', unlockXp: 180, free: false },
-];
+].map((item) => ({ ...item, art: ITEM_ART[item.id] || '' }));
 
 export const VOLUNTARY_CHALLENGES = [
-  { id: 'push-up', label: 'Chống đẩy nhẹ', target: 5, unit: 'lần', desc: 'Tùy chọn vui sau trận đấu — có thể bỏ qua bất cứ lúc nào.' },
-  { id: 'squat', label: 'Squat thư giãn', target: 8, unit: 'lần', desc: 'Giãn cơ chân nhẹ nhàng với AI đếm rep.' },
-  { id: 'plank', label: 'Plank nhanh', target: 20, unit: 'giây', desc: 'Giữ core 20 giây, dừng ngay khi thấy mỏi.' },
-  { id: 'bicep-curl', label: 'Curl tay nhẹ', target: 8, unit: 'lần', desc: 'Vận động tay nhẹ nhàng không cần tạ nặng.' },
-];
+  { id: 'push-up', label: 'Chống đẩy nhẹ', target: 5, unit: 'lần', desc: 'Tùy chọn vui sau trận đấu — có thể bỏ qua bất cứ lúc nào.', how: 'Đặt tay rộng hơn vai, hạ người xuống rồi đẩy lên. AI sẽ đếm từng lần hợp lệ.' },
+  { id: 'squat', label: 'Squat thư giãn', target: 8, unit: 'lần', desc: 'Giãn cơ chân nhẹ nhàng với AI đếm rep.', how: 'Đứng rộng vai, hạ hông như ngồi ghế, lưng thẳng. Giữ nhịp thở đều.' },
+  { id: 'plank', label: 'Plank nhanh', target: 20, unit: 'giây', desc: 'Giữ core 20 giây, dừng ngay khi thấy mỏi.', how: 'Chống khuỷu tay, người thẳng một đường. Dừng ngay khi mệt — không cần chịu đựng.' },
+  { id: 'bicep-curl', label: 'Curl tay nhẹ', target: 8, unit: 'lần', desc: 'Vận động tay nhẹ nhàng không cần tạ nặng.', how: 'Uốn khuỷu tay đưa tay lên vai rồi hạ chậm. Có thể dùng chai nước thay tạ.' },
+].map((ch) => ({ ...ch, art: FITNESS_ART[ch.id] || '' }));

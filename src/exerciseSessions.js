@@ -293,6 +293,82 @@ export const EXERCISE_KINDS = {
   },
 };
 
+const MOVEMENT_ANALYSIS_PROFILES = {
+  'push-up': {
+    joints: ['Vai', 'Khuỷu tay', 'Cổ tay', 'Hông', 'Cổ chân'],
+    angleLabel: 'Góc khuỷu tay',
+    angleMetric: 'elbowAngle',
+    angleAtContraction: (value) => 162 - 72 * value,
+  },
+  squat: {
+    joints: ['Hông', 'Đầu gối', 'Cổ chân'],
+    angleLabel: 'Góc đầu gối',
+    angleMetric: 'kneeAngle',
+    angleAtContraction: (value) => 168 - 76 * value,
+  },
+  lunge: {
+    joints: ['Hông', 'Đầu gối', 'Cổ chân'],
+    angleLabel: 'Góc đầu gối',
+    angleMetric: 'kneeAngle',
+    angleAtContraction: (value) => 168 - 76 * value,
+  },
+  'bicep-curl': {
+    joints: ['Vai', 'Khuỷu tay', 'Cổ tay'],
+    angleLabel: 'Góc khuỷu tay',
+    angleMetric: 'elbowAngle',
+    angleAtContraction: (value) => 158 - 100 * value,
+  },
+  'shoulder-raise': {
+    joints: ['Vai', 'Cổ tay', 'Hông'],
+    angleLabel: 'Góc nâng vai',
+    angleMetric: 'shoulderAngle',
+    angleAtContraction: (value) => 20 + 68 * value,
+  },
+  'shoulder-press': {
+    joints: ['Vai', 'Khuỷu tay', 'Cổ tay'],
+    angleLabel: 'Góc khuỷu tay',
+    angleMetric: 'elbowAngle',
+  },
+  plank: {
+    joints: ['Vai', 'Khuỷu tay', 'Hông', 'Cổ chân'],
+    angleLabel: 'Góc thân người',
+    angleMetric: 'bodyAngle',
+  },
+  'wall-sit': {
+    joints: ['Hông', 'Đầu gối', 'Cổ chân'],
+    angleLabel: 'Góc đầu gối',
+    angleMetric: 'kneeAngle',
+  },
+  crunch: {
+    joints: ['Vai', 'Hông', 'Đầu gối'],
+    angleLabel: 'Góc hông',
+    angleMetric: 'hipAngle',
+    angleAtContraction: (value) => 135 - 65 * value,
+  },
+  'glute-bridge': {
+    joints: ['Vai', 'Hông', 'Đầu gối'],
+    angleLabel: 'Góc hông',
+    angleMetric: 'hipAngle',
+    angleAtContraction: (value) => 115 + 60 * value,
+  },
+  'hip-hinge': {
+    joints: ['Vai', 'Hông', 'Đầu gối'],
+    angleLabel: 'Góc hông',
+    angleMetric: 'hipAngle',
+    angleAtContraction: (value) => 172 - 77 * value,
+  },
+  'calf-raise': {
+    joints: ['Đầu gối', 'Cổ chân', 'Gót chân'],
+    rangeLabel: 'Độ nâng gót',
+    rangeMetric: 'heelLift',
+    rangeAtContraction: (value) => 0.18 * value,
+  },
+};
+
+export function getExerciseAnalysisProfile(kindId) {
+  return MOVEMENT_ANALYSIS_PROFILES[kindId] || null;
+}
+
 /**
  * Describe AI support metadata for display in the Exercise Selection Screen.
  */
@@ -437,7 +513,8 @@ export function processFrame(session, rawLandmarks, timestamp) {
   let event = null;
 
   if (session.kind.mode === 'reps') {
-    if (confidence >= 0.5 && value != null) {
+    const formBlocked = issues.some((item) => item.severity === 'error');
+    if (confidence >= 0.5 && value != null && !formBlocked) {
       session.debug.detections += 1;
       const result = advanceAdaptiveRep(session.machine, value, timestamp);
       session.machine = result.machine;
@@ -453,8 +530,8 @@ export function processFrame(session, rawLandmarks, timestamp) {
       session.debug.misses += 1;
       const result = advanceAdaptiveRep(session.machine, null, timestamp);
       session.machine = result.machine;
-      stage = 'no-pose';
-      stateLabel = 'NO POSE';
+      stage = formBlocked && confidence >= 0.5 ? 'adjust' : 'no-pose';
+      stateLabel = formBlocked && confidence >= 0.5 ? 'ADJUSTING' : 'NO POSE';
     }
   } else {
     // Hold mode: timer runs ONLY while posture is valid and confidence is sufficient.
@@ -498,6 +575,7 @@ export function processFrame(session, rawLandmarks, timestamp) {
     repValue: value ?? 0,
     ready: analysis.ready ?? (stage === 'ready'),
     metrics: analysis.metrics || {},
+    movementPhase: session.machine?.phase ?? null,
     thresholds: session.machine
       ? {
           down: session.machine.downThreshold,

@@ -26,6 +26,14 @@ Lịch tập tuần được lưu tự động trên thiết bị (`fitbody-week
 
 Toàn bộ mô hình 3D (Three.js, Unity WebGL avatar, Character Studio) đã được gỡ bỏ khỏi giao diện.
 
+## Theo dõi bài tập bằng camera
+
+FitBody dùng MediaPipe Pose Landmarker chạy trên thiết bị để nhận diện pose. Các bài được hỗ trợ dùng analyzer riêng, làm mượt keypoints và state machine theo chu trình bắt đầu → chuyển động → đạt pha đích → trở về; rep chỉ được tính sau chu trình đầy đủ. Thiếu độ tin cậy hoặc phát hiện lỗi form mức nghiêm trọng thì rep không được ghi nhận. Bài chưa có analyzer tiếp tục dùng theo dõi thủ công và không giả lập số rep AI.
+
+Trong màn hình tập, **AI Movement Analysis** hiển thị các khớp đang theo dõi, số đo thực tế, ngưỡng biên độ của state machine và lý do chuyển động chưa hoàn tất. Skeleton xanh/vàng phản ánh độ tin cậy nhận diện, không phải đánh giá form. Hướng dẫn vị trí camera được cung cấp ở bước chuẩn bị camera cho các bài có hướng dẫn.
+
+Ngưỡng được cấu hình riêng theo analyzer và có thể thích nghi trong buổi tập; calibration tùy chỉnh lưu bền vững theo bài tập chưa được hỗ trợ. Các con số mục tiêu trong giao diện được quy đổi từ ngưỡng hiện hành, không phải khuyến nghị y khoa.
+
 Tạo khóa mã hóa TOTP 32 byte bằng Node.js:
 
 ```bash

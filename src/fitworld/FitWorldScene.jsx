@@ -3,6 +3,39 @@ import * as THREE from 'three';
 import { LANDMARK_INTERACTIONS } from './constants.js';
 import { animateCuteAvatar, createCuteAvatar, disposeAvatar, makeBubbleSprite } from './createCuteAvatar.js';
 
+// ---------- Shared world helpers ----------
+const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
+
+function makeTextPanel(title, lines, { bg = '#ffffff', accent = '#38bdf8', w = 320, h = 200 } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(4, 4, w - 8, h - 8, 22);
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(20, 18, w - 40, 44, 12);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, w / 2, 41, w - 60);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '600 20px system-ui, sans-serif';
+    lines.forEach((line, i) => ctx.fillText(line, w / 2, 92 + i * 30, w - 44));
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  return tex;
+}
+
 function isWebGLAvailable() {
   try {
     const canvas = document.createElement('canvas');
@@ -11,6 +44,19 @@ function isWebGLAvailable() {
     return false;
   }
 }
+
+// Solid circular colliders: [x, z, radius] — zone building pads and kiosks.
+const WORLD_COLLIDERS = [
+  [-16, -12, 5.2],
+  [16, -12, 5.2],
+  [0, -20, 5.2],
+  [-18, 10, 5.2],
+  [18, 10, 5.2],
+  [11, 2, 2.2],
+  [5.4, 5.4, 1.6],
+  [-14, 6.5, 0.9],
+  [-12.5, -8.5, 0.9],
+];
 
 function buildCuteWorld(scene, quality = 'medium') {
   const shadows = quality === 'high';
@@ -47,13 +93,8 @@ function buildCuteWorld(scene, quality = 'medium') {
   const DAY_CYCLE_MS = 10 * 60 * 1000;
   const cycleStart = Date.now() - DAY_CYCLE_MS * 0.12;
 
-  // Lantern emissive materials brighten at night (stored for the tick loop).
+  // Lantern emissive materials brighten at night (collected during world build).
   const lanternMats = [];
-  scene.traverse((obj) => {
-    if (obj.isMesh && obj.material?.emissive && obj.geometry?.type === 'SphereGeometry' && obj.position.y > 4) {
-      lanternMats.push(obj.material);
-    }
-  });
 
   const skyTopColor = new THREE.Color();
   const fogColor = new THREE.Color();
@@ -184,88 +225,289 @@ function buildCuteWorld(scene, quality = 'medium') {
   gem.position.y = 3.2;
   scene.add(gem);
 
-  // Helper to build cute stylized pavilion buildings
-  const addZoneBuilding = (x, z, color, roofColor, label) => {
+  // Helper to build cute stylized pavilion buildings with real architecture:
+  // foundation pad, walls with facade panels, framed windows, a door with
+  // frame + awning, balconies or side wings, a shaped multi-tier roof and a
+  // hanging signboard on posts.
+  const addZoneBuilding = (x, z, color, roofColor, label, opts = {}) => {
+    const { doorFacing = Math.PI, wings = false, balcony = false, signColor = roofColor } = opts;
     const g = new THREE.Group();
     g.position.set(x, 0, z);
-    const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.2, 5.5, 0.18, 24),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 }),
-    );
-    pad.position.y = 0.09;
+    g.rotation.y = doorFacing;
+
+    // Foundation pad (stone plinth)
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.9, 0.3, 26), mat('#e2e8f0', { roughness: 0.85 }));
+    pad.position.y = 0.15;
+    pad.receiveShadow = shadows;
     g.add(pad);
 
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(5.6, 3.6, 4.4),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.65 }),
-    );
-    body.position.set(0, 1.9, -1.8);
+    // Main body + upper floor band
+    const body = new THREE.Mesh(new THREE.BoxGeometry(6, 3.4, 4.8), mat(color, { roughness: 0.72 }));
+    body.position.set(0, 1.9, 0);
     body.castShadow = shadows;
+    body.receiveShadow = shadows;
     g.add(body);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.28, 5.1), mat('#ffffff', { roughness: 0.6 }));
+    band.position.set(0, 3.68, 0);
+    g.add(band);
 
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(4.6, 2.4, 4),
-      new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.5 }),
+    // Corner trim posts
+    for (const [cx, cz] of [[-2.9, -2.3], [2.9, -2.3], [-2.9, 2.3], [2.9, 2.3]]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 3.4, 0.26), mat('#ffffff', { roughness: 0.65 }));
+      post.position.set(cx, 1.9, cz);
+      g.add(post);
+    }
+
+    // Windows (framed, with glass) on the sides and back
+    const winFrame = mat('#ffffff', { roughness: 0.55 });
+    const winGlass = mat('#bae6fd', { roughness: 0.12, metalness: 0.2, emissive: '#7dd3fc', emissiveIntensity: 0.12 });
+    const addWindow = (px, py, pz, ry) => {
+      const w = new THREE.Group();
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 0.12), winFrame);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.86, 0.14), winGlass);
+      const barH = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.07, 0.16), winFrame);
+      const barV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.9, 0.16), winFrame);
+      w.add(frame, glass, barH, barV);
+      w.position.set(px, py, pz);
+      w.rotation.y = ry;
+      g.add(w);
+    };
+    addWindow(-3.02, 2.2, -0.9, -Math.PI / 2);
+    addWindow(-3.02, 2.2, 0.9, -Math.PI / 2);
+    addWindow(3.02, 2.2, -0.9, Math.PI / 2);
+    addWindow(3.02, 2.2, 0.9, Math.PI / 2);
+    addWindow(-1.6, 2.2, -2.42, Math.PI);
+    addWindow(1.6, 2.2, -2.42, Math.PI);
+
+    // Front door: frame, door, round window, handle + awning
+    const doorGroup = new THREE.Group();
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.4, 0.18), winFrame);
+    doorFrame.position.y = 1.4;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.14, 0.2), mat(roofColor, { roughness: 0.5 }));
+    door.position.set(0, 1.32, 0.06);
+    const porthole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 16), winGlass);
+    porthole.rotation.x = Math.PI / 2;
+    porthole.position.set(0, 1.95, 0.08);
+    const handle = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), mat('#fbbf24', { metalness: 0.6, roughness: 0.3 }));
+    handle.position.set(0.45, 1.25, 0.18);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 1.1), mat(signColor, { roughness: 0.5 }));
+    awning.position.set(0, 2.72, 0.5);
+    awning.rotation.x = -0.28;
+    doorGroup.add(doorFrame, door, porthole, handle, awning);
+    doorGroup.position.set(0, 0.1, 2.42);
+    g.add(doorGroup);
+
+    // Step stones at the door
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 0.8), mat('#fde68a', { roughness: 0.85 }));
+    step.position.set(0, 0.08, 3.2);
+    g.add(step);
+
+    // Balcony with railing above the door
+    if (balcony) {
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.9), mat('#ffffff', { roughness: 0.6 }));
+      floor.position.set(0, 3.1, 2.85);
+      const railTop = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.09, 0.09), mat(signColor, { roughness: 0.5 }));
+      railTop.position.set(0, 3.85, 3.25);
+      g.add(floor, railTop);
+      for (let i = -2; i <= 2; i += 1) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.72, 0.07), mat(signColor, { roughness: 0.5 }));
+        rail.position.set(i * 0.6, 3.5, 3.25);
+        g.add(rail);
+      }
+    }
+
+    // Side wings (small annexes) for larger hubs
+    if (wings) {
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 2.6), mat('#ffffff', { roughness: 0.7 }));
+        wing.position.set(side * 4.1, 1.3, -0.4);
+        wing.castShadow = shadows;
+        const wingRoof = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.1, 4), mat(signColor, { roughness: 0.55 }));
+        wingRoof.position.set(side * 4.1, 2.95, -0.4);
+        wingRoof.rotation.y = Math.PI / 4;
+        g.add(wing, wingRoof);
+      }
+    }
+
+    // Shaped two-tier roof: wide eave skirt + main pyramid + top lantern
+    const eave = new THREE.Mesh(new THREE.ConeGeometry(5.0, 1.15, 4), mat(roofColor, { roughness: 0.55 }));
+    eave.position.set(0, 4.35, 0);
+    eave.rotation.y = Math.PI / 4;
+    eave.castShadow = shadows;
+    const roofTop = new THREE.Mesh(new THREE.ConeGeometry(3.1, 1.9, 4), mat(roofColor, { roughness: 0.5 }));
+    roofTop.position.set(0, 5.7, 0);
+    roofTop.rotation.y = Math.PI / 4;
+    roofTop.castShadow = shadows;
+    const roofLantern = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 12, 10),
+      new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#ca8a04', emissiveIntensity: 0.4, roughness: 0.3 }),
     );
-    roof.position.set(0, 4.8, -1.8);
-    roof.rotation.y = Math.PI / 4;
-    g.add(roof);
+    roofLantern.position.set(0, 6.85, 0);
+    lanternMats.push(roofLantern.material);
+    g.add(eave, roofTop, roofLantern);
 
-    // Glowing portal arch in front
+    // Glowing portal arch in front of the door
     const arch = new THREE.Mesh(
-      new THREE.TorusGeometry(2.1, 0.22, 10, 24, Math.PI),
-      new THREE.MeshStandardMaterial({ color: roofColor, emissive: roofColor, emissiveIntensity: 0.45 }),
+      new THREE.TorusGeometry(1.6, 0.18, 10, 24, Math.PI),
+      new THREE.MeshStandardMaterial({ color: signColor, emissive: signColor, emissiveIntensity: 0.4 }),
     );
-    arch.position.set(0, 0.1, 1.8);
+    arch.position.set(0, 0.1, 3.9);
     g.add(arch);
 
-    // Floating signboard
+    // Hanging signboard on two posts (instead of a floating sprite)
     const signCanvas = document.createElement('canvas');
-    signCanvas.width = 256;
-    signCanvas.height = 64;
+    signCanvas.width = 320;
+    signCanvas.height = 80;
     const ctx = signCanvas.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = roofColor;
+      ctx.fillStyle = signColor;
       ctx.beginPath();
-      ctx.roundRect(12, 8, 232, 48, 16);
+      ctx.roundRect(8, 8, 304, 64, 20);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.beginPath();
+      ctx.roundRect(14, 14, 292, 22, 11);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.font = 'bold 24px system-ui, sans-serif';
+      ctx.font = 'bold 30px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, 128, 33, 210);
+      ctx.fillText(label, 160, 42, 280);
     }
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(signCanvas), transparent: true }));
-    sign.scale.set(4.4, 1.1, 1);
-    sign.position.set(0, 6.7, 0);
-    g.add(sign);
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 1.05, 0.14),
+      [mat(signColor), mat(signColor), mat(signColor), mat(signColor),
+        new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(signCanvas), roughness: 0.55 }),
+        mat(signColor)],
+    );
+    signBoard.position.set(0, 3.1, 4.15);
+    for (const sx of [-1.85, 1.85]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.6, 8), mat('#92400e', { roughness: 0.8 }));
+      pole.position.set(sx, 1.3, 4.15);
+      g.add(pole);
+    }
+    g.add(signBoard);
 
     scene.add(g);
     return g;
   };
 
-  addZoneBuilding(-16, -12, '#fbcfe8', '#ec4899', 'GAME CENTER');
-  addZoneBuilding(16, -12, '#ddd6fe', '#8b5cf6', 'BOARD CLUB');
-  addZoneBuilding(0, -20, '#a7f3d0', '#10b981', 'FITNESS ARENA');
-  addZoneBuilding(-18, 10, '#fef08a', '#f59e0b', 'SOCIAL LOUNGE');
-  addZoneBuilding(18, 10, '#bae6fd', '#0ea5e9', 'AVATAR SHOP');
+  addZoneBuilding(-16, -12, '#fbcfe8', '#ec4899', 'GAME CENTER', { doorFacing: 0.72, wings: true, signColor: '#ec4899' });
+  addZoneBuilding(16, -12, '#ddd6fe', '#8b5cf6', 'BOARD CLUB', { doorFacing: -0.72, balcony: true, signColor: '#8b5cf6' });
+  addZoneBuilding(0, -20, '#a7f3d0', '#10b981', 'FITNESS ARENA', { doorFacing: 0, wings: true, signColor: '#10b981' });
+  addZoneBuilding(-18, 10, '#fef08a', '#f59e0b', 'SOCIAL LOUNGE', { doorFacing: 2.3, balcony: true, signColor: '#f59e0b' });
+  addZoneBuilding(18, 10, '#bae6fd', '#0ea5e9', 'AVATAR SHOP', { doorFacing: -2.3, signColor: '#0ea5e9' });
 
-  // Leaderboard monument
+  // Leaderboard monument — a proper trophy-hall kiosk with screen + trophy top.
   const lbGroup = new THREE.Group();
   lbGroup.position.set(11, 0, 2);
-  const lbBase = new THREE.Mesh(
-    new THREE.BoxGeometry(2.6, 3.2, 0.6),
-    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4 }),
-  );
+  lbGroup.rotation.y = -0.9;
+  const lbPad = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.6, 0.24, 20), mat('#e2e8f0', { roughness: 0.85 }));
+  lbPad.position.y = 0.12;
+  lbGroup.add(lbPad);
+  const lbBase = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.6, 0.7), mat('#334155', { roughness: 0.45 }));
   lbBase.position.y = 1.6;
+  lbBase.castShadow = shadows;
   lbGroup.add(lbBase);
-  const lbTop = new THREE.Mesh(
-    new THREE.SphereGeometry(0.45, 14, 12),
-    new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#ca8a04', emissiveIntensity: 0.4 }),
+  const lbScreenTex = makeTextPanel('BẢNG VÀNG', ['Top người chơi', 'FitWorld mỗi ngày'], { bg: '#0f172a', accent: '#fbbf24', w: 256, h: 180 });
+  const lbScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.3, 1.6),
+    new THREE.MeshStandardMaterial({ map: lbScreenTex, emissive: '#ffffff', emissiveMap: lbScreenTex, emissiveIntensity: 0.25, roughness: 0.4 }),
   );
-  lbTop.position.y = 3.6;
-  lbGroup.add(lbTop);
+  lbScreen.position.set(0, 1.9, 0.37);
+  lbGroup.add(lbScreen);
+  const lbTrophy = new THREE.Group();
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.2, 0.42, 14), mat('#facc15', { metalness: 0.7, roughness: 0.25 }));
+  cup.position.y = 0.2;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.22, 10), mat('#facc15', { metalness: 0.7, roughness: 0.25 }));
+  stem.position.y = -0.08;
+  lbTrophy.add(cup, stem);
+  lbTrophy.position.y = 3.25;
+  lbGroup.add(lbTrophy);
   scene.add(lbGroup);
+
+  // Welcome gate arch at the plaza south entrance (spawn landmark).
+  // Placed beyond the spawn area so it never blocks the initial camera view.
+  const gate = new THREE.Group();
+  gate.position.set(0, 0, 30);
+  for (const side of [-1, 1]) {
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 4.6, 12), mat('#f8fafc', { roughness: 0.6 }));
+    column.position.set(side * 3, 2.3, 0);
+    column.castShadow = shadows;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), mat('#38bdf8', { emissive: '#0ea5e9', emissiveIntensity: 0.3 }));
+    cap.position.set(side * 3, 4.85, 0);
+    lanternMats.push(cap.material);
+    gate.add(column, cap);
+  }
+  const gateBeam = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.8, 0.5), mat('#38bdf8', { roughness: 0.5 }));
+  gateBeam.position.y = 4.6;
+  gate.add(gateBeam);
+  const gateSignTex = makeTextPanel('FITWORLD', ['Chào mừng bạn!'], { bg: '#ffffff', accent: '#0ea5e9', w: 320, h: 110 });
+  const gateSign = new THREE.Mesh(
+    new THREE.BoxGeometry(4.6, 1.15, 0.16),
+    [mat('#0ea5e9'), mat('#0ea5e9'), mat('#0ea5e9'), mat('#0ea5e9'),
+      new THREE.MeshStandardMaterial({ map: gateSignTex, roughness: 0.5 }),
+      new THREE.MeshStandardMaterial({ map: gateSignTex, roughness: 0.5 })],
+  );
+  gateSign.position.y = 3.5;
+  gate.add(gateSign);
+  scene.add(gate);
+
+  // Info board near the fountain with zone directions.
+  const infoBoard = new THREE.Group();
+  infoBoard.position.set(5.4, 0, 5.4);
+  infoBoard.rotation.y = -0.7;
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.7, 8), mat('#92400e', { roughness: 0.8 }));
+    leg.position.set(side * 1.1, 0.85, 0);
+    infoBoard.add(leg);
+  }
+  const infoTex = makeTextPanel('BẢN ĐỒ FITWORLD', ['Game Center ← Tây Bắc', 'Board Club → Đông Bắc', 'Fitness ↑ Bắc · Lounge & Shop ↓ Nam'], { bg: '#fffdf7', accent: '#10b981', w: 320, h: 210 });
+  const infoPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(3, 2, 0.12),
+    [mat('#92400e'), mat('#92400e'), mat('#92400e'), mat('#92400e'),
+      new THREE.MeshStandardMaterial({ map: infoTex, roughness: 0.6 }),
+      mat('#92400e')],
+  );
+  infoPanel.position.y = 2.1;
+  infoBoard.add(infoPanel);
+  const infoRoof = new THREE.Mesh(new THREE.ConeGeometry(2.3, 0.7, 4), mat('#10b981', { roughness: 0.55 }));
+  infoRoof.position.y = 3.45;
+  infoRoof.rotation.y = Math.PI / 4;
+  infoBoard.add(infoRoof);
+  scene.add(infoBoard);
+
+  // Friendly NPCs (static cute characters with idle animation).
+  const npcs = [];
+  const addNpc = (x, z, name, avatarCfg, anim) => {
+    const npc = createCuteAvatar(avatarCfg, { name, level: 5 });
+    npc.position.set(x, 0, z);
+    npc.rotation.y = Math.atan2(-x, -z); // face plaza center
+    scene.add(npc);
+    npcs.push({ mesh: npc, anim });
+  };
+  addNpc(-14, 6.5, 'Mia · NPC', { skinColor: '#fbd3b3', hairStyle: 'twin', hairColor: '#ec4899', topColor: '#fbbf24', bottomColor: '#8b5cf6', accessory: 'none' }, 'wave');
+  addNpc(-12.5, -8.5, 'Leo · NPC', { skinColor: '#c9936d', hairStyle: 'spiky', hairColor: '#1e293b', topColor: '#34d399', bottomColor: '#334155', accessory: 'cap' }, 'cheer');
+
+  // Street lamps along the paths (instanced pole + glowing orb).
+  const lampSpots = [[-3, -6], [3, -6], [-6, 4], [6, 4], [-9, -10], [9, -10], [-14, 8], [14, 8], [0, -14], [-3, 11], [3, 11]];
+  const lampPoleMat = mat('#475569', { roughness: 0.6 });
+  const lampOrbMat = new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#f59e0b', emissiveIntensity: 0.45, roughness: 0.35 });
+  lanternMats.push(lampOrbMat);
+  const lampPoles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.1, 2.6, 8), lampPoleMat, lampSpots.length);
+  const lampOrbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.26, 12, 10), lampOrbMat, lampSpots.length);
+  const lampDummy = new THREE.Object3D();
+  lampSpots.forEach(([lx, lz], i) => {
+    lampDummy.position.set(lx, 1.3, lz);
+    lampDummy.rotation.set(0, 0, 0);
+    lampDummy.scale.setScalar(1);
+    lampDummy.updateMatrix();
+    lampPoles.setMatrixAt(i, lampDummy.matrix);
+    lampDummy.position.set(lx, 2.75, lz);
+    lampDummy.updateMatrix();
+    lampOrbs.setMatrixAt(i, lampDummy.matrix);
+  });
+  scene.add(lampPoles, lampOrbs);
 
   // Cute stylized rounded trees using instanced foliage for performance.
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.9 });
@@ -311,29 +553,56 @@ function buildCuteWorld(scene, quality = 'medium') {
   }
   scene.add(flowerInstances);
 
-  // Strings of festival lanterns over the central plaza.
+  // Strings of festival lanterns over the central plaza, hung on visible wires.
+  const lanternMatsLocal = lanternMats;
   const lanternPositions = [[-8, 5.2, 2], [0, 6.0, 1], [8, 5.2, 2], [-6, 5.6, -7], [6, 5.6, -7]];
+  const wireMat = mat('#94a3b8', { roughness: 0.6 });
+  for (const [x, z] of [[-8, 2], [8, 2], [-6, -7], [6, -7]]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 6.4, 8), wireMat);
+    pole.position.set(x, 3.2, z);
+    scene.add(pole);
+  }
   lanternPositions.forEach(([x, y, z], index) => {
-    const lantern = new THREE.Mesh(
-      new THREE.SphereGeometry(0.34, 12, 10),
-      new THREE.MeshStandardMaterial({ color: index % 2 ? '#fde047' : '#f9a8d4', emissive: index % 2 ? '#ca8a04' : '#db2777', emissiveIntensity: 0.35 }),
-    );
+    const lm = new THREE.MeshStandardMaterial({ color: index % 2 ? '#fde047' : '#f9a8d4', emissive: index % 2 ? '#ca8a04' : '#db2777', emissiveIntensity: 0.35, roughness: 0.4 });
+    lanternMatsLocal.push(lm);
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), lm);
     lantern.position.set(x, y, z);
     scene.add(lantern);
   });
 
-  // Rounded benches and planters for social-lounge feel.
-  const benchMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.78 });
-  for (const [x, z, rot] of [[-5, 7, 0.3], [5, 7, -0.3], [-10, -3, 1.2], [10, -3, -1.2]]) {
+  // Rounded benches with armrests and legs, plus flower planters beside them.
+  const benchMat = mat('#b45309', { roughness: 0.78 });
+  const planterMat = mat('#f8fafc', { roughness: 0.65 });
+  for (const [x, z, rot] of [[-5, 7, 0.3], [5, 7, -0.3], [-10, -3, 1.2], [10, -3, -1.2], [-13, 2, 1.9], [13, -8, -2.1]]) {
     const bench = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.28, 0.72), benchMat);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.24, 0.72), benchMat);
     seat.position.y = 0.62;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 0.18), benchMat);
-    back.position.set(0, 1.02, -0.34);
+    seat.castShadow = shadows;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 0.16), benchMat);
+    back.position.set(0, 1.06, -0.34);
     bench.add(seat, back);
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.6), mat('#78350f', { roughness: 0.8 }));
+      leg.position.set(side * 1.05, 0.28, 0);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.7), benchMat);
+      arm.position.set(side * 1.22, 0.86, 0);
+      bench.add(leg, arm);
+    }
     bench.position.set(x, 0, z);
     bench.rotation.y = rot;
     scene.add(bench);
+
+    // Planter next to each bench
+    const planter = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.5, 12), planterMat);
+    planter.position.set(x + Math.cos(rot) * 2, 0.25, z - Math.sin(rot) * 2);
+    scene.add(planter);
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4, 1), mat(bushColor(x + z), { roughness: 0.75 }));
+    bush.position.set(planter.position.x, 0.65, planter.position.z);
+    scene.add(bush);
+  }
+
+  function bushColor(n) {
+    return ['#f472b6', '#fbbf24', '#a78bfa'][Math.abs(Math.round(n)) % 3];
   }
 
   // Fluffy floating clouds
@@ -369,7 +638,7 @@ function buildCuteWorld(scene, quality = 'medium') {
   const stars = new THREE.Points(starGeo, starMat);
   scene.add(stars);
 
-  return { gem, clouds, updateDayNight, stars, starMat };
+  return { gem, clouds, updateDayNight, stars, starMat, npcs };
 }
 
 /**
@@ -484,7 +753,7 @@ function FitWorldScene({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(58, (container.clientWidth || 800) / Math.max(1, container.clientHeight || 500), 0.1, 160);
-    const { gem, clouds, updateDayNight, starMat } = buildCuteWorld(scene, quality);
+    const { gem, clouds, updateDayNight, starMat, npcs } = buildCuteWorld(scene, quality);
 
     const selfMesh = createCuteAvatar(selfProfileRef.current?.avatar, {
       name: selfProfileRef.current?.displayName || 'Bạn',
@@ -608,14 +877,25 @@ function FitWorldScene({
         lp.rotY = Math.atan2(wx, wz);
       }
 
-      // Simple circular collision against the central fountain so players cannot
-      // walk through it (world objects are solid but movement stays frictionless).
+      // Simple circular collision against the central fountain and zone
+      // buildings so players cannot walk through world objects.
       const fountainRadius = 4.0;
       const distFromFountain = Math.hypot(lp.x, lp.z);
       if (distFromFountain < fountainRadius && distFromFountain > 0.001) {
         const push = fountainRadius / distFromFountain;
         lp.x *= push;
         lp.z *= push;
+      }
+      const solidSpots = WORLD_COLLIDERS;
+      for (const [cx, cz, cr] of solidSpots) {
+        const dx = lp.x - cx;
+        const dz = lp.z - cz;
+        const d = Math.hypot(dx, dz);
+        if (d < cr && d > 0.001) {
+          const push = cr / d;
+          lp.x = cx + dx * push;
+          lp.z = cz + dz * push;
+        }
       }
 
       // Gravity & jump
@@ -693,13 +973,16 @@ function FitWorldScene({
         }
       }
 
-      // Idle world life
+      // Idle world life: gem float, drifting clouds, NPC animations.
       gem.rotation.y += dt * 1.1;
       gem.position.y = 3.2 + Math.sin(sec * 2.2) * 0.18;
       clouds.forEach((c, idx) => {
         c.position.x += dt * (0.45 + (idx % 3) * 0.18);
         if (c.position.x > 55) c.position.x = -55;
       });
+      for (const npc of npcs) {
+        animateCuteAvatar(npc.mesh, npc.anim, sec);
+      }
 
       // Day/night cycle update — throttled to 2Hz (cosmetic, cheap but avoids per-frame work).
       if (now - lastDayNightAt > 500) {
@@ -760,6 +1043,10 @@ function FitWorldScene({
       }
       avatarMeshes.clear();
       if (selfAvatarRef.current?.mesh) disposeAvatar(selfAvatarRef.current.mesh);
+      for (const npc of npcs) {
+        scene.remove(npc.mesh);
+        disposeAvatar(npc.mesh);
+      }
       renderer.dispose();
     };
   }, [quality]);

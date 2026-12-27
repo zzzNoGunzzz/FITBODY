@@ -1,18 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BadgeCheck,
+  Bell,
+  Camera,
+  Crown,
   Dumbbell,
+  Eye,
+  Flame,
   Gamepad2,
+  Gift,
   Heart,
+  Joystick,
   Lock,
+  Medal,
   MessageCircle,
+  Monitor,
+  Clock,
   Send,
   Settings,
+  Shield,
   ShoppingBag,
   Sparkles,
   Trophy,
   UserPlus,
   Users,
+  Volume2,
   Wifi,
   WifiOff,
   X,
@@ -31,10 +44,14 @@ import {
   SHOP_ITEMS,
   VOLUNTARY_CHALLENGES,
 } from './constants.js';
+import { EMPTY_ART, GAME_ART, avatarBust } from './assets/art.js';
+import { playFitWorldSfx } from './sfx.js';
 import { FitWorldAdaptiveClient, getFitWorldRealtimeLabel, shouldUseFitWorldRestFallback } from './wsClient.js';
 import FitWorldScene from './FitWorldScene.jsx';
+import AvatarPreview3D from './AvatarPreview3D.jsx';
 import { ActiveGameBoard } from './games/GameBoards.jsx';
 import './fitworld.css';
+import './design-system.css';
 
 const QUALITY_OPTIONS = [
   { id: 'low', label: 'Thấp (Nhẹ)' },
@@ -85,6 +102,13 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const [leaderboard, setLeaderboard] = useState([]);
   const [blockedIds, setBlockedIds] = useState([]);
   const [notice, setNotice] = useState('');
+  const [communityTab, setCommunityTab] = useState('online');
+  const [shopCategory, setShopCategory] = useState('hair');
+  const [volume, setVolume] = useState(70);
+  const [sfx, setSfx] = useState(true);
+  const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const [compactNav, setCompactNav] = useState(false);
+  const [panelFadeKey, setPanelFadeKey] = useState(0);
 
   // Voluntary Fitness Arena state (strictly opt-in!)
   const [activeChallenge, setActiveChallenge] = useState(null);
@@ -259,6 +283,19 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
     } else if (spot.action === 'leaderboard') {
       apiRequest('/fitworld/leaderboard').then((r) => setLeaderboard(r.leaderboard || [])).catch(() => {});
       setPanel('leaderboard');
+    } else if (spot.action === 'npc') {
+      // Friendly NPC: greet + share the tip as a zone chat so everyone nearby sees it.
+      const lines = {
+        mia: 'Chào bạn! Muốn chơi game cùng mọi người thì qua Game Center phía tây bắc nhé!',
+        leo: 'Fitness Arena luôn welcome — nhớ chỉ tham gia khi bạn thấy thoải mái!',
+      };
+      if (spot.npcId === 'mia') clientRef.current?.send({ type: 'emote', emote: 'wave' });
+      if (spot.npcId === 'leo') clientRef.current?.send({ type: 'emote', emote: 'muscle' });
+      showNotice(`NPC ${spot.npcId === 'mia' ? 'Mia' : 'Leo'}: “${lines[spot.npcId] || ''}”`);
+      clientRef.current?.send({ type: 'chat', scope: 'zone', text: `(NPC) ${lines[spot.npcId] || ''}` });
+    } else if (spot.action === 'checkin') {
+      clientRef.current?.send({ type: 'emote', emote: 'cheer' });
+      showNotice('Đã check-in tại FitWorld Plaza! Mọi người cùng thấy bạn vừa cổ vũ đó.');
     }
   }, []);
 
@@ -271,6 +308,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
 
   const sendEmote = (emoteId) => {
     clientRef.current?.send({ type: 'emote', emote: emoteId });
+    playFitWorldSfx('emote', { enabled: sfx, volume });
     const def = EMOTES.find((e) => e.id === emoteId);
     setEmoteEvent({ userId: profile?.userId || currentUser?.id, emote: emoteId, emoji: def?.emoji || emoteId, seq: Date.now() });
   };
@@ -303,6 +341,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
         },
       });
       showNotice(challengeConsent ? 'Đã lưu kết quả thử thách & cộng XP!' : 'Đã hoàn thành (không lưu lịch sử).');
+      playFitWorldSfx('success', { enabled: sfx, volume });
     } catch {
       showNotice('Hoàn thành thử thách! (Offline DB)');
     }
@@ -322,13 +361,14 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
     return (
       <div className="fw-root fw-entry">
         <div className="fw-entry-card">
-          <div className="fw-entry-badge"><Sparkles size={14} /> HYBRID CUTE 3D WORLD</div>
+          <img className="fw-entry-art" src={GAME_ART.treasure_hunt || ''} alt="" />
+          <div className="fw-entry-badge"><Sparkles size={14} /> CUTE 3D SOCIAL WORLD</div>
           <h1>Chào mừng đến <span>FitWorld</span></h1>
           <p>Thế giới ảo 3D nhiều người chơi tích hợp ngay trong FitBody. Đăng nhập bằng tài khoản FitBody sẵn có để đồng bộ hồ sơ, gặp gỡ bạn bè, chơi Cờ vua, mini games và tham gia Fitness Arena tự nguyện.</p>
           <div className="fw-entry-highlights">
-            <span>🌍 Max 50 người / instance</span>
-            <span>♟️ Cờ vua &amp; Mini Games server-authoritative</span>
-            <span>💪 Fitness Challenge tự nguyện</span>
+            <span><Users size={13} /> Max 50 người / instance</span>
+            <span><Joystick size={13} /> Cờ vua &amp; Mini Games server-authoritative</span>
+            <span><Heart size={13} /> Fitness Challenge tự nguyện</span>
           </div>
           <div className="fw-entry-actions">
             <button type="button" className="fw-btn-primary" onClick={onOpenAuth}>Đăng nhập tài khoản FitBody</button>
@@ -349,9 +389,25 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
         : `Offline (${wsError || 'Chưa kết nối realtime'})`;
 
   const myXp = profile?.xp || 0;
+  const myLevel = profile?.level || 1;
+  const xpIntoLevel = myXp % 100;
+  const currentZone = FITWORLD_ZONES.find((z) => z.id === zoneInfo.zoneId);
+  const pendingInvites = friends.filter((f) => f.status === 'pending' && f.addresseeId === currentUser.id);
+  const friendCount = friends.filter((f) => f.status === 'accepted').length;
+
+  const switchPanel = (id) => {
+    setPanel(id);
+    setPanelFadeKey((k) => k + 1);
+    if (id === 'games') clientRef.current?.send({ type: 'list_rooms' });
+    if (id === 'friends') {
+      clientRef.current?.send({ type: 'list_online' });
+      apiRequest('/fitworld/friends').then((r) => setFriends(r.relations || [])).catch(() => {});
+    }
+    if (id === 'leaderboard') apiRequest('/fitworld/leaderboard').then((r) => setLeaderboard(r.leaderboard || [])).catch(() => {});
+  };
 
   return (
-    <div className="fw-root">
+    <div className={`fw-root ${reducedMotion ? 'fw-reduced-motion' : ''}`}>
       {/* Top HUD */}
       <header className="fw-topbar">
         <div className="fw-topbar-left">
@@ -359,46 +415,52 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
             <ArrowLeft size={16} />
           </button>
           <div className="fw-brand">
+            <span className="fw-brand-mark"><Sparkles size={15} /></span>
             <strong>FITWORLD</strong>
-            <span className={`fw-ws-pill ${wsStatus === 'connected' ? 'ok' : 'off'}`}>
+            <span className={`fw-ws-pill ${wsStatus === 'connected' ? 'ok' : 'off'}`} title={wsBadgeText}>
               {wsStatus === 'connected' ? <Wifi size={12} /> : <WifiOff size={12} />}
-              {wsBadgeText}
+              <span className="fw-ws-pill-text">{wsStatus === 'connected' ? `${zoneInfo.playerCount}/${zoneInfo.maxCapacity}` : 'Offline'}</span>
             </span>
           </div>
         </div>
 
         <nav className="fw-nav-tabs" aria-label="Khu vực FitWorld">
           {[
-            { id: 'world', label: 'Thế giới 3D', icon: Sparkles },
+            { id: 'world', label: 'Thế giới', icon: Sparkles },
             { id: 'games', label: 'Game Center', icon: Gamepad2 },
-            { id: 'friends', label: 'Bạn bè', icon: Users },
-            { id: 'fitness', label: 'Fitness Arena', icon: Dumbbell },
+            { id: 'friends', label: 'Cộng đồng', icon: Users },
+            { id: 'fitness', label: 'Fitness', icon: Dumbbell },
             { id: 'shop', label: 'Shop', icon: ShoppingBag },
-            { id: 'leaderboard', label: 'BXH', icon: Trophy },
+            { id: 'leaderboard', label: 'Xếp hạng', icon: Trophy },
             { id: 'settings', label: 'Cài đặt', icon: Settings },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               className={panel === id ? 'active' : ''}
-              onClick={() => {
-                setPanel(id);
-                if (id === 'games') clientRef.current?.send({ type: 'list_rooms' });
-                if (id === 'friends') {
-                  clientRef.current?.send({ type: 'list_online' });
-                  apiRequest('/fitworld/friends').then((r) => setFriends(r.relations || [])).catch(() => {});
-                }
-                if (id === 'leaderboard') apiRequest('/fitworld/leaderboard').then((r) => setLeaderboard(r.leaderboard || [])).catch(() => {});
-              }}
+              onClick={() => switchPanel(id)}
             >
               <Icon size={15} />
-              <span>{label}</span>
+              <span className={compactNav ? 'fw-nav-label-hide' : ''}>{label}</span>
+              {id === 'friends' && pendingInvites.length > 0 && <span className="fw-nav-badge">{pendingInvites.length}</span>}
             </button>
           ))}
         </nav>
 
         <div className="fw-topbar-right">
-          <span className="fw-xp-pill">Lv.{profile?.level || 1} · {myXp} XP</span>
+          <button type="button" className="fw-hud-player" onClick={() => switchPanel('shop')} title="Mở Avatar Shop">
+            <span className="fw-hud-avatar">
+              <img src={avatarBust(profile?.avatar || avatarDraft, 36)} alt="" width={36} height={36} />
+            </span>
+            <span className="fw-hud-player-info">
+              <strong>{profile?.displayName || currentUser.name || 'Người chơi'}</strong>
+              <span className="fw-hud-xp-row">
+                <span className="fw-hud-level">Lv.{myLevel}</span>
+                <span className="fw-hud-xpbar"><span style={{ width: `${xpIntoLevel}%` }} /></span>
+                <em>{myXp} XP</em>
+              </span>
+            </span>
+          </button>
         </div>
       </header>
 
@@ -445,8 +507,11 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                   key={z.id}
                   type="button"
                   className={zoneInfo.zoneId === z.id ? 'active' : ''}
+                  style={{ '--fw-zone-color': z.color }}
+                  title={z.desc}
                   onClick={() => handleZoneChange(z.id)}
                 >
+                  <span className="fw-zone-dot" />
                   {z.shortName}
                 </button>
               ))}
@@ -497,13 +562,16 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
 
         {/* Game Center & Board Game Club */}
         {panel === 'games' && (
-          <div className="fw-panel-page">
+          <div className="fw-panel-page" key={panelFadeKey}>
             {activeRoom ? (
               <div className="fw-room-screen">
                 <div className="fw-room-head">
-                  <div>
-                    <h2>{activeRoom.name}</h2>
-                    <small>Mã phòng: <strong>{activeRoom.id}</strong> · {activeRoom.isPrivate ? 'Riêng tư' : 'Công khai'} · {activeRoom.members.length}/{activeRoom.maxPlayers} người</small>
+                  <div className="fw-room-title">
+                    {(() => { const gd = GAMES_CATALOG.find((g) => g.id === activeRoom.gameType); return gd?.art ? <img src={gd.art} alt="" className="fw-room-title-art" /> : null; })()}
+                    <div>
+                      <h2>{activeRoom.name}</h2>
+                      <small>Mã phòng: <strong>{activeRoom.id}</strong> · {activeRoom.isPrivate ? 'Riêng tư' : 'Công khai'} · {activeRoom.members.length}/{activeRoom.maxPlayers} người</small>
+                    </div>
                   </div>
                   <div className="fw-room-actions">
                     {activeRoom.status === 'playing' && (
@@ -518,12 +586,18 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                 </div>
 
                 <div className="fw-room-members">
-                  {activeRoom.members.map((m) => (
-                    <span key={m.userId} className="fw-member-chip">
-                      {m.userId === activeRoom.hostId ? '👑 ' : ''}{m.displayName}
-                      {m.connected === false ? ' · offline' : m.ready ? ' · ✅ Sẵn sàng' : ' · ⏳ Chưa sẵn sàng'}
-                    </span>
-                  ))}
+                  {activeRoom.members.map((m) => {
+                    const isHost = m.userId === activeRoom.hostId;
+                    const offline = m.connected === false;
+                    const ready = Boolean(m.ready);
+                    return (
+                      <span key={m.userId} className={`fw-member-chip ${offline ? 'is-offline' : ready ? 'is-ready' : ''}`}>
+                        {isHost && <Crown size={12} />}
+                        {m.displayName}
+                        <small>{offline ? 'offline' : ready ? 'Sẵn sàng' : 'Chờ…'}</small>
+                      </span>
+                    );
+                  })}
                 </div>
 
                 {(activeRoom.status === 'waiting' || activeRoom.status === 'configuring' || activeRoom.status === 'ready_check') && (
@@ -533,7 +607,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                       disabled={activeRoom.hostId !== currentUser.id}
                       onChange={(e) => clientRef.current?.send({ type: 'set_room_game', gameType: e.target.value })}
                     >
-                      {GAMES_CATALOG.map((g) => <option key={g.id} value={g.id}>{g.emoji} {g.name}</option>)}
+                      {GAMES_CATALOG.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                     </select>
                     <button type="button" className="fw-btn-ghost sm" onClick={() => clientRef.current?.send({ type: 'set_ready', ready: !(activeRoom.members.find((m) => m.userId === currentUser.id)?.ready) })}>
                       {activeRoom.members.find((m) => m.userId === currentUser.id)?.ready ? 'Hủy sẵn sàng' : 'Sẵn sàng'}
@@ -598,12 +672,12 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
               <>
                 <div className="fw-panel-header">
                   <div>
-                    <h2>🎮 Game Center &amp; Board Game Club</h2>
+                    <h2><Gamepad2 size={22} className="fw-h2-icon" /> Game Center &amp; Board Game Club</h2>
                     <p>Mọi trò chơi đều xác thực luật &amp; kết quả trên server. Không cá cược tiền bạc.</p>
                   </div>
                   <div className="fw-create-room-bar">
-                    <select value={selectedGameType} onChange={(e) => setSelectedGameType(e.target.value)}>
-                      {GAMES_CATALOG.map((g) => <option key={g.id} value={g.id}>{g.emoji} {g.name}</option>)}
+                    <select value={selectedGameType} onChange={(e) => setSelectedGameType(e.target.value)} aria-label="Chọn trò chơi">
+                      {GAMES_CATALOG.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                     </select>
                     <button
                       type="button"
@@ -614,7 +688,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                         setRoomModalOpen(true);
                       }}
                     >
-                      Tạo phòng nâng cao
+                      Tạo phòng
                     </button>
                     <button
                       type="button"
@@ -633,12 +707,11 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
 
                 <div className="fw-discovery-bar">
                   <input value={gameSearch} onChange={(e) => setGameSearch(e.target.value)} placeholder="Tìm game…" aria-label="Tìm game" />
-                  <select value={gameCategory} onChange={(e) => setGameCategory(e.target.value)} aria-label="Thể loại">
-                    <option value="all">Tất cả thể loại</option>
-                    <option value="board">Board</option>
-                    <option value="card">Card</option>
-                    <option value="mini">Mini</option>
-                  </select>
+                  <div className="fw-cat-chips" role="group" aria-label="Lọc thể loại">
+                    {[{ id: 'all', label: 'Tất cả' }, { id: 'board', label: 'Board' }, { id: 'card', label: 'Card' }, { id: 'mini', label: 'Mini' }].map((c) => (
+                      <button key={c.id} type="button" className={gameCategory === c.id ? 'active' : ''} onClick={() => setGameCategory(c.id)}>{c.label}</button>
+                    ))}
+                  </div>
                   <select value={gamePlayerFilter} onChange={(e) => setGamePlayerFilter(e.target.value)} aria-label="Số người">
                     <option value="all">Mọi số người</option>
                     <option value="2">2 người</option>
@@ -647,42 +720,62 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                   </select>
                 </div>
 
-                <div className="fw-game-catalog">
-                  {GAMES_CATALOG.filter((g) => {
-                    if (gameSearch && !`${g.name} ${g.desc}`.toLowerCase().includes(gameSearch.toLowerCase())) return false;
-                    if (gameCategory !== 'all' && g.category !== gameCategory) return false;
-                    if (gamePlayerFilter !== 'all' && g.maxPlayers < Number(gamePlayerFilter)) return false;
-                    return true;
-                  }).map((g) => (
-                    <article key={g.id} className="fw-game-card">
-                      <div className="fw-game-emoji">{g.emoji}</div>
-                      <h3>{g.name}</h3>
-                      <small>{g.players} · {g.category} · {g.duration}</small>
-                      <p>{g.desc}</p>
-                      <div className="fw-game-meta"><span>Độ khó: {g.difficulty}</span><span>Multiplayer server</span></div>
-                      <button
-                        type="button"
-                        className="fw-btn-primary sm"
-                        onClick={() => {
-                          setSelectedGameType(g.id);
-                          setRoomDraft((draft) => ({ ...draft, minPlayers: g.minPlayers, maxPlayers: g.maxPlayers, name: '', description: '', visibility: 'public', password: '' }));
-                          setRoomModalOpen(true);
-                        }}
-                      >
-                        Tạo phòng chơi
-                      </button>
-                    </article>
-                  ))}
-                </div>
+                <div className="fw-game-layout">
+                  <div>
+                    <div className="fw-game-catalog">
+                      {GAMES_CATALOG.filter((g) => {
+                        if (gameSearch && !`${g.name} ${g.desc}`.toLowerCase().includes(gameSearch.toLowerCase())) return false;
+                        if (gameCategory !== 'all' && g.category !== gameCategory) return false;
+                        if (gamePlayerFilter !== 'all' && g.maxPlayers < Number(gamePlayerFilter)) return false;
+                        return true;
+                      }).map((g) => (
+                        <article key={g.id} className={`fw-game-card ${selectedGameType === g.id ? 'is-selected' : ''}`}>
+                          <button
+                            type="button"
+                            className="fw-game-thumb-btn"
+                            onClick={() => setSelectedGameType(g.id)}
+                            aria-label={`Xem ${g.name}`}
+                          >
+                            {g.art && <img className="fw-game-thumb" src={g.art} alt={g.name} loading="lazy" />}
+                            <span className="fw-game-badge">{g.players}</span>
+                            <span className="fw-game-cat">{g.category === 'board' ? 'Board' : g.category === 'card' ? 'Card' : 'Mini game'}</span>
+                          </button>
+                          <div className="fw-game-body">
+                            <h3>{g.name}</h3>
+                            <p>{g.desc}</p>
+                            <div className="fw-game-meta">
+                              <span><Clock size={11} /> {g.duration}</span>
+                              <span><Flame size={11} /> {g.difficulty}</span>
+                            </div>
+                            <div className="fw-game-actions">
+                              <button
+                                type="button"
+                                className="fw-btn-primary sm"
+                                onClick={() => {
+                                  setSelectedGameType(g.id);
+                                  setRoomDraft((draft) => ({ ...draft, minPlayers: g.minPlayers, maxPlayers: g.maxPlayers, name: '', description: '', visibility: 'public', password: '' }));
+                                  setRoomModalOpen(true);
+                                }}
+                              >
+                                Tạo phòng chơi
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
 
-                {roomModalOpen && (() => {
+                    {roomModalOpen && (() => {
                   const def = GAMES_CATALOG.find((g) => g.id === selectedGameType) || GAMES_CATALOG[0];
                   return (
                     <div className="fw-modal-backdrop" role="dialog" aria-modal="true" aria-label="Tạo phòng nâng cao">
                       <div className="fw-room-modal">
                         <div className="fw-room-modal-head">
-                          <div><h3>Tạo phòng · {def.emoji} {def.name}</h3><small>Điều chỉnh theo luật game. Giới hạn server: {def.minPlayers}–{def.maxPlayers} người.</small></div>
-                          <button type="button" className="fw-icon-btn" onClick={() => setRoomModalOpen(false)} aria-label="Đóng">×</button>
+                          <div className="fw-room-modal-title">
+                            {def.art && <img src={def.art} alt="" className="fw-modal-game-art" />}
+                            <div><h3>Tạo phòng · {def.name}</h3><small>Điều chỉnh theo luật game. Giới hạn server: {def.minPlayers}–{def.maxPlayers} người.</small></div>
+                          </div>
+                          <button type="button" className="fw-icon-btn" onClick={() => setRoomModalOpen(false)} aria-label="Đóng"><X size={16} /></button>
                         </div>
                         <div className="fw-room-form-grid">
                           <label>Tên phòng<input value={roomDraft.name} onChange={(e) => setRoomDraft({ ...roomDraft, name: e.target.value })} maxLength={60} placeholder={`${def.name} vui vẻ`} /></label>
@@ -714,10 +807,50 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                     </div>
                   );
                 })()}
+                </div>
 
-                <div className="fw-rooms-section">
-                  <div className="fw-rooms-head">
-                    <h3>Phòng đang mở ({publicRooms.length})</h3>
+                <aside className="fw-preview-panel">
+                  <div className="fw-preview-card">
+                    <div className="fw-preview-label"><Eye size={13} /> Xem trước trò chơi</div>
+                    {(() => {
+                      const def = GAMES_CATALOG.find((g) => g.id === selectedGameType) || GAMES_CATALOG[0];
+                      const openRooms = publicRooms.filter((r) => r.gameType === def.id);
+                      return (
+                        <>
+                          {def.art && <img src={def.art} alt={def.name} className="fw-preview-art" />}
+                          <h3>{def.name}</h3>
+                          <p>{def.desc}</p>
+                          <div className="fw-preview-stats">
+                            <span><Users size={12} /> {def.players}</span>
+                            <span><Clock size={12} /> {def.duration}</span>
+                            <span><Flame size={12} /> {def.difficulty}</span>
+                          </div>
+                          <div className="fw-preview-rooms">
+                            <div className="fw-preview-rooms-head">Phòng đang mở ({openRooms.length})</div>
+                            {openRooms.length === 0 ? (
+                              <p className="fw-muted fw-preview-empty">Chưa có phòng nào cho trò này — tạo phòng đầu tiên!</p>
+                            ) : openRooms.slice(0, 4).map((r) => (
+                              <div key={r.id} className="fw-preview-room-row">
+                                <div><strong>{r.name}</strong><small>{r.playerCount}/{r.maxPlayers} người</small></div>
+                                <button type="button" className="fw-btn-ghost sm" onClick={() => clientRef.current?.send({ type: 'join_room', roomId: r.id })}>Vào</button>
+                              </div>
+                            ))}
+                          </div>
+                          <button type="button" className="fw-btn-primary" onClick={() => {
+                            setRoomDraft((draft) => ({ ...draft, minPlayers: def.minPlayers, maxPlayers: def.maxPlayers, name: '', description: '', visibility: 'public', password: '' }));
+                            setRoomModalOpen(true);
+                          }}>
+                            Tạo phòng {def.name}
+                          </button>
+                        </>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="fw-rooms-section">
+                    <div className="fw-rooms-head">
+                      <h3>Phòng đang mở ({publicRooms.length})</h3>
+                    </div>
                     <form className="fw-join-code" onSubmit={(e) => {
                       e.preventDefault();
                       if (joinCode.trim()) clientRef.current?.send({ type: 'join_room', roomId: joinCode.trim() });
@@ -725,93 +858,135 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                       <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="Nhập mã phòng…" maxLength={8} />
                       <button type="submit" className="fw-btn-ghost sm">Vào phòng</button>
                     </form>
+                    {publicRooms.length === 0 ? (
+                      <div className="fw-empty-state">
+                        <img src={EMPTY_ART.rooms} alt="" className="fw-empty-art" />
+                        <p>Chưa có phòng công khai nào.<br />Hãy tạo phòng đầu tiên hoặc mời bạn bè!</p>
+                      </div>
+                    ) : (
+                      <div className="fw-room-list">
+                        {publicRooms.map((r) => {
+                          const gd = GAMES_CATALOG.find((g) => g.id === r.gameType);
+                          return (
+                            <div key={r.id} className="fw-room-item">
+                              <div className="fw-room-item-main">
+                                {gd?.art && <img src={gd.art} alt="" className="fw-room-thumb" />}
+                                <div>
+                                  <strong>{r.name}</strong>
+                                  <small>{r.gameType} · {r.playerCount}/{r.maxPlayers} người · {r.id}</small>
+                                </div>
+                              </div>
+                              <button type="button" className="fw-btn-primary sm" onClick={() => clientRef.current?.send({ type: 'join_room', roomId: r.id })}>
+                                Tham gia
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                  {publicRooms.length === 0 ? (
-                    <p className="fw-empty-msg">Chưa có phòng công khai nào. Hãy tạo phòng đầu tiên hoặc mời bạn bè!</p>
-                  ) : (
-                    <div className="fw-room-list">
-                      {publicRooms.map((r) => (
-                        <div key={r.id} className="fw-room-item">
-                          <div>
-                            <strong>{r.name}</strong>
-                            <small>{r.id} · {r.gameType} · {r.playerCount}/{r.maxPlayers}</small>
-                          </div>
-                          <button type="button" className="fw-btn-primary sm" onClick={() => clientRef.current?.send({ type: 'join_room', roomId: r.id })}>
-                            Tham gia
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                </aside>
                 </div>
               </>
             )}
           </div>
         )}
 
-        {/* Friends & Online Players */}
+        {/* Community Hub: Friends & Online Players */}
         {panel === 'friends' && (
-          <div className="fw-panel-page">
-            <h2>👥 Cộng đồng &amp; Bạn bè</h2>
+          <div className="fw-panel-page" key={panelFadeKey}>
+            <div className="fw-panel-header">
+              <div>
+                <h2><Users size={22} className="fw-h2-icon" /> Cộng đồng &amp; Bạn bè</h2>
+                <p>Kết bạn, mời vào phòng và gặp gỡ người chơi khắp FitWorld.</p>
+              </div>
+              <div className="fw-community-stats">
+                <span className="fw-stat-chip"><Wifi size={12} /> {onlineList.length} online</span>
+                <span className="fw-stat-chip"><Heart size={12} /> {friendCount} bạn bè</span>
+                {pendingInvites.length > 0 && <span className="fw-stat-chip is-warm"><Bell size={12} /> {pendingInvites.length} lời mời</span>}
+              </div>
+            </div>
             <div className="fw-two-col">
               <section className="fw-card">
-                <h3>Người chơi đang Online ({onlineList.length})</h3>
+                <h3><Wifi size={15} className="fw-h3-icon" /> Người chơi đang Online</h3>
                 {onlineList.length === 0 ? (
-                  <p className="fw-empty-msg">Chưa có người chơi khác kết nối tới server realtime.</p>
-                ) : onlineList.map((p) => (
-                  <div key={p.userId} className="fw-user-row">
-                    <div>
-                      <strong>{p.displayName}</strong>
-                      <small>{p.zoneId} · {p.instanceId}</small>
-                    </div>
-                    {p.userId !== currentUser.id && (
-                      <div className="fw-row-actions">
-                        <button type="button" className="fw-btn-ghost sm" onClick={async () => {
-                          await apiRequest('/fitworld/friends/request', { method: 'POST', body: { targetUserId: p.userId } }).catch(() => {});
-                          showNotice('Đã gửi lời mời kết bạn!');
-                        }}><UserPlus size={13} /></button>
-                        {activeRoom && (
-                          <button type="button" className="fw-btn-primary sm" onClick={() => {
-                            clientRef.current?.send({ type: 'invite_room', targetUserId: p.userId });
-                            showNotice('Đã mời vào phòng!');
-                          }}>Mời</button>
-                        )}
-                        <button type="button" className="fw-btn-ghost sm" onClick={() => {
-                          clientRef.current?.send({ type: 'block_user', targetUserId: p.userId });
-                          showNotice('Đã chặn tin nhắn từ người chơi này.');
-                        }}>Chặn</button>
-                      </div>
-                    )}
+                  <div className="fw-empty-state">
+                    <img src={EMPTY_ART.friends} alt="" className="fw-empty-art" />
+                    <p>Chưa có người chơi khác kết nối tới server realtime.<br />Vào Thế giới 3D để gặp gỡ mọi người!</p>
                   </div>
-                ))}
+                ) : onlineList.map((p) => {
+                  const zone = FITWORLD_ZONES.find((z) => z.id === p.zoneId);
+                  return (
+                    <div key={p.userId} className="fw-player-row">
+                      <span className="fw-player-avatar">
+                        <img src={avatarBust(p.avatar || {}, 40)} alt="" width={40} height={40} />
+                        <span className="fw-status-dot on" />
+                      </span>
+                      <div className="fw-player-info">
+                        <strong>{p.displayName}</strong>
+                        <small>{zone?.name || p.zoneId} · {p.instanceId}</small>
+                      </div>
+                      {p.userId !== currentUser.id && (
+                        <div className="fw-row-actions">
+                          <button type="button" className="fw-btn-ghost sm" title="Kết bạn" onClick={async () => {
+                            await apiRequest('/fitworld/friends/request', { method: 'POST', body: { targetUserId: p.userId } }).catch(() => {});
+                            showNotice('Đã gửi lời mời kết bạn!');
+                          }}><UserPlus size={13} /></button>
+                          {activeRoom && (
+                            <button type="button" className="fw-btn-primary sm" onClick={() => {
+                              clientRef.current?.send({ type: 'invite_room', targetUserId: p.userId });
+                              showNotice('Đã mời vào phòng!');
+                            }}>Mời</button>
+                          )}
+                          <button type="button" className="fw-btn-ghost sm" title="Chặn tin nhắn" onClick={() => {
+                            clientRef.current?.send({ type: 'block_user', targetUserId: p.userId });
+                            showNotice('Đã chặn tin nhắn từ người chơi này.');
+                          }}><Shield size={13} /></button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </section>
 
               <section className="fw-card">
-                <h3>Danh sách bạn bè &amp; Lời mời</h3>
+                <h3><Heart size={15} className="fw-h3-icon" /> Bạn bè &amp; Lời mời</h3>
                 {friends.length === 0 ? (
-                  <p className="fw-empty-msg">Chưa có bạn bè. Kết bạn ngay từ danh sách online!</p>
-                ) : friends.map((f) => (
-                  <div key={f.userId} className="fw-user-row">
-                    <div>
-                      <strong>{f.displayName}</strong>
-                      <small>Lv.{f.level} · {f.status}</small>
-                    </div>
-                    {f.status === 'pending' && f.addresseeId === currentUser.id && (
-                      <div className="fw-row-actions">
-                        <button type="button" className="fw-btn-primary sm" onClick={async () => {
-                          await apiRequest('/fitworld/friends/respond', { method: 'POST', body: { requesterId: f.requesterId, accept: true } });
-                          const r = await apiRequest('/fitworld/friends');
-                          setFriends(r.relations || []);
-                        }}>Đồng ý</button>
-                        <button type="button" className="fw-btn-ghost sm" onClick={async () => {
-                          await apiRequest('/fitworld/friends/respond', { method: 'POST', body: { requesterId: f.requesterId, accept: false } });
-                          const r = await apiRequest('/fitworld/friends');
-                          setFriends(r.relations || []);
-                        }}>Từ chối</button>
-                      </div>
-                    )}
+                  <div className="fw-empty-state">
+                    <img src={EMPTY_ART.friends} alt="" className="fw-empty-art" />
+                    <p>Chưa có bạn bè. Kết bạn ngay từ danh sách online!</p>
                   </div>
-                ))}
+                ) : friends.map((f) => {
+                  const isInvite = f.status === 'pending' && f.addresseeId === currentUser.id;
+                  return (
+                    <div key={f.userId} className={`fw-player-row ${isInvite ? 'is-invite' : ''}`}>
+                      <span className="fw-player-avatar">
+                        <img src={avatarBust(f.avatar || {}, 40)} alt="" width={40} height={40} />
+                        <span className={`fw-status-dot ${f.status === 'accepted' ? 'on' : 'idle'}`} />
+                      </span>
+                      <div className="fw-player-info">
+                        <strong>{f.displayName}</strong>
+                        <small>
+                          {isInvite ? 'Đang chờ bạn phản hồi lời mời kết bạn' : `Lv.${f.level} · ${f.status === 'accepted' ? 'Bạn bè' : f.status}`}
+                        </small>
+                      </div>
+                      {isInvite && (
+                        <div className="fw-row-actions">
+                          <button type="button" className="fw-btn-primary sm" onClick={async () => {
+                            await apiRequest('/fitworld/friends/respond', { method: 'POST', body: { requesterId: f.requesterId, accept: true } });
+                            const r = await apiRequest('/fitworld/friends');
+                            setFriends(r.relations || []);
+                          }}><BadgeCheck size={13} /> Đồng ý</button>
+                          <button type="button" className="fw-btn-ghost sm" onClick={async () => {
+                            await apiRequest('/fitworld/friends/respond', { method: 'POST', body: { requesterId: f.requesterId, accept: false } });
+                            const r = await apiRequest('/fitworld/friends');
+                            setFriends(r.relations || []);
+                          }}>Từ chối</button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </section>
             </div>
           </div>
@@ -819,94 +994,141 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
 
         {/* Avatar Shop & Character Creator */}
         {panel === 'shop' && (
-          <div className="fw-panel-page">
-            <h2>🎨 Nhân vật &amp; Avatar Shop</h2>
-            <p className="fw-muted">Mở khóa phụ kiện &amp; màu áo bằng XP từ trò chơi và thử thách tự nguyện. Không có loot box trả tiền.</p>
-            <div className="fw-card fw-avatar-editor">
-              <label>
-                <span>Tên hiển thị FitWorld (không lộ email)</span>
-                <input value={displayNameDraft} onChange={(e) => setDisplayNameDraft(e.target.value)} maxLength={32} />
-              </label>
-
-              <div className="fw-option-group">
-                <span>Kiểu tóc</span>
-                <div className="fw-chip-row">
-                  {AVATAR_OPTIONS.hairStyles.map((h) => (
-                    <button key={h.id} type="button" className={avatarDraft.hairStyle === h.id ? 'active' : ''} onClick={() => setAvatarDraft((a) => ({ ...a, hairStyle: h.id }))}>
-                      {h.label}
-                    </button>
-                  ))}
-                </div>
+          <div className="fw-panel-page" key={panelFadeKey}>
+            <div className="fw-panel-header">
+              <div>
+                <h2><ShoppingBag size={22} className="fw-h2-icon" /> Nhân vật &amp; Avatar Shop</h2>
+                <p>Mở khóa phụ kiện &amp; màu áo bằng XP từ trò chơi và thử thách tự nguyện. Không có loot box trả tiền.</p>
+              </div>
+              <span className="fw-xp-pill"><Gift size={13} /> XP hiện có: {myXp}</span>
+            </div>
+            <div className="fw-shop-layout">
+              <div className="fw-card fw-shop-stage">
+                <AvatarPreview3D avatar={avatarDraft} height={360} />
+                <label className="fw-shop-name">
+                  <span>Tên hiển thị FitWorld (không lộ email)</span>
+                  <input value={displayNameDraft} onChange={(e) => setDisplayNameDraft(e.target.value)} maxLength={32} />
+                </label>
+                <button type="button" className="fw-btn-primary fw-shop-save" onClick={saveAvatarProfile}>
+                  Lưu &amp; Áp dụng nhân vật
+                </button>
               </div>
 
-              <div className="fw-option-group">
-                <span>Biểu cảm khuôn mặt</span>
-                <div className="fw-chip-row">
-                  {AVATAR_OPTIONS.faceStyles.map((f) => (
-                    <button key={f.id} type="button" className={avatarDraft.faceStyle === f.id ? 'active' : ''} onClick={() => setAvatarDraft((a) => ({ ...a, faceStyle: f.id }))}>
-                      {f.label}
-                    </button>
-                  ))}
+              <div className="fw-shop-options">
+                <div className="fw-card fw-shop-card">
+                  <div className="fw-cat-chips" role="group" aria-label="Danh mục">
+                    {[{ id: 'hair', label: 'Kiểu tóc' }, { id: 'face', label: 'Khuôn mặt' }, { id: 'color', label: 'Màu sắc' }, { id: 'items', label: 'Vật phẩm' }].map((c) => (
+                      <button key={c.id} type="button" className={shopCategory === c.id ? 'active' : ''} onClick={() => setShopCategory(c.id)}>{c.label}</button>
+                    ))}
+                  </div>
+
+                  {shopCategory === 'hair' && (
+                    <div className="fw-option-grid">
+                      {AVATAR_OPTIONS.hairStyles.map((h) => (
+                        <button key={h.id} type="button" className={`fw-option-tile ${avatarDraft.hairStyle === h.id ? 'active' : ''}`} onClick={() => setAvatarDraft((a) => ({ ...a, hairStyle: h.id }))}>
+                          <img src={avatarBust({ ...avatarDraft, hairStyle: h.id }, 52)} alt="" width={52} height={52} />
+                          <span>{h.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {shopCategory === 'face' && (
+                    <div className="fw-option-grid">
+                      {AVATAR_OPTIONS.faceStyles.map((f) => (
+                        <button key={f.id} type="button" className={`fw-option-tile ${avatarDraft.faceStyle === f.id ? 'active' : ''}`} onClick={() => setAvatarDraft((a) => ({ ...a, faceStyle: f.id }))}>
+                          <img src={avatarBust({ ...avatarDraft, faceStyle: f.id }, 52)} alt="" width={52} height={52} />
+                          <span>{f.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {shopCategory === 'color' && (
+                    <>
+                      <div className="fw-option-group">
+                        <span>Màu da</span>
+                        <div className="fw-swatch-row">
+                          {AVATAR_OPTIONS.skinColors.map((c) => (
+                            <button key={c} type="button" style={{ background: c }} className={avatarDraft.skinColor === c ? 'active' : ''} aria-label="Màu da" onClick={() => setAvatarDraft((a) => ({ ...a, skinColor: c }))} />
+                          ))}
+                        </div>
+                      </div>
+                      <div className="fw-option-group">
+                        <span>Màu tóc</span>
+                        <div className="fw-swatch-row">
+                          {AVATAR_OPTIONS.hairColors.map((c) => (
+                            <button key={c} type="button" style={{ background: c }} className={avatarDraft.hairColor === c ? 'active' : ''} aria-label="Màu tóc" onClick={() => setAvatarDraft((a) => ({ ...a, hairColor: c }))} />
+                          ))}
+                        </div>
+                      </div>
+                      <div className="fw-option-group">
+                        <span>Màu áo</span>
+                        <div className="fw-swatch-row">
+                          {AVATAR_OPTIONS.topColors.map((c) => (
+                            <button key={c} type="button" style={{ background: c }} className={avatarDraft.topColor === c ? 'active' : ''} aria-label="Màu áo" onClick={() => setAvatarDraft((a) => ({ ...a, topColor: c }))} />
+                          ))}
+                        </div>
+                      </div>
+                      <div className="fw-option-group">
+                        <span>Màu quần</span>
+                        <div className="fw-swatch-row">
+                          {AVATAR_OPTIONS.bottomColors.map((c) => (
+                            <button key={c} type="button" style={{ background: c }} className={avatarDraft.bottomColor === c ? 'active' : ''} aria-label="Màu quần" onClick={() => setAvatarDraft((a) => ({ ...a, bottomColor: c }))} />
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {shopCategory === 'items' && (
+                    <div className="fw-item-grid">
+                      {SHOP_ITEMS.map((item) => {
+                        const locked = myXp < item.unlockXp;
+                        const owned = locked === false;
+                        const active = avatarDraft[item.slot] === item.value;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            disabled={locked}
+                            className={`fw-item-card ${active ? 'active' : ''}`}
+                            onClick={() => setAvatarDraft((a) => ({ ...a, [item.slot]: item.value }))}
+                          >
+                            <span className="fw-item-art-wrap">
+                              {item.art && <img src={item.art} alt={item.name} loading="lazy" />}
+                              {locked && <span className="fw-item-lock"><Lock size={14} /> {item.unlockXp} XP</span>}
+                            </span>
+                            <span className="fw-item-name">{item.name}</span>
+                            <span className="fw-item-state">
+                              {active ? <><BadgeCheck size={12} /> Đang dùng</> : owned ? 'Sẵn sàng' : `Cần ${item.unlockXp} XP`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
-
-              <div className="fw-option-group">
-                <span>Màu da</span>
-                <div className="fw-swatch-row">
-                  {AVATAR_OPTIONS.skinColors.map((c) => (
-                    <button key={c} type="button" style={{ background: c }} className={avatarDraft.skinColor === c ? 'active' : ''} onClick={() => setAvatarDraft((a) => ({ ...a, skinColor: c }))} />
-                  ))}
-                </div>
-              </div>
-
-              <div className="fw-option-group">
-                <span>Màu tóc</span>
-                <div className="fw-swatch-row">
-                  {AVATAR_OPTIONS.hairColors.map((c) => (
-                    <button key={c} type="button" style={{ background: c }} className={avatarDraft.hairColor === c ? 'active' : ''} onClick={() => setAvatarDraft((a) => ({ ...a, hairColor: c }))} />
-                  ))}
-                </div>
-              </div>
-
-              <div className="fw-option-group">
-                <span>Màu áo &amp; Phụ kiện (XP hiện có: {myXp})</span>
-                <div className="fw-chip-row">
-                  {SHOP_ITEMS.map((item) => {
-                    const locked = myXp < item.unlockXp;
-                    const active = avatarDraft[item.slot] === item.value;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        disabled={locked}
-                        className={active ? 'active' : ''}
-                        onClick={() => setAvatarDraft((a) => ({ ...a, [item.slot]: item.value }))}
-                      >
-                        {item.name} {locked ? `(${item.unlockXp} XP)` : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <button type="button" className="fw-btn-primary" onClick={saveAvatarProfile}>
-                Lưu &amp; Áp dụng nhân vật
-              </button>
             </div>
           </div>
         )}
 
         {/* Voluntary Fitness Arena */}
         {panel === 'fitness' && (
-          <div className="fw-panel-page">
-            <h2>💪 Fitness Arena (Hoàn toàn tự nguyện)</h2>
-            <p className="fw-muted">Bạn có thể bỏ qua hoặc dừng bất cứ lúc nào. Không khóa bất kỳ tính năng hay trò chơi nào của FitWorld.</p>
+          <div className="fw-panel-page" key={panelFadeKey}>
             {activeChallenge ? (
               <div className="fw-challenge-stage">
                 <div className="fw-challenge-head">
                   <strong>{activeChallenge.label} · Mục tiêu {activeChallenge.target} {activeChallenge.unit}</strong>
                   <div className="fw-row-actions">
-                    <span>{activeChallenge.id === 'plank' ? `${Math.floor(challengeHoldSec)}s` : `${challengeReps}`} / {activeChallenge.target}</span>
+                    <span className="fw-challenge-progress">
+                      {activeChallenge.id === 'plank' ? `${Math.floor(challengeHoldSec)}s` : `${challengeReps}`}
+                      {' / '}{activeChallenge.target}
+                      <span className="fw-challenge-bar">
+                        <span style={{ width: `${Math.min(100, ((activeChallenge.id === 'plank' ? challengeHoldSec : challengeReps) / activeChallenge.target) * 100)}%` }} />
+                      </span>
+                    </span>
                     <button type="button" className="fw-btn-ghost sm" onClick={() => { setActiveChallenge(null); setChallengeDone(false); }}>
                       Dừng / Bỏ qua
                     </button>
@@ -936,73 +1158,192 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                     <input type="checkbox" checked={challengeConsent} onChange={(e) => setChallengeConsent(e.target.checked)} />
                     Đồng ý lưu kết quả vào lịch sử &amp; nhận XP
                   </label>
-                  <button type="button" className="fw-btn-primary" onClick={handleSaveChallengeResult}>
-                    {challengeDone ? 'Hoàn thành & Nhận XP' : 'Kết thúc'}
+                  <button type="button" className={challengeDone ? 'fw-btn-primary is-celebrate' : 'fw-btn-primary'} onClick={handleSaveChallengeResult}>
+                    {challengeDone ? <><Gift size={15} /> Hoàn thành &amp; Nhận XP</> : 'Kết thúc'}
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="fw-game-catalog">
-                {VOLUNTARY_CHALLENGES.map((ch) => (
-                  <article key={ch.id} className="fw-game-card">
-                    <div className="fw-game-emoji"><Heart size={24} /></div>
-                    <h3>{ch.label}</h3>
-                    <small>Mục tiêu gợi ý: {ch.target} {ch.unit}</small>
-                    <p>{ch.desc}</p>
-                    <button
-                      type="button"
-                      className="fw-btn-primary sm"
-                      onClick={() => {
-                        setChallengeReps(0);
-                        setChallengeHoldSec(0);
-                        setChallengeDone(false);
-                        setActiveChallenge(ch);
-                      }}
-                    >
-                      Tôi đồng ý tham gia
-                    </button>
-                  </article>
-                ))}
-              </div>
+              <>
+                <div className="fw-panel-header">
+                  <div>
+                    <h2><Dumbbell size={22} className="fw-h2-icon" /> Fitness Arena</h2>
+                    <p>Hoàn toàn tự nguyện — bỏ qua hoặc dừng bất cứ lúc nào. Không khóa tính năng hay trò chơi nào của FitWorld.</p>
+                  </div>
+                  <span className="fw-stat-chip is-calm"><Heart size={12} /> Tập vì sức khỏe, không áp lực thành tích</span>
+                </div>
+                <div className="fw-game-catalog">
+                  {VOLUNTARY_CHALLENGES.map((ch) => (
+                    <article key={ch.id} className="fw-fitness-card">
+                      {ch.art && <img className="fw-fitness-art" src={ch.art} alt={ch.label} loading="lazy" />}
+                      <div className="fw-fitness-body">
+                        <h3>{ch.label}</h3>
+                        <small>Mục tiêu gợi ý: {ch.target} {ch.unit}</small>
+                        <p>{ch.desc}</p>
+                        <p className="fw-fitness-how"><Camera size={12} /> {ch.how}</p>
+                        <button
+                          type="button"
+                          className="fw-btn-primary sm"
+                          onClick={() => {
+                            setChallengeReps(0);
+                            setChallengeHoldSec(0);
+                            setChallengeDone(false);
+                            setActiveChallenge(ch);
+                          }}
+                        >
+                          Tôi đồng ý tham gia
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         )}
 
         {/* Leaderboard */}
         {panel === 'leaderboard' && (
-          <div className="fw-panel-page">
-            <h2>🏆 Bảng xếp hạng FitWorld</h2>
-            <div className="fw-card">
-              {leaderboard.length === 0 ? (
-                <p className="fw-empty-msg">Chưa có dữ liệu bảng xếp hạng.</p>
-              ) : leaderboard.map((row, idx) => (
-                <div key={row.userId} className="fw-user-row">
-                  <span><strong>#{idx + 1}</strong> {row.displayName}</span>
-                  <span>Lv.{row.level} · <strong>{row.xp} XP</strong></span>
-                </div>
-              ))}
+          <div className="fw-panel-page" key={panelFadeKey}>
+            <div className="fw-panel-header">
+              <div>
+                <h2><Trophy size={22} className="fw-h2-icon" /> Bảng xếp hạng FitWorld</h2>
+                <p>Xếp hạng dựa trên XP thật kiếm được từ trận đấu và thử thách tự nguyện.</p>
+              </div>
             </div>
+            {leaderboard.length === 0 ? (
+              <div className="fw-card">
+                <div className="fw-empty-state">
+                  <img src={EMPTY_ART.leaderboard} alt="" className="fw-empty-art" />
+                  <p>Chưa có dữ liệu bảng xếp hạng.<br />Chơi trận đấu đầu tiên để xuất hiện tại đây!</p>
+                </div>
+              </div>
+            ) : (
+              <>
+                {leaderboard.length >= 3 && (
+                  <div className="fw-podium">
+                    {[leaderboard[1], leaderboard[0], leaderboard[2]].map((row, i) => {
+                      const place = i === 1 ? 1 : i === 0 ? 2 : 3;
+                      const isMe = row.userId === currentUser.id;
+                      return (
+                        <div key={row.userId} className={`fw-podium-step place-${place} ${isMe ? 'is-me' : ''}`}>
+                          <span className="fw-podium-medal">
+                            {place === 1 ? <Crown size={20} /> : <Medal size={18} />}
+                          </span>
+                          <img className="fw-podium-avatar" src={avatarBust(row.avatar || {}, 64)} alt="" width={64} height={64} />
+                          <strong className="fw-podium-name">{row.displayName}</strong>
+                          <small>Lv.{row.level} · {row.xp} XP</small>
+                          <span className="fw-podium-rank">#{place}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="fw-card fw-lb-list">
+                  {leaderboard.map((row, idx) => {
+                    const isMe = row.userId === currentUser.id;
+                    return (
+                      <div key={row.userId} className={`fw-lb-row ${isMe ? 'is-me' : ''}`}>
+                        <span className="fw-lb-rank">{idx < 3 ? <Medal size={16} className={`fw-medal-${idx + 1}`} /> : `#${idx + 1}`}</span>
+                        <img className="fw-lb-avatar" src={avatarBust(row.avatar || {}, 34)} alt="" width={34} height={34} />
+                        <span className="fw-lb-name">
+                          <strong>{row.displayName}</strong>
+                          {isMe && <em className="fw-lb-me">Bạn</em>}
+                        </span>
+                        <span className="fw-lb-level">Lv.{row.level}</span>
+                        <span className="fw-lb-xp"><strong>{row.xp} XP</strong></span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         )}
 
         {/* Settings */}
         {panel === 'settings' && (
-          <div className="fw-panel-page">
-            <h2>⚙️ Cài đặt đồ họa &amp; An toàn</h2>
-            <div className="fw-card">
-              <div className="fw-option-group">
-                <span>Chất lượng đồ họa 3D</span>
-                <div className="fw-chip-row">
-                  {QUALITY_OPTIONS.map((q) => (
-                    <button key={q.id} type="button" className={quality === q.id ? 'active' : ''} onClick={() => setQuality(q.id)}>
-                      {q.label}
-                    </button>
-                  ))}
-                </div>
+          <div className="fw-panel-page" key={panelFadeKey}>
+            <div className="fw-panel-header">
+              <div>
+                <h2><Settings size={22} className="fw-h2-icon" /> Cài đặt FitWorld</h2>
+                <p>Điều chỉnh đồ họa, âm thanh, chuyển động và an toàn tài khoản.</p>
               </div>
-              <p className="fw-muted" style={{ marginTop: 12 }}>
-                Máy chủ Realtime: {wsStatus === 'connected' ? 'Đã kết nối' : 'Chưa kết nối'} · Sức chứa mỗi zone instance: {MAX_INSTANCE_CAPACITY} người chơi.
-              </p>
+            </div>
+            <div className="fw-settings-grid">
+              <section className="fw-card fw-settings-card">
+                <h3><Monitor size={15} className="fw-h3-icon" /> Đồ họa</h3>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Chất lượng 3D</strong>
+                    <small>Ảnh hưởng shadow, Độ nét và số lượng chi tiết môi trường.</small>
+                  </div>
+                  <div className="fw-chip-row">
+                    {QUALITY_OPTIONS.map((q) => (
+                      <button key={q.id} type="button" className={quality === q.id ? 'active' : ''} onClick={() => setQuality(q.id)}>
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Giảm chuyển động</strong>
+                    <small>Tắt animation UI nhẹ nhàng — phù hợp khi bạn nhạy cảm với hiệu ứng.</small>
+                  </div>
+                  <label className="fw-toggle"><input type="checkbox" checked={reducedMotion} onChange={(e) => setReducedMotion(e.target.checked)} /><span /></label>
+                </div>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Thanh điều hướng gọn</strong>
+                    <small>Ẩn nhãn tab để dành nhiều chỗ cho thế giới 3D trên màn nhỏ.</small>
+                  </div>
+                  <label className="fw-toggle"><input type="checkbox" checked={compactNav} onChange={(e) => setCompactNav(e.target.checked)} /><span /></label>
+                </div>
+              </section>
+
+              <section className="fw-card fw-settings-card">
+                <h3><Volume2 size={15} className="fw-h3-icon" /> Âm thanh</h3>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Hiệu ứng âm thanh</strong>
+                    <small>Bật/tắt phản hồi âm thanh trong game.</small>
+                  </div>
+                  <label className="fw-toggle"><input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /><span /></label>
+                </div>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Âm lượng ({volume}%)</strong>
+                    <small>Kéo để điều chỉnh; nhạc FitBody phát ở trang chủ.</small>
+                  </div>
+                  <input type="range" min={0} max={100} value={volume} onChange={(e) => setVolume(Number(e.target.value))} className="fw-range" aria-label="Âm lượng" />
+                </div>
+              </section>
+
+              <section className="fw-card fw-settings-card">
+                <h3><Shield size={15} className="fw-h3-icon" /> An toàn &amp; Tài khoản</h3>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Trạng thái kết nối</strong>
+                    <small>{wsStatus === 'connected' ? 'Đã kết nối máy chủ realtime.' : 'Chưa kết nối realtime — REST fallback vẫn hoạt động.'}</small>
+                  </div>
+                  <span className={`fw-stat-chip ${wsStatus === 'connected' ? 'is-calm' : 'is-warm'}`}>{wsStatus === 'connected' ? 'Online' : 'Offline'}</span>
+                </div>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Sức chứa mỗi khu vực</strong>
+                    <small>Tối đa {MAX_INSTANCE_CAPACITY} người chơi mỗi instance để giữ trải nghiệm mượt.</small>
+                  </div>
+                  <span className="fw-stat-chip">{MAX_INSTANCE_CAPACITY}</span>
+                </div>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Người đã chặn ({blockedIds.length})</strong>
+                    <small>Tin nhắn từ những người này sẽ không hiển thị với bạn.</small>
+                  </div>
+                  <span className="fw-stat-chip">{blockedIds.length}</span>
+                </div>
+              </section>
             </div>
           </div>
         )}
