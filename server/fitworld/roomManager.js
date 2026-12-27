@@ -81,6 +81,16 @@ export class RoomManager {
     this.gameTimeouts.delete(roomId);
   }
 
+  #refreshPreviewGame(room) {
+    if (!room || room.status === 'playing' || room.status === 'finished') return;
+    const playerIds = room.members
+      .filter((member) => member.connected !== false)
+      .slice(0, room.maxPlayers)
+      .map((member) => member.userId);
+    room.game = createGameState(room.gameType, playerIds, room.config);
+    if (room.game?.status === 'playing') room.game.status = 'ready';
+  }
+
   #scheduleGameTimeout(room) {
     this.#clearGameTimeout(room.id);
     const deadlineAt = room.game?.deadlineAt;
@@ -199,6 +209,7 @@ export class RoomManager {
 
     this.rooms.set(id, room);
     this.userToRoom.set(hostUser.userId, id);
+    this.#refreshPreviewGame(room);
     return this.serializeRoom(room);
   }
 
@@ -233,6 +244,7 @@ export class RoomManager {
       lastActionId: null,
     });
     this.userToRoom.set(user.userId, room.id);
+    this.#refreshPreviewGame(room);
     return { ok: true, room: this.serializeRoom(room) };
   }
 
@@ -249,6 +261,7 @@ export class RoomManager {
     room.isPrivate = room.visibility !== 'public';
     room.status = 'configuring';
     room.rematchVotes.clear();
+    this.#refreshPreviewGame(room);
     return { ok: true, room: this.serializeRoom(room) };
   }
 
@@ -287,6 +300,7 @@ export class RoomManager {
       room.game = null;
       room.status = 'waiting';
       this.#clearGameTimeout(room.id);
+      this.#refreshPreviewGame(room);
     }
     return { ok: true, rematchStarted: allVoted, room: this.serializeRoom(room) };
   }
@@ -329,6 +343,10 @@ export class RoomManager {
       return { roomId, closed: true, room: null, previousGame: null };
     }
 
+    if (room.status !== 'playing' && room.status !== 'finished') {
+      this.#refreshPreviewGame(room);
+    }
+
     // Transfer host automatically if host left.
     if (room.hostId === userId) {
       room.hostId = room.members[0].userId;
@@ -369,6 +387,7 @@ export class RoomManager {
     room.game = null;
     room.status = 'waiting';
     room.rematchVotes.clear();
+    this.#refreshPreviewGame(room);
     return { ok: true, room: this.serializeRoom(room) };
   }
 

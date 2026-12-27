@@ -2,6 +2,10 @@ import track1Url from './assets/music/track-1.mp3';
 import track2Url from './assets/music/track-2.mp3';
 import track3Url from './assets/music/track-3.mp3';
 import track4Url from './assets/music/track-4.mp3';
+import fitWorldTrack1Url from './assets/music/fitworld-1.mp3';
+import fitWorldTrack2Url from './assets/music/fitworld-2.mp3';
+import fitWorldTrack3Url from './assets/music/fitworld-3.mp3';
+import fitWorldTrack4Url from './assets/music/fitworld-4.mp3';
 
 export const BACKGROUND_TRACKS = [
   {
@@ -36,4 +40,11 @@ export const BACKGROUND_TRACKS = [
     durationLabel: '2:31',
     src: track4Url,
   },
+];
+
+export const FITWORLD_TRACKS = [
+  { id: 'fitworld-track-1', title: 'Nhạc dễ thương catchy', subtitle: 'FitWorld · Bài 01', durationLabel: '—', src: fitWorldTrack1Url },
+  { id: 'fitworld-track-2', title: 'Nhạc dễ thương catchy #2', subtitle: 'FitWorld · Bài 02', durationLabel: '—', src: fitWorldTrack2Url },
+  { id: 'fitworld-track-3', title: 'Nhạc dễ thương catchy (bản 2)', subtitle: 'FitWorld · Bài 03', durationLabel: '—', src: fitWorldTrack3Url },
+  { id: 'fitworld-track-4', title: 'Nhạc dễ thương catchy #2 (bản 2)', subtitle: 'FitWorld · Bài 04', durationLabel: '—', src: fitWorldTrack4Url },
 ];

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getNextTrackIndex, getPrevTrackIndex, MUSIC_MODES } from './musicLogic.js';
-import { BACKGROUND_TRACKS } from './musicTracks.js';
+import { BACKGROUND_TRACKS, FITWORLD_TRACKS } from './musicTracks.js';
 
 const STORAGE_KEY = 'fitbody-music-prefs';
 
@@ -42,15 +42,25 @@ export function MusicProvider({ children }) {
   const resumeOnTrackChangeRef = useRef(false);
   const endedAdvanceLockRef = useRef(false);
   const prefsRef = useRef(null);
+  const fitWorldModeRef = useRef(false);
+  const tracksRef = useRef(BACKGROUND_TRACKS);
+  const trackIndexRef = useRef(0);
   const [prefs, setPrefs] = useState(loadInitialPrefs);
+  const [fitWorldMode, setFitWorldModeState] = useState(false);
+  const [fitWorldTrackIndex, setFitWorldTrackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
   prefsRef.current = prefs;
+  fitWorldModeRef.current = fitWorldMode;
 
-  const currentTrack = BACKGROUND_TRACKS[prefs.trackIndex] || BACKGROUND_TRACKS[0];
+  const tracks = fitWorldMode ? FITWORLD_TRACKS : BACKGROUND_TRACKS;
+  const trackIndex = fitWorldMode ? fitWorldTrackIndex : prefs.trackIndex;
+  const currentTrack = tracks[trackIndex] || tracks[0];
+  tracksRef.current = tracks;
+  trackIndexRef.current = trackIndex;
 
   // Persist user preferences in localStorage.
   useEffect(() => {
@@ -159,14 +169,23 @@ export function MusicProvider({ children }) {
     attemptPlay();
   }, [attemptPlay]);
 
+  const setFitWorldMode = useCallback((enabled) => {
+    const next = Boolean(enabled);
+    if (fitWorldModeRef.current === next) return;
+    fitWorldModeRef.current = next;
+    resumeOnTrackChangeRef.current = prefsRef.current.enabled;
+    setFitWorldModeState(next);
+  }, []);
+
   const selectTrack = useCallback((index, forcePlay = true) => {
-    const targetIndex = ((index % BACKGROUND_TRACKS.length) + BACKGROUND_TRACKS.length) % BACKGROUND_TRACKS.length;
+    const availableTracks = tracksRef.current;
+    const targetIndex = ((index % availableTracks.length) + availableTracks.length) % availableTracks.length;
     const shouldPlay = forcePlay || !audioRef.current?.paused;
     if (shouldPlay) {
       setPrefs((prev) => ({ ...prev, enabled: true }));
       prefsRef.current = { ...prefsRef.current, enabled: true };
     }
-    if (targetIndex === prefsRef.current.trackIndex) {
+    if (targetIndex === trackIndexRef.current) {
       const audio = audioRef.current;
       if (audio) {
         audio.currentTime = 0;
@@ -175,12 +194,17 @@ export function MusicProvider({ children }) {
       return;
     }
     resumeOnTrackChangeRef.current = shouldPlay;
-    setPrefs((prev) => ({ ...prev, trackIndex: targetIndex }));
+    if (fitWorldModeRef.current) {
+      setFitWorldTrackIndex(targetIndex);
+    } else {
+      setPrefs((prev) => ({ ...prev, trackIndex: targetIndex }));
+    }
   }, [attemptPlay]);
 
   const nextTrack = useCallback((fromAutoEnd = false) => {
-    const nextIdx = getNextTrackIndex(prefsRef.current.trackIndex, BACKGROUND_TRACKS.length, prefsRef.current.mode);
-    if (fromAutoEnd && nextIdx === prefsRef.current.trackIndex) {
+    const activeIndex = trackIndexRef.current;
+    const nextIdx = getNextTrackIndex(activeIndex, tracksRef.current.length, prefsRef.current.mode);
+    if (fromAutoEnd && nextIdx === activeIndex) {
       const audio = audioRef.current;
       if (audio) {
         audio.currentTime = 0;
@@ -192,7 +216,7 @@ export function MusicProvider({ children }) {
   }, [selectTrack, attemptPlay]);
 
   const prevTrack = useCallback(() => {
-    const prevIdx = getPrevTrackIndex(prefsRef.current.trackIndex, BACKGROUND_TRACKS.length);
+    const prevIdx = getPrevTrackIndex(trackIndexRef.current, tracksRef.current.length);
     selectTrack(prevIdx, true);
   }, [selectTrack]);
 
@@ -230,9 +254,10 @@ export function MusicProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    tracks: BACKGROUND_TRACKS,
-    trackIndex: prefs.trackIndex,
+    tracks,
+    trackIndex,
     currentTrack,
+    fitWorldMode,
     isPlaying,
     enabled: prefs.enabled,
     autoplayBlocked,
@@ -246,13 +271,16 @@ export function MusicProvider({ children }) {
     nextTrack: () => nextTrack(false),
     prevTrack,
     selectTrack: (idx) => selectTrack(idx, true),
+    setFitWorldMode,
     setMode,
     cycleMode,
     setVolume,
     toggleMute,
     seekTo,
   }), [
-    prefs.trackIndex,
+    tracks,
+    trackIndex,
+    fitWorldMode,
     prefs.enabled,
     prefs.mode,
     prefs.volume,
@@ -267,6 +295,7 @@ export function MusicProvider({ children }) {
     nextTrack,
     prevTrack,
     selectTrack,
+    setFitWorldMode,
     setMode,
     cycleMode,
     setVolume,

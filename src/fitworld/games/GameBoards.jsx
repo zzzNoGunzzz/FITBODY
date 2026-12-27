@@ -1,10 +1,62 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 
-const CHESS_GLYPHS = {
-  wp: '♙', wn: '♘', wb: '♗', wr: '♖', wq: '♕', wk: '♔',
-  bp: '♟', bn: '♞', bb: '♝', br: '♜', bq: '♛', bk: '♚',
-};
+function ChessPiece({ color, type }) {
+  const fill = color === 'w' ? '#f8fafc' : '#1e293b';
+  const stroke = color === 'w' ? '#334155' : '#f8fafc';
+  const common = { fill, stroke, strokeWidth: 5, strokeLinejoin: 'round', strokeLinecap: 'round' };
+  return (
+    <svg className="fw-chess-svg-piece" viewBox="0 0 64 64" aria-hidden="true">
+      {type === 'p' && (
+        <>
+          <circle cx="32" cy="18" r="9" {...common} />
+          <path d="M23 27c1 9-2 12-7 18h32c-5-6-8-9-7-18-5 4-13 4-18 0Z" {...common} />
+          <rect x="13" y="46" width="38" height="8" rx="4" {...common} />
+          <rect x="19" y="54" width="26" height="5" rx="2.5" {...common} />
+        </>
+      )}
+      {type === 'r' && (
+        <>
+          <path d="M15 13h8v8h6v-8h6v8h6v-8h8v15H15Z" {...common} />
+          <path d="M18 28h28l-4 20H22Z" {...common} />
+          <rect x="13" y="48" width="38" height="9" rx="3" {...common} />
+        </>
+      )}
+      {type === 'b' && (
+        <>
+          <path d="M32 8c-8 7-13 13-10 20 2 5 7 7 10 9 3-2 8-4 10-9 3-7-2-13-10-20Z" {...common} />
+          <path d="M29 19l6 9M32 37v11" fill="none" stroke={stroke} strokeWidth="4" strokeLinecap="round" />
+          <path d="M23 37h18l-4 11H27Z" {...common} />
+          <rect x="13" y="48" width="38" height="9" rx="4" {...common} />
+        </>
+      )}
+      {type === 'n' && (
+        <>
+          <path d="M15 49c2-13 8-24 19-31l8 7c7 7 9 15 7 24H15Z" {...common} />
+          <path d="M34 18c-1-7 3-10 9-10-1 5 2 8 6 11" fill="none" stroke={stroke} strokeWidth="5" />
+          <circle cx="42" cy="29" r="2.2" fill={stroke} />
+          <path d="M18 49h34v8H13v-5Z" {...common} />
+        </>
+      )}
+      {type === 'q' && (
+        <>
+          <circle cx="14" cy="15" r="4" {...common} /><circle cx="32" cy="10" r="4" {...common} /><circle cx="50" cy="15" r="4" {...common} />
+          <path d="M16 18l10 18h12l10-18-10 12-6-12-6 12Z" {...common} />
+          <path d="M23 36h18l5 12H18Z" {...common} />
+          <rect x="13" y="48" width="38" height="9" rx="4" {...common} />
+        </>
+      )}
+      {type === 'k' && (
+        <>
+          <path d="M32 7v12M26 13h12" fill="none" stroke={stroke} strokeWidth="5" strokeLinecap="round" />
+          <path d="M32 19c-8 0-13 7-13 15 0 6 5 10 13 12 8-2 13-6 13-12 0-8-5-15-13-15Z" {...common} />
+          <path d="M23 36h18l5 12H18Z" {...common} />
+          <rect x="13" y="48" width="38" height="9" rx="4" {...common} />
+        </>
+      )}
+    </svg>
+  );
+}
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
@@ -12,11 +64,12 @@ function resolveName(members, userId) {
   return members?.find((m) => m.userId === userId)?.displayName || 'Người chơi';
 }
 
-export function ChessBoard({ game, selfId, members, onAction }) {
+export function ChessBoard({ game, selfId, members, onAction, matchActive = true }) {
   const [selected, setSelected] = useState(null);
+  const [promotionMove, setPromotionMove] = useState(null);
   const chess = useMemo(() => new Chess(game.fen), [game.fen]);
   const myColor = game.players?.w === selfId ? 'w' : game.players?.b === selfId ? 'b' : null;
-  const isMyTurn = game.status === 'playing' && myColor === game.turn;
+  const isMyTurn = matchActive && game.status === 'playing' && myColor === game.turn;
   const board = chess.board();
   const rows = myColor === 'b' ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
   const cols = myColor === 'b' ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
@@ -27,8 +80,14 @@ export function ChessBoard({ game, selfId, members, onAction }) {
   }, [chess, selected]);
 
   const handleSquareClick = (sq) => {
-    if (!isMyTurn) return;
+    if (!isMyTurn || promotionMove) return;
     if (selected && legalTargets.has(sq)) {
+      const piece = chess.get(selected);
+      const pawnPromotes = piece?.type === 'p' && (sq.endsWith('8') || sq.endsWith('1'));
+      if (pawnPromotes) {
+        setPromotionMove({ from: selected, to: sq });
+        return;
+      }
       onAction({ from: selected, to: sq, promotion: 'q', actionId: `chess-${selected}-${sq}-${Date.now()}` });
       setSelected(null);
       return;
@@ -38,8 +97,22 @@ export function ChessBoard({ game, selfId, members, onAction }) {
     else setSelected(null);
   };
 
+  const lastMove = game.history?.length ? game.history[game.history.length - 1] : null;
+
+  const choosePromotion = (promotion) => {
+    if (!promotionMove) return;
+    onAction({
+      from: promotionMove.from,
+      to: promotionMove.to,
+      promotion,
+      actionId: `chess-${promotionMove.from}-${promotionMove.to}-${promotion}-${Date.now()}`,
+    });
+    setPromotionMove(null);
+    setSelected(null);
+  };
+
   return (
-    <div className="fw-game-wrap">
+    <div className="fw-game-wrap fw-chess-game">
       <div className="fw-game-status-bar">
         <span>Trắng: <strong>{resolveName(members, game.players?.w)}</strong></span>
         <span>
@@ -57,19 +130,36 @@ export function ChessBoard({ game, selfId, members, onAction }) {
           const isLight = (r + c) % 2 === 0;
           const isSelected = selected === sq;
           const isTarget = legalTargets.has(sq);
+          const isLastMove = lastMove && (lastMove.from === sq || lastMove.to === sq);
+          const isCheck = game.inCheck && piece?.type === 'k' && piece.color === chess.turn();
+          const rankLabel = c === (myColor === 'b' ? 7 : 0) ? 8 - r : null;
+          const fileLabel = r === (myColor === 'b' ? 0 : 7) ? FILES[c] : null;
           return (
             <button
               key={sq}
               type="button"
-              className={`fw-chess-sq ${isLight ? 'light' : 'dark'} ${isSelected ? 'selected' : ''} ${isTarget ? 'target' : ''}`}
+              className={`fw-chess-sq ${isLight ? 'light' : 'dark'} ${isSelected ? 'selected' : ''} ${isTarget ? 'target' : ''} ${isLastMove ? 'last-move' : ''} ${isCheck ? 'in-check' : ''}`}
               onClick={() => handleSquareClick(sq)}
             >
-              {piece ? <span className={`fw-chess-piece ${piece.color}`}>{CHESS_GLYPHS[piece.color + piece.type]}</span> : null}
+              {rankLabel && <span className="fw-chess-coordinate rank">{rankLabel}</span>}
+              {fileLabel && <span className="fw-chess-coordinate file">{fileLabel}</span>}
+              {piece ? <ChessPiece color={piece.color} type={piece.type} /> : null}
               {isTarget && !piece ? <span className="fw-chess-dot" /> : null}
+              {isTarget && piece ? <span className="fw-chess-capture-ring" /> : null}
             </button>
           );
         }))}
       </div>
+
+      {promotionMove && (
+        <div className="fw-promotion-dialog" role="dialog" aria-label="Chọn quân phong cấp">
+          {['q', 'r', 'b', 'n'].map((type) => (
+            <button key={type} type="button" onClick={() => choosePromotion(type)} aria-label={`Phong cấp thành ${type}`}>
+              <ChessPiece color={myColor} type={type} />
+            </button>
+          ))}
+        </div>
+      )}
 
       {game.history?.length > 0 && (
         <div className="fw-chess-history">
@@ -379,9 +469,9 @@ export function TreasureHuntBoard({ game, selfId, members, onAction }) {
   );
 }
 
-export function ActiveGameBoard({ gameType, game, selfId, members, onAction }) {
+export function ActiveGameBoard({ gameType, game, selfId, members, onAction, matchActive = true }) {
   if (!game) return null;
-  if (gameType === 'chess') return <ChessBoard game={game} selfId={selfId} members={members} onAction={onAction} />;
+  if (gameType === 'chess') return <ChessBoard game={game} selfId={selfId} members={members} onAction={onAction} matchActive={matchActive} />;
   if (gameType === 'tic-tac-toe') return <TicTacToeBoard game={game} selfId={selfId} members={members} onAction={onAction} />;
   if (gameType === 'connect-four') return <ConnectFourBoard game={game} selfId={selfId} members={members} onAction={onAction} />;
   if (gameType === 'checkers') return <CheckersBoard game={game} selfId={selfId} members={members} onAction={onAction} />;

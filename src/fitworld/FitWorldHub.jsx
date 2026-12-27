@@ -17,7 +17,11 @@ import {
   MessageCircle,
   Monitor,
   Clock,
+  Music,
+  Pause,
+  Play,
   Send,
+  SkipForward,
   Settings,
   Shield,
   ShoppingBag,
@@ -32,6 +36,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api.js';
 import WorkoutCamera from '../WorkoutCamera.jsx';
+import { useGlobalMusic } from '../MusicProvider.jsx';
 import {
   AVATAR_OPTIONS,
   DEFAULT_AVATAR,
@@ -60,6 +65,7 @@ const QUALITY_OPTIONS = [
 ];
 
 export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
+  const music = useGlobalMusic();
   const clientRef = useRef(null);
   const [wsStatus, setWsStatus] = useState('disconnected');
   const [wsError, setWsError] = useState('');
@@ -121,6 +127,11 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
     setNotice(msg);
     setTimeout(() => setNotice((prev) => (prev === msg ? '' : prev)), 3200);
   }, []);
+
+  useEffect(() => {
+    music.setFitWorldMode(true);
+    return () => music.setFitWorldMode(false);
+  }, [music.setFitWorldMode]);
 
   // Load FitWorld profile linked to existing FitBody account.
   useEffect(() => {
@@ -255,6 +266,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
 
     client.connect();
     return () => {
+      client.send({ type: 'leave_room' });
       client.disconnect();
       clientRef.current = null;
     };
@@ -267,6 +279,18 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const handleZoneChange = (zoneId) => {
     clientRef.current?.send({ type: 'join_zone', zoneId });
     setPanel('world');
+  };
+
+  const leaveRoomAndReturnToPlaza = () => {
+    clientRef.current?.send({ type: 'leave_room' });
+    clientRef.current?.send({ type: 'join_zone', zoneId: 'plaza' });
+    setActiveRoom(null);
+    setPanel('world');
+  };
+
+  const exitFitWorldToFitBody = () => {
+    leaveRoomAndReturnToPlaza();
+    onExit();
   };
 
   const handleInteract = useCallback((spot) => {
@@ -411,7 +435,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
       {/* Top HUD */}
       <header className="fw-topbar">
         <div className="fw-topbar-left">
-          <button type="button" className="fw-icon-btn" onClick={onExit} title="Quay lại FitBody">
+          <button type="button" className="fw-icon-btn" onClick={exitFitWorldToFitBody} title="Quay lại FitBody">
             <ArrowLeft size={16} />
           </button>
           <div className="fw-brand">
@@ -448,6 +472,22 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
         </nav>
 
         <div className="fw-topbar-right">
+          <div className="fw-music-control">
+            <button
+              type="button"
+              className="fw-music-toggle"
+              onClick={music.togglePlay}
+              aria-label={music.isPlaying ? 'Tạm dừng nhạc FitWorld' : 'Phát nhạc FitWorld'}
+              title={music.isPlaying ? 'Tạm dừng nhạc FitWorld' : 'Phát nhạc FitWorld'}
+            >
+              {music.isPlaying ? <Pause size={14} /> : <Play size={14} />}
+              <Music size={14} />
+            </button>
+            <span className="fw-music-title" title={music.currentTrack.title}>{music.currentTrack.title}</span>
+            <button type="button" className="fw-music-next" onClick={music.nextTrack} aria-label="Bài nhạc FitWorld tiếp theo" title="Bài nhạc tiếp theo">
+              <SkipForward size={14} />
+            </button>
+          </div>
           <button type="button" className="fw-hud-player" onClick={() => switchPanel('shop')} title="Mở Avatar Shop">
             <span className="fw-hud-avatar">
               <img src={avatarBust(profile?.avatar || avatarDraft, 36)} alt="" width={36} height={36} />
@@ -579,7 +619,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                         Đầu hàng
                       </button>
                     )}
-                    <button type="button" className="fw-btn-danger sm" onClick={() => clientRef.current?.send({ type: 'leave_room' })}>
+                    <button type="button" className="fw-btn-danger sm" onClick={leaveRoomAndReturnToPlaza}>
                       Rời phòng
                     </button>
                   </div>
@@ -648,6 +688,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                     game={activeRoom.game}
                     selfId={currentUser.id}
                     members={activeRoom.members}
+                    matchActive={activeRoom.status === 'playing'}
                     onAction={(action) => clientRef.current?.send({ type: 'game_action', action })}
                   />
                 )}

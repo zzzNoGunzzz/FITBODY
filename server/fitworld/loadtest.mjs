@@ -1,9 +1,10 @@
 // FitWorld load test: 50 concurrent WebSocket clients in one zone instance.
-// Measures connect time, move-sync broadcast latency, memory & CPU of the server.
-// Run: node server/fitworld/loadtest.mjs [--clients 50]
+// Measures connect time, move-sync latency, memory & CPU of the server process.
+// Run: node server/fitworld/loadtest.mjs [--clients 50] [--url ws://127.0.0.1:3000/ws]
 //
-// Starts its own realtime server with fake users (authResolver override),
-// so it measures pure server logic performance without needing real DB sessions.
+// Uses the built-in test authResolver via an env-gated realtime server bootstrap:
+// this script starts its own realtime server with fake users, so it measures
+// pure server logic performance without needing real DB sessions.
 
 import http from 'node:http';
 import { performance } from 'node:perf_hooks';
@@ -38,14 +39,14 @@ const rt = attachFitWorldRealtime(server, {
     const m = /token=([^;]+)/.exec(req.headers.cookie || '');
     return m ? users[m[1]] || null : null;
   },
-  persistMatch: async () => {},
+  persistMatch: async () => { },
 });
 
 function waitForMessage(ws, predicate, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       ws.off('message', onMsg);
-      reject(new Error('timeout waiting for message'));
+      reject(new Error('timeout'));
     }, timeoutMs);
     function onMsg(raw) {
       let msg;
@@ -55,7 +56,6 @@ function waitForMessage(ws, predicate, timeoutMs = 8000) {
         ws.off('message', onMsg);
         resolve(msg);
       }
-    }
     ws.on('message', onMsg);
   });
 }
@@ -63,7 +63,7 @@ function waitForMessage(ws, predicate, timeoutMs = 8000) {
 async function main() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
-  const wsUrl = `ws://127.0.1:${port}/ws`;
+  const wsUrl = `ws://127.0.0.1:${port}/ws`;
 
   const memBefore = process.memoryUsage();
   const t0 = performance.now();
@@ -87,15 +87,14 @@ async function main() {
   const instanceIds = new Set(results.map((r) => r.joined.instanceId));
   const sameInstance = results.filter((r) => r.joined.instanceId === results[0].joined.instanceId).length;
 
-  // Movement broadcast latency: mover sends moves, observer 0 watches broadcasts.
+  // Movement latency measurement: mover moves, observer watches broadcasts.
   const observer = results[0].ws;
   const mover = results[1].ws;
-  const moverUserId = 'load-user-1';
+  const moverUserId = `load-user-1`;
   const latencies = [];
   for (let round = 0; round < MOVE_ROUNDS; round += 1) {
     const sentAt = performance.now();
-    const observedP = waitForMessage(observer, (m) => m.type === 'player_moved' && m.userId === moverUserId)
-      .catch(() => null);
+    const observedP = waitForMessage(observer, (m) => m.type === 'player_moved' && m.userId === moverUserId).catch(() => null);
     mover.send(JSON.stringify({
       type: 'move',
       x: (round % 10) - 5,
@@ -111,6 +110,8 @@ async function main() {
 
   const memAfter = process.memoryUsage();
   const cpu = process.cpuUsage();
+
+  // Verify instance capacity invariant.
   const instanceSnapshot = rt.instanceManager.listInstances('plaza');
 
   console.log(JSON.stringify({

@@ -281,12 +281,8 @@ export class FitWorldRestClient {
         },
       });
       this.#poll({ forcePresence: true });
-      apiRequest('/fitworld/room/current').then((result) => {
-        if (result?.room) {
-          this.currentRestRoom = result.room;
-          this.#emit('room_state', { room: result.room });
-        }
-      }).catch(() => {});
+      // Normal entry intentionally starts in Central Plaza.
+      // Existing matches are never restored automatically; rejoin must be explicit.
       apiRequest('/fitworld/rooms').then((result) => this.#emit('rooms_list', { rooms: result.rooms || [] })).catch(() => {});
       this.pollTimer = setInterval(() => this.#poll(), 2500);
     }).catch((error) => {
