@@ -26,6 +26,8 @@ export const GAMES_CATALOG = [
   { id: 'connect-four', name: 'Nối 4 quân', category: 'board', minPlayers: 2, maxPlayers: 2, players: '2 người', emoji: '🟡', duration: '3–6 phút', difficulty: 'Cơ bản', desc: 'Thả quân theo cột, nối 4 quân thẳng/chéo.' },
   { id: 'memory-card', name: 'Lật bài trí nhớ', category: 'card', minPlayers: 2, maxPlayers: 4, players: '2–4 người', emoji: '🃏', duration: '4–8 phút', difficulty: 'Dễ', desc: 'Ghép cặp lá bài theo lượt (không cá cược).' },
   { id: 'reaction-test', name: 'Thử thách phản xạ', category: 'mini', minPlayers: 2, maxPlayers: 6, players: '2–6 người', emoji: '⚡', duration: '1–2 phút', difficulty: 'Dễ', desc: 'Bấm ngay khi server bật tín hiệu xanh!' },
+  { id: 'parkour-race', name: 'Parkour Race', category: 'mini', minPlayers: 2, maxPlayers: 8, players: '2–8 người', emoji: '🏃', duration: '2–4 phút', difficulty: 'Trung bình', desc: 'Đua parkour: checkpoint, nhảy nền, server tính giờ & xếp hạng.' },
+  { id: 'treasure-hunt', name: 'Treasure Hunt', category: 'mini', minPlayers: 2, maxPlayers: 8, players: '2–8 người', emoji: '💎', duration: '3–5 phút', difficulty: 'Dễ', desc: 'Săn kho báu: thu thập vật phẩm nhanh nhất, đồng bộ toàn phòng.' },
 ];
 
 export const ROOM_VISIBILITIES = [

@@ -23,6 +23,8 @@ export const GAME_DEFINITIONS = {
   'connect-four': { id: 'connect-four', name: 'Nối 4 quân', category: 'board', minPlayers: 2, maxPlayers: 2, description: 'Thả quân theo cột, nối 4 quân ngang/dọc/chéo.', duration: '3–6 phút', difficulty: 'Cơ bản', settings: ['rounds', 'turnTimeSec'] },
   'memory-card': { id: 'memory-card', name: 'Lật bài trí nhớ', category: 'card', minPlayers: 2, maxPlayers: 4, description: 'Tìm cặp bài giống nhau theo lượt (không cá cược).', duration: '4–8 phút', difficulty: 'Dễ', settings: ['deckPairs', 'turnTimeSec'] },
   'reaction-test': { id: 'reaction-test', name: 'Thử thách phản xạ', category: 'mini', minPlayers: 2, maxPlayers: 6, description: 'Server phát tín hiệu ngẫu nhiên, so tốc độ phản xạ ms.', duration: '1–2 phút', difficulty: 'Dễ', settings: ['rounds', 'minDelayMs', 'maxDelayMs'] },
+  'parkour-race': { id: 'parkour-race', name: 'Parkour Race', category: 'mini', minPlayers: 2, maxPlayers: 8, description: 'Đua parkour nhiều người: checkpoint, nhảy nền và tính giờ trên server.', duration: '2–4 phút', difficulty: 'Trung bình', settings: ['timeLimitSec'] },
+  'treasure-hunt': { id: 'treasure-hunt', name: 'Treasure Hunt', category: 'mini', minPlayers: 2, maxPlayers: 8, description: 'Săn kho báu: thu thập vật phẩm nhanh nhất, đồng bộ giữa mọi người chơi.', duration: '3–5 phút', difficulty: 'Dễ', settings: ['targetCount', 'timeLimitSec'] },
 };
 
 export const VALID_ROOM_VISIBILITY = new Set(['public', 'private', 'friends', 'invite']);

@@ -29,7 +29,7 @@ export function ChessBoard({ game, selfId, members, onAction }) {
   const handleSquareClick = (sq) => {
     if (!isMyTurn) return;
     if (selected && legalTargets.has(sq)) {
-      onAction({ from: selected, to: sq, promotion: 'q' });
+      onAction({ from: selected, to: sq, promotion: 'q', actionId: `chess-${selected}-${sq}-${Date.now()}` });
       setSelected(null);
       return;
     }
@@ -105,7 +105,7 @@ export function TicTacToeBoard({ game, selfId, members, onAction }) {
             type="button"
             className={`fw-ttt-cell ${cell ? `val-${cell}` : ''} ${winSet.has(idx) ? 'win' : ''}`}
             disabled={!isMyTurn || Boolean(cell)}
-            onClick={() => onAction({ index: idx })}
+            onClick={() => onAction({ index: idx, actionId: `ttt-${idx}-${Date.now()}` })}
           >
             {cell || ''}
           </button>
@@ -132,7 +132,7 @@ export function ConnectFourBoard({ game, selfId, members, onAction }) {
       </div>
       <div className="fw-c4-drop-row">
         {[0, 1, 2, 3, 4, 5, 6].map((col) => (
-          <button key={col} type="button" disabled={!isMyTurn} onClick={() => onAction({ col })}>↓</button>
+          <button key={col} type="button" disabled={!isMyTurn} onClick={() => onAction({ col, actionId: `c4-${col}-${Date.now()}` })}>↓</button>
         ))}
       </div>
       <div className="fw-c4-grid">
@@ -160,7 +160,7 @@ export function CheckersBoard({ game, selfId, members, onAction }) {
         return;
       }
       if (!piece) {
-        onAction({ fromR: selected.r, fromC: selected.c, toR: r, toC: c });
+        onAction({ fromR: selected.r, fromC: selected.c, toR: r, toC: c, actionId: `chk-${selected.r}${selected.c}-${r}${c}-${Date.now()}` });
         setSelected(null);
         return;
       }
@@ -234,7 +234,7 @@ export function MemoryCardBoard({ game, selfId, members, onAction }) {
               type="button"
               className={`fw-memory-card ${revealed ? 'flipped' : ''} ${card.matched ? 'matched' : ''}`}
               disabled={!isMyTurn || revealed || game.pendingHide}
-              onClick={() => onAction({ index: card.index })}
+              onClick={() => onAction({ index: card.index, actionId: `mem-${card.index}-${Date.now()}` })}
             >
               {revealed ? card.symbol : '?'}
             </button>
@@ -255,7 +255,7 @@ export function ReactionGameBoard({ game, selfId, members, onAction }) {
         type="button"
         className={`fw-reaction-pad ${isGo ? 'is-go' : 'is-wait'} ${myTime != null ? 'is-done' : ''}`}
         disabled={myTime != null || game.status !== 'playing'}
-        onClick={() => onAction({ kind: 'click' })}
+        onClick={() => onAction({ kind: 'click', actionId: `rx-${Date.now()}` })}
       >
         {myTime === 'early'
           ? 'Bấm hơi sớm rồi! 😅'
@@ -280,6 +280,105 @@ export function ReactionGameBoard({ game, selfId, members, onAction }) {
   );
 }
 
+export function ParkourRaceBoard({ game, selfId, members, onAction }) {
+  const me = game.players?.[selfId];
+  const stages = game.stages || [];
+  const currentStage = me ? stages[me.stage] : null;
+  const isRunning = game.status === 'playing' && me && !me.fallen && !me.finishedAt;
+  const canJump = currentStage && ['platform', 'gap', 'moving'].includes(currentStage.kind);
+  const canMove = currentStage && ['run', 'checkpoint', 'start'].includes(currentStage.kind);
+
+  return (
+    <div className="fw-game-wrap">
+      <div className="fw-game-status-bar">
+        <span>
+          {game.status === 'finished'
+            ? (game.winnerId ? `🏆 Người về nhất: ${resolveName(members, game.winnerId)}` : 'Hết giờ!')
+            : isRunning
+              ? `Giai đoạn: ${currentStage?.label || '—'}${me.finishedAt ? ' · Đã về đích!' : ''}`
+              : me?.fallen ? 'Bạn đã bị rơi! 👀' : 'Chờ trận đấu…'}
+        </span>
+      </div>
+      <div className="fw-parkour-track">
+        {stages.map((stage, idx) => (
+          <div key={idx} className={`fw-parkour-stage ${stage.kind} ${me && me.stage >= idx ? 'passed' : ''} ${me?.stage === idx ? 'current' : ''}`}>
+            <span className="fw-parkour-stage-label">{stage.label}</span>
+          </div>
+        ))}
+      </div>
+      <div className="fw-parkour-actions">
+        {canMove && (
+          <button type="button" className="fw-btn-ghost" onClick={() => onAction({ kind: 'move', actionId: `m-${Date.now()}` })}>
+            🏃 Chạy tới
+          </button>
+        )}
+        {canJump && (
+          <button type="button" className="fw-btn-primary" onClick={() => onAction({ kind: 'jump', actionId: `j-${Date.now()}` })}>
+            🦘 Nhảy!
+          </button>
+        )}
+        {isRunning && (
+          <button type="button" className="fw-btn-danger sm" onClick={() => onAction({ kind: 'fall', actionId: `f-${Date.now()}` })}>
+            Rơi (bỏ lượt này)
+          </button>
+        )}
+        {me?.finishedAt && <span className="fw-parkour-done">✅ Bạn đã hoàn thành!</span>}
+      </div>
+      <div className="fw-parkour-players">
+        {game.playerIds.map((uid) => {
+          const p = game.players?.[uid];
+          const time = p?.finishedAt ? `${((p.finishedAt - game.startedAt) / 1000).toFixed(1)}s` : p?.fallen ? 'Rơi' : `${p?.stage || 0}/${stages.length}`;
+          return (
+            <div key={uid} className={`fw-reaction-row ${game.winnerId === uid ? 'winner' : ''}`}>
+              <span>{resolveName(members, uid)}{uid === selfId ? ' (bạn)' : ''}</span>
+              <strong>{time}</strong>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function TreasureHuntBoard({ game, selfId, members, onAction }) {
+  const myScore = game.scores?.[selfId] || 0;
+  const remaining = game.items.filter((i) => !i.collectedBy);
+
+  return (
+    <div className="fw-game-wrap">
+      <div className="fw-game-status-bar">
+        <span>Bạn: <strong>{myScore}/{game.targetCount}</strong> 💎</span>
+        <span>
+          {game.status === 'finished'
+            ? (game.winnerId ? `🏆 ${resolveName(members, game.winnerId)}` : 'Hòa!')
+            : `Còn ${remaining.length} vật phẩm`}
+        </span>
+      </div>
+      <div className="fw-treasure-grid">
+        {game.items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`fw-treasure-item ${item.collectedBy ? 'collected' : ''}`}
+            disabled={Boolean(item.collectedBy) || game.status !== 'playing'}
+            onClick={() => onAction({ itemId: item.id, actionId: `t-${item.id}-${Date.now()}` })}
+          >
+            {item.collectedBy ? '✨' : '🎁'}
+          </button>
+        ))}
+      </div>
+      <div className="fw-reaction-results">
+        {game.playerIds.map((uid) => (
+          <div key={uid} className={`fw-reaction-row ${game.winnerId === uid ? 'winner' : ''}`}>
+            <span>{resolveName(members, uid)}{uid === selfId ? ' (bạn)' : ''}</span>
+            <strong>💎 {game.scores?.[uid] || 0}</strong>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ActiveGameBoard({ gameType, game, selfId, members, onAction }) {
   if (!game) return null;
   if (gameType === 'chess') return <ChessBoard game={game} selfId={selfId} members={members} onAction={onAction} />;
@@ -288,5 +387,7 @@ export function ActiveGameBoard({ gameType, game, selfId, members, onAction }) {
   if (gameType === 'checkers') return <CheckersBoard game={game} selfId={selfId} members={members} onAction={onAction} />;
   if (gameType === 'memory-card') return <MemoryCardBoard game={game} selfId={selfId} members={members} onAction={onAction} />;
   if (gameType === 'reaction-test') return <ReactionGameBoard game={game} selfId={selfId} members={members} onAction={onAction} />;
+  if (gameType === 'parkour-race') return <ParkourRaceBoard game={game} selfId={selfId} members={members} onAction={onAction} />;
+  if (gameType === 'treasure-hunt') return <TreasureHuntBoard game={game} selfId={selfId} members={members} onAction={onAction} />;
   return null;
 }

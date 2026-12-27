@@ -187,6 +187,62 @@ test('Memory Card config trims deck size and exposes only revealed cards', () =>
   assert.equal(serializeGameState(mem).cards.every((card) => card.symbol === null), true);
 });
 
+test('Parkour Race enforces stage order, rate limits and server-side timing', () => {
+  const state = createGameState('parkour-race', ['a', 'b'], { timeLimitSec: 60 });
+  // Backdate so the 300ms rate limit does not block synchronous test actions.
+  state.players.a.lastStepAt = 0;
+  // Invalid action rejected
+  assert.equal(applyGameAction(state, 'a', { kind: 'invalid' }).ok, false);
+  state.players.a.lastStepAt = 0;
+  // Valid move from start
+  assert.equal(applyGameAction(state, 'a', { kind: 'move' }).ok, true);
+  assert.equal(state.players.a.stage, 1);
+  // Advance through 'run' and 'checkpoint' stages to reach a platform.
+  state.players.a.lastStepAt = 0;
+  applyGameAction(state, 'a', { kind: 'move' });
+  state.players.a.lastStepAt = 0;
+  applyGameAction(state, 'a', { kind: 'move' });
+  const stageNow = state.stages[state.players.a.stage];
+  assert.equal(stageNow.kind, 'platform');
+  state.players.a.lastStepAt = 0;
+  assert.equal(applyGameAction(state, 'a', { kind: 'jump' }).ok, true);
+  // Serialized shape
+  const ser = serializeGameState(state);
+  assert.equal(ser.type, 'parkour-race');
+  assert.ok(ser.players.a);
+});
+
+test('Treasure Hunt validates item collection and declares winner at target', () => {
+  const state = createGameState('treasure-hunt', ['a', 'b'], { targetCount: 3, timeLimitSec: 120 });
+  // Collect items for player a
+  const item0 = state.items[0];
+  assert.equal(applyGameAction(state, 'a', { itemId: item0.id }).ok, true);
+  assert.equal(state.scores.a, 1);
+  // Cannot collect same item twice
+  assert.equal(applyGameAction(state, 'a', { itemId: item0.id }).ok, false);
+  // Collect remaining items for a to reach target
+  applyGameAction(state, 'a', { itemId: state.items[1].id });
+  applyGameAction(state, 'a', { itemId: state.items[2].id });
+  assert.equal(state.status, 'finished');
+  assert.equal(state.winnerId, 'a');
+  // Serialized shape
+  const ser = serializeGameState(state);
+  assert.equal(ser.type, 'treasure-hunt');
+  assert.ok(ser.items.length >= 3);
+});
+
+test('Parkour Race rate-limits spam actions', () => {
+  const state = createGameState('parkour-race', ['a'], { timeLimitSec: 60 });
+  state.players.a.lastStepAt = 0;
+  // First move OK
+  assert.equal(applyGameAction(state, 'a', { kind: 'move' }).ok, true);
+  // Immediate second move rejected (rate limit 300ms)
+  assert.equal(applyGameAction(state, 'a', { kind: 'move' }).ok, false);
+  // After the rate-limit window passes, move allowed again
+  state.players.a.lastStepAt = Date.now() - 1000;
+  assert.equal(applyGameAction(state, 'a', { kind: 'move' }).ok, true);
+});
+
 // ---------------------------------------------------------------------------
 // 5. Real 2-client WebSocket Multiplayer Integration Test
 // ---------------------------------------------------------------------------

@@ -807,6 +807,50 @@
 }
 .fw-reaction-row.winner { background: #dcfce7; font-weight: 800; }
 
+/* Parkour Race */
+.fw-parkour-track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  max-width: 640px;
+  justify-content: center;
+}
+.fw-parkour-stage {
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 2px solid #cbd5e1;
+  background: #f8fafc;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+.fw-parkour-stage.passed { background: #dcfce7; border-color: #22c55e; color: #166534; }
+.fw-parkour-stage.current { background: #e0f2fe; border-color: #0ea5e9; color: #075985; box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.25); }
+.fw-parkour-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.fw-parkour-done { font-weight: 800; color: #166534; }
+.fw-parkour-players { width: 100%; max-width: 420px; }
+
+/* Treasure Hunt */
+.fw-treasure-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+}
+.fw-treasure-item {
+  height: 64px;
+  border-radius: 14px;
+  border: 2px solid #fcd34d;
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  font-size: 28px;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.fw-treasure-item:hover { transform: translateY(-2px); }
+.fw-treasure-item.collected { background: #f1f5f9; border-color: #cbd5e1; opacity: 0.55; cursor: default; }
+
 /* Fitness Arena */
 .fw-challenge-stage {
   background: #070a12;
@@ -945,6 +989,30 @@
   margin: 8px 0 18px;
 }
 .fw-room-modal-foot { justify-content: flex-end; }
+
+/* Pre-match countdown overlay */
+.fw-countdown-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.fw-countdown-num {
+  font-size: clamp(56px, 12vw, 120px);
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 8px 30px rgba(99, 102, 241, 0.6);
+  animation: fw-countdown-pop 1s ease-out;
+}
+@keyframes fw-countdown-pop {
+  from { transform: scale(0.6); opacity: 0.4; }
+  50% { transform: scale(1.1); opacity: 1; }
+  to { transform: scale(1); opacity: 1; }
+}
 .fw-offline-banner {
   margin: -6px 0 14px;
   padding: 9px 12px;

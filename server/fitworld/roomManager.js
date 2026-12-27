@@ -17,6 +17,8 @@ const MAX_PLAYERS_BY_GAME = {
   'connect-four': 2,
   'memory-card': 4,
   'reaction-test': 6,
+  'parkour-race': 8,
+  'treasure-hunt': 8,
 };
 
 function normalizeRoomConfig(def, input = {}, existing = {}) {
@@ -33,6 +35,8 @@ function normalizeRoomConfig(def, input = {}, existing = {}) {
   const deckPairs = Math.max(4, Math.min(8, Math.floor(Number(input.deckPairs ?? existing.deckPairs ?? 8) || 8)));
   const minDelayMs = Math.max(600, Math.min(5000, Math.floor(Number(input.minDelayMs ?? existing.minDelayMs ?? 1800) || 1800)));
   const maxDelayMs = Math.max(minDelayMs + 200, Math.min(8000, Math.floor(Number(input.maxDelayMs ?? existing.maxDelayMs ?? 4200) || 4200)));
+  const timeLimitSec = Math.max(30, Math.min(600, Math.floor(Number(input.timeLimitSec ?? existing.timeLimitSec ?? 120) || 120)));
+  const targetCount = Math.max(3, Math.min(15, Math.floor(Number(input.targetCount ?? existing.targetCount ?? 8) || 8)));
   return {
     maxPlayers,
     minPlayers,
@@ -47,6 +51,8 @@ function normalizeRoomConfig(def, input = {}, existing = {}) {
     deckPairs,
     minDelayMs,
     maxDelayMs,
+    timeLimitSec,
+    targetCount,
     matchMode: String(input.matchMode ?? existing.matchMode ?? 'casual').slice(0, 24),
   };
 }

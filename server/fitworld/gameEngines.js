@@ -559,6 +559,210 @@ export function serializeReaction(state) {
 }
 
 // ---------------------------------------------------------------------------
+// 7. PARKOUR RACE (Server-side deterministic course; server times finishers)
+// Players send discrete jump actions and server-side forward progress.
+// ---------------------------------------------------------------------------
+
+export const PARKOUR_STAGES = [
+  { kind: 'start', label: 'Xuất phát' },
+  { kind: 'run', label: 'Chạy thẳng' },
+  { kind: 'checkpoint', label: 'Checkpoint 1' },
+  { kind: 'platform', label: 'Nhảy nền 1' },
+  { kind: 'platform', label: 'Nhảy nền 2' },
+  { kind: 'moving', label: 'Nền di chuyển' },
+  { kind: 'checkpoint', label: 'Checkpoint 2' },
+  { kind: 'platform', label: 'Nhảy nền 3' },
+  { kind: 'gap', label: 'Hố gap' },
+  { kind: 'finish', label: 'Đích đến' },
+];
+
+export function createParkourGame(playerIds, config = {}) {
+  const timeLimitSec = Math.max(30, Math.min(300, Math.floor(Number(config.timeLimitSec) || 120)));
+  const players = {};
+  playerIds.forEach((id) => {
+    players[id] = {
+      stage: 0,
+      fallen: false,
+      finishedAt: null,
+      progress: 0,
+      lastStepAt: Date.now(),
+    };
+  });
+  return {
+    type: 'parkour-race',
+    playerIds: [...playerIds],
+    players,
+    stages: PARKOUR_STAGES.map((s, i) => ({ ...s, index: i })),
+    startedAt: Date.now(),
+    deadlineAt: Date.now() + timeLimitSec * 1000,
+    timeLimitSec,
+    status: 'playing',
+    winnerId: null,
+    outcome: null,
+    endedAt: null,
+  };
+}
+
+export function applyParkourMove(state, userId, action) {
+  if (state.status !== 'playing') return { ok: false, error: 'Trận đấu đã kết thúc.' };
+  const p = state.players[userId];
+  if (!p) return { ok: false, error: 'Bạn không thuộc trận đấu này.' };
+  if (action.kind === 'resign') {
+    p.fallen = true;
+    // Not eligible for winner; leave others racing.
+    return { ok: true, finished: false };
+  }
+
+  const now = Date.now();
+  // Rate limit: minimum 300ms between steps to avoid spam.
+  if (now - p.lastStepAt < 300) return { ok: false, error: 'Đợi một chút!' };
+  p.lastStepAt = now;
+
+  const current = state.stages[p.stage];
+  if (!current) return { ok: false, error: 'Bạn đã đến đích.' };
+
+  if (action.kind === 'jump' && current.kind === 'platform' || current.kind === 'gap' || current.kind === 'moving') {
+    // Successful jump to next stage.
+    p.stage += 1;
+    p.progress = p.stage;
+    if (p.stage >= state.stages.length - 1 && state.stages[state.stages.length - 1].kind === 'finish') {
+      p.finishedAt = now;
+      p.progress = state.stages.length;
+      // First finisher wins.
+      if (!state.winnerId) {
+        state.winnerId = userId;
+        state.outcome = 'win';
+      }
+      // All players finished or fell -> game over
+      const allDone = Object.values(state.players).every((pl) => pl.finishedAt || pl.fallen);
+      if (allDone) {
+        state.status = 'finished';
+        state.endedAt = now;
+      }
+    }
+    return { ok: true, finished: state.status === 'finished' };
+  }
+
+  if (action.kind === 'move' && (current.kind === 'run' || current.kind === 'checkpoint' || current.kind === 'start')) {
+    p.stage += 1;
+    p.progress = p.stage;
+    return { ok: true, finished: false };
+  }
+
+  if (action.kind === 'fall') {
+    p.fallen = true;
+    return { ok: true, finished: false };
+  }
+
+  return { ok: false, error: 'Hành động không hợp lệ.' };
+}
+
+export function serializeParkour(state) {
+  return {
+    type: 'parkour-race',
+    playerIds: state.playerIds,
+    stages: state.stages,
+    players: state.players,
+    startedAt: state.startedAt,
+    deadlineAt: state.deadlineAt,
+    status: state.status,
+    winnerId: state.winnerId,
+    outcome: state.outcome,
+    endedAt: state.endedAt,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 8. TREASURE HUNT (Server places items; clients claim collection)
+// Server validates each claim, tracks per-player collection, first-to-target wins.
+// ---------------------------------------------------------------------------
+
+export function createTreasureHuntGame(playerIds, config = {}) {
+  const targetCount = Math.max(3, Math.min(15, Math.floor(Number(config.targetCount) || 8)));
+  const timeLimitSec = Math.max(30, Math.min(600, Math.floor(Number(config.timeLimitSec) || 180)));
+  const items = [];
+  for (let i = 0; i < targetCount; i += 1) {
+    items.push({
+      id: `item-${i}`,
+      collectedBy: null,
+      collectedAt: null,
+    });
+  }
+  const scores = {};
+  playerIds.forEach((id) => { scores[id] = 0; });
+  return {
+    type: 'treasure-hunt',
+    playerIds: [...playerIds],
+    items,
+    scores,
+    targetCount,
+    startedAt: Date.now(),
+    deadlineAt: Date.now() + timeLimitSec * 1000,
+    timeLimitSec,
+    status: 'playing',
+    winnerId: null,
+    outcome: null,
+    endedAt: null,
+  };
+}
+
+export function applyTreasureMove(state, userId, action) {
+  if (state.status !== 'playing') return { ok: false, error: 'Trận đấu đã kết thúc.' };
+  if (!state.playerIds.includes(userId)) return { ok: false, error: 'Bạn không thuộc trận đấu này.' };
+  if (action.kind === 'resign') {
+    state.scores[userId] = 0;
+    // Check if all others finished
+    return { ok: true, finished: false };
+  }
+
+  const itemId = String(action.itemId || '');
+  const item = state.items.find((i) => i.id === itemId);
+  if (!item) return { ok: false, error: 'Vật phẩm không tồn tại.' };
+  if (item.collectedBy) return { ok: false, error: 'Vật phẩm đã được thu thập.' };
+
+  item.collectedBy = userId;
+  item.collectedAt = Date.now();
+  state.scores[userId] = (state.scores[userId] || 0) + 1;
+
+  // First to target wins
+  if (state.scores[userId] >= state.targetCount) {
+    state.status = 'finished';
+    state.winnerId = userId;
+    state.outcome = 'win';
+    state.endedAt = Date.now();
+    return { ok: true, finished: true };
+  }
+
+  // All items collected -> game over
+  if (state.items.every((i) => i.collectedBy)) {
+    state.status = 'finished';
+    const sorted = Object.entries(state.scores).sort((x, y) => y[1] - x[1]);
+    state.winnerId = sorted[0]?.[1] === sorted[1]?.[1] ? null : sorted[0]?.[0] || null;
+    state.outcome = state.winnerId ? 'win' : 'draw';
+    state.endedAt = Date.now();
+    return { ok: true, finished: true };
+  }
+
+  return { ok: true, finished: false };
+}
+
+export function serializeTreasure(state) {
+  return {
+    type: 'treasure-hunt',
+    playerIds: state.playerIds,
+    items: state.items,
+    scores: state.scores,
+    targetCount: state.targetCount,
+    startedAt: state.startedAt,
+    deadlineAt: state.deadlineAt,
+    status: state.status,
+    winnerId: state.winnerId,
+    outcome: state.outcome,
+    endedAt: state.endedAt,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Dispatcher
 // ---------------------------------------------------------------------------
 
@@ -570,6 +774,8 @@ export function createGameState(gameType, playerIds, config = {}) {
     case 'checkers': return createCheckersGame(playerIds, config);
     case 'memory-card': return createMemoryCardGame(playerIds, config);
     case 'reaction-test': return createReactionGame(playerIds, config);
+    case 'parkour-race': return createParkourGame(playerIds, config);
+    case 'treasure-hunt': return createTreasureHuntGame(playerIds, config);
     default: throw new Error(`Unsupported game type: ${gameType}`);
   }
 }
@@ -582,6 +788,8 @@ export function applyGameAction(state, userId, action) {
     case 'checkers': return applyCheckersMove(state, userId, action);
     case 'memory-card': return applyMemoryMove(state, userId, action);
     case 'reaction-test': return applyReactionMove(state, userId, action);
+    case 'parkour-race': return applyParkourMove(state, userId, action);
+    case 'treasure-hunt': return applyTreasureMove(state, userId, action);
     default: return { ok: false, error: 'Loại game không hợp lệ.' };
   }
 }
@@ -630,6 +838,8 @@ export function serializeGameState(state) {
     case 'chess': return serializeChess(state);
     case 'memory-card': return serializeMemory(state);
     case 'reaction-test': return serializeReaction(state);
+    case 'parkour-race': return serializeParkour(state);
+    case 'treasure-hunt': return serializeTreasure(state);
     default: return state;
   }
 }

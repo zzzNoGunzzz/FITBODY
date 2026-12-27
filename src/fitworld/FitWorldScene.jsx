@@ -485,6 +485,7 @@ function FitWorldScene({
     let lastSend = 0;
     let lastNearbyId = '';
     const avatarMeshes = avatarMeshesRef.current;
+    const tmpVec3 = new THREE.Vector3();
 
     const tick = (now) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -515,6 +516,16 @@ function FitWorldScene({
         lp.x = Math.max(-44, Math.min(44, lp.x + wx * speed * dt));
         lp.z = Math.max(-44, Math.min(44, lp.z + wz * speed * dt));
         lp.rotY = Math.atan2(wx, wz);
+      }
+
+      // Simple circular collision against the central fountain so players cannot
+      // walk through it (world objects are solid but movement stays frictionless).
+      const fountainRadius = 4.0;
+      const distFromFountain = Math.hypot(lp.x, lp.z);
+      if (distFromFountain < fountainRadius && distFromFountain > 0.001) {
+        const push = fountainRadius / distFromFountain;
+        lp.x *= push;
+        lp.z *= push;
       }
 
       // Gravity & jump
@@ -576,7 +587,7 @@ function FitWorldScene({
         } else {
           entry.target = state;
         }
-        entry.mesh.position.lerp(new THREE.Vector3(state.x || 0, state.y || 0, state.z || 0), 0.22);
+        entry.mesh.position.lerp(tmpVec3.set(state.x || 0, state.y || 0, state.z || 0), 0.22);
         entry.mesh.rotation.y = state.rotationY ?? entry.mesh.rotation.y;
         animateCuteAvatar(entry.mesh, state.animation || 'idle', sec);
         if (entry.mesh.userData.bubbleSprite && now > entry.mesh.userData.bubbleUntil) {

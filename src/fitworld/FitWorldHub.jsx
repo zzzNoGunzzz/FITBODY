@@ -78,6 +78,8 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const [gamePlayerFilter, setGamePlayerFilter] = useState('all');
   const [matchActionSeq, setMatchActionSeq] = useState(0);
   const [creatingRoom, setCreatingRoom] = useState(false);
+  const [countdown, setCountdown] = useState(null);
+  const [roomDraftExtras, setRoomDraftExtras] = useState({ timeLimitSec: 120, targetCount: 8 });
 
   const [friends, setFriends] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
@@ -207,6 +209,12 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
       setActiveRoom(msg.room || null);
       setCreatingRoom(false);
       if (msg.room) setPanel('games');
+    });
+    client.on('room_countdown', (msg) => {
+      if (msg.seconds != null) {
+        setCountdown(msg.seconds);
+        if (msg.seconds <= 0) setTimeout(() => setCountdown(null), 900);
+      }
     });
     client.on('room_invite', (msg) => {
       setRoomInvite(msg);
@@ -396,6 +404,12 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
 
       {notice && <div className="fw-notice">{notice}</div>}
 
+      {countdown != null && (
+        <div className="fw-countdown-overlay">
+          <div className="fw-countdown-num">{countdown > 0 ? countdown : '🎉 Bắt đầu!'}</div>
+        </div>
+      )}
+
       {roomInvite && (
         <div className="fw-invite-banner">
           <span><strong>{roomInvite.fromName}</strong> mời bạn vào phòng <strong>{roomInvite.roomName}</strong></span>
@@ -525,7 +539,18 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                       {activeRoom.members.find((m) => m.userId === currentUser.id)?.ready ? 'Hủy sẵn sàng' : 'Sẵn sàng'}
                     </button>
                     {activeRoom.hostId === currentUser.id ? (
-                      <button type="button" className="fw-btn-primary" onClick={() => clientRef.current?.send({ type: 'start_match' })}>
+                      <button type="button" className="fw-btn-primary" onClick={() => {
+                        if (activeRoom.members.length < 2) { showNotice('Cần ít nhất 2 người chơi để bắt đầu!'); return; }
+                        if (activeRoom.members.some((m) => !m.ready)) { showNotice('Chưa tất cả thành viên sẵn sàng!'); return; }
+                        setCountdown(3);
+                        clientRef.current?.send({ type: 'start_match' });
+                        let sec = 3;
+                        const interval = setInterval(() => {
+                          sec -= 1;
+                          setCountdown(sec);
+                          if (sec <= 0) clearInterval(interval);
+                        }, 1000);
+                      }}>
                         Bắt đầu trận đấu
                       </button>
                     ) : (
@@ -669,6 +694,8 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                           {def.id !== 'reaction-test' && <label>Thời gian mỗi lượt (giây)<input type="number" min={10} max={180} value={roomDraft.turnTimeSec} onChange={(e) => setRoomDraft({ ...roomDraft, turnTimeSec: Number(e.target.value) || 45 })} /></label>}
                           {def.id === 'memory-card' && <label>Số cặp bài<input type="number" min={4} max={8} value={roomDraft.deckPairs} onChange={(e) => setRoomDraft({ ...roomDraft, deckPairs: Number(e.target.value) || 8 })} /></label>}
                           {def.id === 'reaction-test' && <><label>Độ trễ tối thiểu (ms)<input type="number" min={600} max={5000} value={roomDraft.minDelayMs} onChange={(e) => setRoomDraft({ ...roomDraft, minDelayMs: Number(e.target.value) || 1800 })} /></label><label>Độ trễ tối đa (ms)<input type="number" min={800} max={8000} value={roomDraft.maxDelayMs} onChange={(e) => setRoomDraft({ ...roomDraft, maxDelayMs: Number(e.target.value) || 4200 })} /></label></>}
+                          {def.id === 'parkour-race' && <label>Giới hạn thời gian (giây)<input type="number" min={30} max={300} value={roomDraftExtras.timeLimitSec} onChange={(e) => setRoomDraftExtras((prev) => ({ ...prev, timeLimitSec: Number(e.target.value) || 120 }))} /></label>}
+                          {def.id === 'treasure-hunt' && <><label>Số vật phẩm mục tiêu<input type="number" min={3} max={15} value={roomDraftExtras.targetCount} onChange={(e) => setRoomDraftExtras((prev) => ({ ...prev, targetCount: Number(e.target.value) || 8 }))} /></label><label>Giới hạn thời gian (giây)<input type="number" min={30} max={600} value={roomDraftExtras.timeLimitSec} onChange={(e) => setRoomDraftExtras((prev) => ({ ...prev, timeLimitSec: Number(e.target.value) || 180 }))} /></label></>}
                         </div>
                         <div className="fw-room-modal-flags">
                           <label className="fw-checkbox"><input type="checkbox" checked={roomDraft.allowInvites} onChange={(e) => setRoomDraft({ ...roomDraft, allowInvites: e.target.checked })} /> Cho phép mời bạn bè</label>
@@ -677,7 +704,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                         <div className="fw-room-modal-foot">
                           <button type="button" className="fw-btn-primary" disabled={creatingRoom} onClick={() => {
                             setCreatingRoom(true);
-                            const sent = clientRef.current?.send({ type: 'create_room', gameType: selectedGameType, name: roomDraft.name, isPrivate: roomDraft.visibility !== 'public', config: { ...roomDraft, maxPlayers: Math.min(def.maxPlayers, Math.max(def.minPlayers, roomDraft.maxPlayers)), minPlayers: def.minPlayers } });
+                            const sent = clientRef.current?.send({ type: 'create_room', gameType: selectedGameType, name: roomDraft.name, isPrivate: roomDraft.visibility !== 'public', config: { ...roomDraft, ...roomDraftExtras, maxPlayers: Math.min(def.maxPlayers, Math.max(def.minPlayers, roomDraft.maxPlayers)), minPlayers: def.minPlayers } });
                             if (!sent) setCreatingRoom(false);
                             setRoomModalOpen(false);
                           }}>{creatingRoom ? 'Đang tạo…' : 'Tạo phòng'}</button>
