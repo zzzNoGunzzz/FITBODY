@@ -225,6 +225,36 @@ function buildCuteWorld(scene, quality = 'medium') {
   gem.position.y = 3.2;
   scene.add(gem);
 
+  // Fountain spray and expanding ripples give the plaza a live focal point.
+  const fountainDrops = [];
+  const fountainDropCount = quality === 'low' ? 10 : quality === 'medium' ? 18 : 26;
+  const fountainDropMat = new THREE.MeshStandardMaterial({
+    color: '#bae6fd',
+    emissive: '#38bdf8',
+    emissiveIntensity: 0.35,
+    transparent: true,
+    opacity: 0.82,
+    roughness: 0.12,
+  });
+  for (let i = 0; i < fountainDropCount; i += 1) {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), fountainDropMat);
+    drop.userData.phase = i / fountainDropCount;
+    fountainDrops.push(drop);
+    scene.add(drop);
+  }
+  const fountainRipples = [];
+  for (let i = 0; i < 3; i += 1) {
+    const ripple = new THREE.Mesh(
+      new THREE.RingGeometry(1.2, 1.28, 32),
+      new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.42, side: THREE.DoubleSide }),
+    );
+    ripple.rotation.x = -Math.PI / 2;
+    ripple.position.y = 0.79;
+    ripple.userData.phase = i / 3;
+    fountainRipples.push(ripple);
+    scene.add(ripple);
+  }
+
   // Helper to build cute stylized pavilion buildings with real architecture:
   // foundation pad, walls with facade panels, framed windows, a door with
   // frame + awning, balconies or side wings, a shaped multi-tier roof and a
@@ -453,6 +483,66 @@ function buildCuteWorld(scene, quality = 'medium') {
   gate.add(gateSign);
   scene.add(gate);
 
+  // Cozy outdoor cafe and market stalls create occupied social edges rather
+  // than empty decorative ground around the central fountain.
+  const cafe = new THREE.Group();
+  cafe.position.set(-8.5, 0, 13);
+  cafe.rotation.y = 0.42;
+  const cafeAwning = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.8, 2.8, 0.16, 24, 1, false, 0, Math.PI),
+    mat('#fb7185', { roughness: 0.58 }),
+  );
+  cafeAwning.rotation.z = Math.PI / 2;
+  cafeAwning.position.set(0, 3.15, 0);
+  cafe.add(cafeAwning);
+  for (const px of [-1.9, 1.9]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.1, 8), mat('#fef3c7', { roughness: 0.7 }));
+    post.position.set(px, 1.55, 0);
+    cafe.add(post);
+  }
+  for (const [tx, tz] of [[-1.2, 0.8], [1.2, 0.8], [0, -1.1]]) {
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.78, 0.12, 16), mat('#fffdf7', { roughness: 0.62 }));
+    table.position.set(tx, 0.75, tz);
+    const tableStem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.7, 10), mat('#92400e', { roughness: 0.78 }));
+    tableStem.position.set(tx, 0.38, tz);
+    cafe.add(table, tableStem);
+    for (let c = 0; c < 3; c += 1) {
+      const chairAngle = (c / 3) * Math.PI * 2;
+      const chair = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.46), mat(c % 2 ? '#60a5fa' : '#fde68a', { roughness: 0.72 }));
+      chair.position.set(tx + Math.cos(chairAngle) * 1.05, 0.27, tz + Math.sin(chairAngle) * 1.05);
+      cafe.add(chair);
+    }
+  }
+  scene.add(cafe);
+
+  const addMarketStall = (x, z, rot, canopyColor, accentColor) => {
+    const stall = new THREE.Group();
+    stall.position.set(x, 0, z);
+    stall.rotation.y = rot;
+    for (const px of [-1.7, 1.7]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.8, 8), mat('#78350f', { roughness: 0.82 }));
+      post.position.set(px, 1.4, 0);
+      stall.add(post);
+    }
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.18, 1.0), mat(accentColor, { roughness: 0.72 }));
+    counter.position.set(0, 0.9, 0);
+    const canopy = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.15, 24, 1, false, 0, Math.PI), mat(canopyColor, { roughness: 0.58 }));
+    canopy.rotation.z = Math.PI / 2;
+    canopy.position.set(0, 2.85, 0);
+    stall.add(counter, canopy);
+    for (let i = -1; i <= 1; i += 1) {
+      const product = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.26, 1),
+        mat(i === 0 ? '#f472b6' : i < 0 ? '#facc15' : '#34d399', { roughness: 0.55 }),
+      );
+      product.position.set(i * 0.75, 1.18, 0);
+      stall.add(product);
+    }
+    scene.add(stall);
+  };
+  addMarketStall(-11.5, -2.5, 1.1, '#fde68a', '#92400e');
+  addMarketStall(12.5, 7.5, -1.05, '#ddd6fe', '#6d28d9');
+
   // Info board near the fountain with zone directions.
   const infoBoard = new THREE.Group();
   infoBoard.position.set(5.4, 0, 5.4);
@@ -638,7 +728,7 @@ function buildCuteWorld(scene, quality = 'medium') {
   const stars = new THREE.Points(starGeo, starMat);
   scene.add(stars);
 
-  return { gem, clouds, updateDayNight, stars, starMat, npcs };
+  return { gem, clouds, fountainDrops, fountainRipples, flowerInstances, updateDayNight, stars, starMat, npcs };
 }
 
 /**
@@ -753,7 +843,7 @@ function FitWorldScene({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(58, (container.clientWidth || 800) / Math.max(1, container.clientHeight || 500), 0.1, 160);
-    const { gem, clouds, updateDayNight, starMat, npcs } = buildCuteWorld(scene, quality);
+    const { gem, clouds, fountainDrops, fountainRipples, flowerInstances, updateDayNight, starMat, npcs } = buildCuteWorld(scene, quality);
 
     const selfMesh = createCuteAvatar(selfProfileRef.current?.avatar, {
       name: selfProfileRef.current?.displayName || 'Bạn',
@@ -976,6 +1066,26 @@ function FitWorldScene({
       // Idle world life: gem float, drifting clouds, NPC animations.
       gem.rotation.y += dt * 1.1;
       gem.position.y = 3.2 + Math.sin(sec * 2.2) * 0.18;
+      fountainDrops.forEach((drop, idx) => {
+        const phase = (drop.userData.phase + sec * (0.24 + (idx % 4) * 0.018)) % 1;
+        const angle = drop.userData.phase * Math.PI * 2 + idx * 0.37;
+        const radius = 0.25 + phase * 1.55;
+        drop.position.set(
+          Math.cos(angle) * radius * (0.75 + phase * 0.25),
+          0.78 + Math.sin(phase * Math.PI) * 2.55,
+          Math.sin(angle) * radius * (0.75 + phase * 0.25),
+        );
+        drop.scale.setScalar(0.55 + Math.sin(phase * Math.PI) * 0.75);
+      });
+      fountainRipples.forEach((ripple) => {
+        const phase = (ripple.userData.phase + sec * 0.11) % 1;
+        const scale = 1 + phase * 1.25;
+        ripple.scale.setScalar(scale);
+        ripple.material.opacity = (1 - phase) * 0.42;
+      });
+      if (flowerInstances) {
+        flowerInstances.rotation.y = Math.sin(sec * 0.16) * 0.025;
+      }
       clouds.forEach((c, idx) => {
         c.position.x += dt * (0.45 + (idx % 3) * 0.18);
         if (c.position.x > 55) c.position.x = -55;
