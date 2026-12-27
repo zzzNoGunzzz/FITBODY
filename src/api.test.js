@@ -26,7 +26,9 @@ test('malformed CSRF cookies are refreshed before authenticated API requests', a
   try {
     await apiRequest('/auth/logout', { method: 'POST', body: {} });
     assert.equal(requests[0].url, '/api/auth/csrf');
+    assert.equal(requests[0].options.credentials, 'include');
     assert.equal(requests[1].options.headers.get('X-CSRF-Token'), csrfToken);
+    assert.equal(requests[1].options.credentials, 'include');
   } finally {
     globalThis.fetch = previousFetch;
     if (previousDocument) {

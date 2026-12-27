@@ -14,6 +14,17 @@ Yêu cầu Node.js 22+, PostgreSQL và một máy chủ SMTP để thử luồng
 
 Để thử Google OAuth, tạo OAuth client dạng Web và đặt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`. Callback local mặc định là `http://localhost:3000/api/auth/google/callback`; đăng ký URL này trong Google Cloud Console.
 
+## Ứng dụng Android/iOS
+
+FITBODY dùng Capacitor để đóng gói giao diện React thành app native. App ID hiện tại là `com.fitbody.app` (cần xác nhận/đổi trước khi phát hành). Bản native gọi API tại `https://fitbodyapp.vercel.app`; có thể đổi bằng `VITE_API_BASE_URL` khi build.
+
+1. Cài dependencies rồi tạo Android project một lần: `npm install`, `npm run mobile:add:android`.
+2. Đồng bộ giao diện Android trên Windows: `npm run mobile:sync:android`. Trên macOS, đồng bộ cả hai nền tảng bằng `npm run mobile:sync`; có thể đồng bộ riêng iOS bằng `npm run mobile:sync:ios`.
+3. Mở Android Studio: `npm run mobile:open:android`. Build và ký Android App Bundle (`.aab`) trong Android Studio.
+4. Trên macOS có Xcode, đồng bộ project iOS bằng `npm run mobile:sync:ios` rồi mở bằng `npm run mobile:open:ios`. Nếu tạo project ở checkout mới chưa có thư mục `ios/`, chạy `npm run mobile:add:ios` trước.
+
+Backend chỉ chấp nhận credentialed CORS từ origin production và Capacitor WebView. Luồng Google OAuth cần hoàn thiện callback deep link trước khi phát hành mobile. iOS build/sign cần macOS + Xcode. Unity hiện mới có build WebGL; nhúng Unity runtime vào app native là giai đoạn tiếp theo, chưa có trong bản app shell này.
+
 ## Bộ chọn bài tập, Combo và Lịch tập tuần
 
 Trang **Chọn bài tập** gồm 3 chế độ:
@@ -24,7 +35,7 @@ Trang **Chọn bài tập** gồm 3 chế độ:
 
 Lịch tập tuần được lưu tự động trên thiết bị (`fitbody-week-plan`) và đồng bộ vào tài khoản (`/api/account-data`) cùng với danh sách bài tập đã lưu. Dashboard hiển thị lịch của hôm nay và liên kết thẳng sang Combo/Lịch tuần.
 
-Toàn bộ mô hình 3D (Three.js, Unity WebGL avatar, Character Studio) đã được gỡ bỏ khỏi giao diện.
+FitWorld hiện có thế giới 3D dựng bằng Three.js. Dự án UnityAvatar độc lập hiện build WebGL; Unity as a Library chưa được nhúng vào Android/iOS.
 
 ## Theo dõi bài tập bằng camera
 

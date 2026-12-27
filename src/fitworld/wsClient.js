@@ -1,10 +1,15 @@
 // Real WebSocket client for dedicated realtime servers and REST fallback for serverless deployments.
-import { apiRequest } from '../api.js';
+import { API_BASE_URL, apiRequest } from '../api.js';
+import { Capacitor } from '@capacitor/core';
 
 export function getFitWorldWsUrl() {
   const override = import.meta?.env?.VITE_FITWORLD_WS_URL;
   if (override) return override;
   if (typeof window === 'undefined') return 'ws://127.0.0.1:3000/ws';
+  if (Capacitor.isNativePlatform()) {
+    const wsOrigin = API_BASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:').replace(/\/$/, '');
+    return `${wsOrigin}/ws`;
+  }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}/ws`;
 }
@@ -15,6 +20,7 @@ export function shouldUseFitWorldRestFallback() {
   // Vercel Functions cannot keep the in-memory WebSocket server alive between requests.
   // Without a dedicated realtime origin use authenticated REST presence instead.
   if (override) return false;
+  if (Capacitor.isNativePlatform()) return true;
   const host = window.location.hostname;
   return host !== '127.0.0.1' && host !== 'localhost';
 }

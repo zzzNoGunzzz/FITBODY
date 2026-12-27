@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
-import { apiRequest } from './api.js';
+import { API_BASE_URL, apiRequest } from './api.js';
 import Dashboard from './Dashboard.jsx';
 import { ExerciseLibraryPanel } from './ExerciseLibrary.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
@@ -730,7 +730,7 @@ function App() {
   }
 
   function loginWithGoogle() {
-    window.location.assign('/api/auth/google/start');
+    window.location.assign(`${API_BASE_URL}/api/auth/google/start`);
   }
 
   async function logout() {

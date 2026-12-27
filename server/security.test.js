@@ -95,6 +95,25 @@ test('CSRF rejects untrusted request origins', () => {
   assert.equal(response.statusCode, 403);
 });
 
+test('CSRF accepts the registered Capacitor iOS origin', () => {
+  const token = security.randomToken();
+  const response = responseStub();
+  let continued = false;
+  security.csrfProtection(
+    {
+      headers: { cookie: `fitbody.csrf=${token}` },
+      get(name) {
+        if (name === 'origin') return 'capacitor://localhost';
+        if (name === 'x-csrf-token') return token;
+        return undefined;
+      },
+    },
+    response,
+    () => { continued = true; },
+  );
+  assert.equal(continued, true);
+});
+
 test('TOTP secrets encrypt and decrypt, and ciphertext tampering is detected', () => {
   const secret = 'JBSWY3DPEHPK3PXP';
   const encrypted = security.encryptSecret(secret);

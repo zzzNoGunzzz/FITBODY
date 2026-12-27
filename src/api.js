@@ -1,3 +1,10 @@
+import { Capacitor } from '@capacitor/core';
+
+export const API_BASE_URL = (
+  import.meta.env?.VITE_API_BASE_URL
+  || (Capacitor.isNativePlatform() ? 'https://fitbodyapp.vercel.app' : '')
+).replace(/\/$/, '');
+
 function readCookie(name) {
   const prefix = `${name}=`;
   const cookie = document.cookie.split('; ').find((value) => value.startsWith(prefix));
@@ -12,7 +19,7 @@ function readCookie(name) {
 async function getCsrfToken() {
   const existing = readCookie('fitbody.csrf');
   if (existing) return existing;
-  const response = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
+  const response = await fetch(`${API_BASE_URL}/api/auth/csrf`, { credentials: 'include' });
   if (!response.ok) throw new Error('Không thể khởi tạo mã bảo mật. Hãy tải lại trang.');
   const result = await response.json();
   return result.csrfToken;
@@ -27,11 +34,11 @@ export async function apiRequest(path, { method = 'GET', body, ...options } = {}
   }
   let response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${API_BASE_URL}/api${path}`, {
       ...options,
       method: requestMethod,
       headers,
-      credentials: 'same-origin',
+      credentials: 'include',
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {

@@ -5,12 +5,14 @@ import { appOrigin } from './config.js';
 const isProduction = process.env.NODE_ENV === 'production';
 const cookieOptions = {
   secure: isProduction,
-  sameSite: 'lax',
+  sameSite: isProduction ? 'none' : 'lax',
   path: '/',
 };
 const configuredOrigin = appOrigin();
-const allowedOrigins = new Set([
+export const allowedOrigins = new Set([
   configuredOrigin,
+  'capacitor://localhost',
+  'https://localhost',
   ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173']),
 ]);
 

@@ -64,3 +64,30 @@ test('missing frontend assets return 404 instead of the app HTML', async (t) => 
   assert.notEqual(response.headers.get('content-type')?.split(';')[0], 'text/html');
   assert.equal(response.headers.get('cache-control'), 'no-store');
 });
+
+test('native app CORS allows credentialed requests only from registered WebView origins', async (t) => {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  }));
+
+  const { port } = server.address();
+  const nativeResponse = await fetch(`http://127.0.0.1:${port}/api/auth/csrf`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://localhost',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type,x-csrf-token',
+    },
+  });
+  assert.equal(nativeResponse.status, 204);
+  assert.equal(nativeResponse.headers.get('access-control-allow-origin'), 'https://localhost');
+  assert.equal(nativeResponse.headers.get('access-control-allow-credentials'), 'true');
+
+  const untrustedResponse = await fetch(`http://127.0.0.1:${port}/api/auth/csrf`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://attacker.example' },
+  });
+  assert.equal(untrustedResponse.headers.get('access-control-allow-origin'), null);
+});

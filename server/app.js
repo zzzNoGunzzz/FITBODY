@@ -7,6 +7,7 @@ import { pool } from './db.js';
 import accountDataRouter from './account-data.js';
 import authRouter from './auth.js';
 import fitworldRouter from './fitworld/router.js';
+import { allowedOrigins } from './security.js';
 
 const app = express();
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -34,6 +35,17 @@ app.use(helmet({
 app.use((request, response, next) => {
   response.setHeader('Permissions-Policy', 'camera=(self), microphone=()');
   next();
+});
+app.use((request, response, next) => {
+  const origin = request.get('origin');
+  if (!origin || !allowedOrigins.has(origin)) return next();
+  response.setHeader('Access-Control-Allow-Origin', origin);
+  response.setHeader('Access-Control-Allow-Credentials', 'true');
+  response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token');
+  response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  response.vary('Origin');
+  if (request.method === 'OPTIONS') return response.sendStatus(204);
+  return next();
 });
 app.use(express.json({ limit: '1mb' }));
 app.use((request, response, next) => {
