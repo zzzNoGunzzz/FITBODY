@@ -1,5 +1,96 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
+import { playFitWorldSfx } from '../sfx.js';
+import { burstAtEl, popEl, shakeEl } from '../fx.js';
+
+// Shared SFX settings, injected by the Hub (respects mute + volume).
+let sfxSettings = { enabled: true, volume: 70 };
+export function configureBoardSfx(next) {
+  sfxSettings = { enabled: next?.enabled !== false, volume: next?.volume ?? 70 };
+}
+const sfx = (kind) => playFitWorldSfx(kind, sfxSettings);
+
+// 3D tilt + specular handling for game cards (pointer-only; disabled for touch/low).
+export function useCardTilt(enabled) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    if (!enabled) {
+      el.style.transform = '';
+      return undefined;
+    }
+    const onMove = (e) => {
+      const r = el.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width - 0.5;
+      const py = (e.clientY - r.top) / r.height - 0.5;
+      el.classList.add('is-tilting');
+      el.style.transform = `perspective(700px) rotateX(${(-py * 6).toFixed(2)}deg) rotateY(${(px * 8).toFixed(2)}deg) translateY(-3px)`;
+    };
+    const onLeave = () => {
+      el.classList.remove('is-tilting');
+      el.style.transform = '';
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerleave', onLeave);
+    return () => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+      onLeave();
+    };
+  }, [enabled]);
+  return ref;
+}
+
+export function GameCard({ game: g, selected, roomsCount, tiltEnabled, onSelect, onCreate }) {
+  const ref = useCardTilt(tiltEnabled);
+  return (
+    <article ref={ref} className={`fw-game-card fw-tilt-card ${selected ? 'is-selected' : ''}`}>
+      <button
+        type="button"
+        className="fw-game-thumb-btn"
+        onClick={onSelect}
+        aria-label={`Xem ${g.name}`}
+      >
+        {g.art && <img className="fw-game-thumb" src={g.art} alt={g.name} loading="lazy" />}
+        <span className="fw-game-badge">{g.players}</span>
+        <span className="fw-game-cat">{g.category === 'board' ? 'Board' : g.category === 'card' ? 'Card' : 'Mini game'}</span>
+        <span className={`fw-game-live-dot ${roomsCount > 0 ? '' : 'is-none'}`}>
+          <i />{roomsCount > 0 ? `${roomsCount} phòng đang mở` : 'Chưa có phòng'}
+        </span>
+      </button>
+      <div className="fw-game-body">
+        <h3>{g.name}</h3>
+        <p>{g.desc}</p>
+        <div className="fw-game-meta">
+          <span><Clock11 /> {g.duration}</span>
+          <span><Flame11 /> {g.difficulty}</span>
+        </div>
+        <div className="fw-game-actions">
+          <button type="button" className="fw-btn-primary sm" onClick={onCreate}>
+            Tạo phòng chơi
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+// Tiny inline glyphs (kept local to avoid an extra lucide tree-shake import here).
+function Clock11() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+function Flame11() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 22c4.4 0 7-2.8 7-6.5 0-3-2-5.5-3.5-7C14 7 13 5 13 2c-3 2-4.5 4.5-4.5 7 0 1-1-.5-1.5-2C5.5 8.5 5 10.5 5 12.5 5 19.2 7.6 22 12 22Z" />
+    </svg>
+  );
+}
 
 function ChessPiece({ color, type }) {
   const fill = color === 'w' ? '#f8fafc' : '#1e293b';
@@ -68,6 +159,7 @@ export function ChessBoard({ game, selfId, members, onAction, matchActive = true
   const [selected, setSelected] = useState(null);
   const [promotionMove, setPromotionMove] = useState(null);
   const chess = useMemo(() => new Chess(game.fen), [game.fen]);
+  const gridRef = useRef(null);
   const myColor = game.players?.w === selfId ? 'w' : game.players?.b === selfId ? 'b' : null;
   const isMyTurn = matchActive && game.status === 'playing' && myColor === game.turn;
   const board = chess.board();
@@ -84,23 +176,41 @@ export function ChessBoard({ game, selfId, members, onAction, matchActive = true
     if (selected && legalTargets.has(sq)) {
       const piece = chess.get(selected);
       const pawnPromotes = piece?.type === 'p' && (sq.endsWith('8') || sq.endsWith('1'));
+      const isCapture = Boolean(chess.get(sq)) || piece?.flags?.includes('e'); // en passant
       if (pawnPromotes) {
+        sfx('move');
         setPromotionMove({ from: selected, to: sq });
         return;
       }
+      sfx(isCapture ? 'capture' : 'move');
+      if (isCapture) shakeEl(gridRef.current, 'sm');
       onAction({ from: selected, to: sq, promotion: 'q', actionId: `chess-${selected}-${sq}-${Date.now()}` });
       setSelected(null);
       return;
     }
     const piece = chess.get(sq);
-    if (piece && piece.color === myColor) setSelected(sq);
-    else setSelected(null);
+    if (piece && piece.color === myColor) {
+      sfx('tap');
+      setSelected(sq);
+    } else {
+      setSelected(null);
+    }
   };
 
   const lastMove = game.history?.length ? game.history[game.history.length - 1] : null;
+  const prevHistoryLen = useRef(game.history?.length || 0);
+  useEffect(() => {
+    const len = game.history?.length || 0;
+    if (len > prevHistoryLen.current) {
+      const last = game.history[len - 1];
+      if (last?.captured) sfx('capture');
+    }
+    prevHistoryLen.current = len;
+  }, [game.history]);
 
   const choosePromotion = (promotion) => {
     if (!promotionMove) return;
+    sfx('success');
     onAction({
       from: promotionMove.from,
       to: promotionMove.to,
@@ -123,7 +233,7 @@ export function ChessBoard({ game, selfId, members, onAction, matchActive = true
         <span>Đen: <strong>{resolveName(members, game.players?.b)}</strong></span>
       </div>
 
-      <div className="fw-chess-grid" role="grid" aria-label="Bàn cờ vua">
+      <div className="fw-chess-grid" ref={gridRef} role="grid" aria-label="Bàn cờ vua">
         {rows.map((r) => cols.map((c) => {
           const piece = board[r][c];
           const sq = `${FILES[c]}${8 - r}`;
@@ -131,6 +241,7 @@ export function ChessBoard({ game, selfId, members, onAction, matchActive = true
           const isSelected = selected === sq;
           const isTarget = legalTargets.has(sq);
           const isLastMove = lastMove && (lastMove.from === sq || lastMove.to === sq);
+          const isJustMoved = lastMove?.to === sq;
           const isCheck = game.inCheck && piece?.type === 'k' && piece.color === chess.turn();
           const rankLabel = c === (myColor === 'b' ? 7 : 0) ? 8 - r : null;
           const fileLabel = r === (myColor === 'b' ? 0 : 7) ? FILES[c] : null;
@@ -138,7 +249,7 @@ export function ChessBoard({ game, selfId, members, onAction, matchActive = true
             <button
               key={sq}
               type="button"
-              className={`fw-chess-sq ${isLight ? 'light' : 'dark'} ${isSelected ? 'selected' : ''} ${isTarget ? 'target' : ''} ${isLastMove ? 'last-move' : ''} ${isCheck ? 'in-check' : ''}`}
+              className={`fw-chess-sq ${isLight ? 'light' : 'dark'} ${isSelected ? 'selected' : ''} ${isTarget ? 'target' : ''} ${isLastMove ? 'last-move' : ''} ${isJustMoved ? 'just-moved' : ''} ${isCheck ? 'in-check' : ''}`}
               onClick={() => handleSquareClick(sq)}
             >
               {rankLabel && <span className="fw-chess-coordinate rank">{rankLabel}</span>}
@@ -176,6 +287,18 @@ export function TicTacToeBoard({ game, selfId, members, onAction }) {
   const mySym = game.players?.X === selfId ? 'X' : game.players?.O === selfId ? 'O' : null;
   const isMyTurn = game.status === 'playing' && mySym === game.turn;
   const winSet = new Set(game.winLine || []);
+  const gridRef = useRef(null);
+  const prevLen = useRef((game.board || []).filter(Boolean).length);
+
+  useEffect(() => {
+    const len = (game.board || []).filter(Boolean).length;
+    if (len > prevLen.current) sfx('move');
+    if (game.winLine && game.status === 'finished') {
+      sfx(game.winnerId === selfId ? 'win' : game.winnerId ? 'lose' : 'miss');
+      burstAtEl(gridRef.current, { count: 16, shape: 'spark' });
+    }
+    prevLen.current = len;
+  }, [game.board, game.winLine, game.status, game.winnerId, selfId]);
 
   return (
     <div className="fw-game-wrap">
@@ -188,16 +311,19 @@ export function TicTacToeBoard({ game, selfId, members, onAction }) {
         </span>
         <span>O: <strong>{resolveName(members, game.players?.O)}</strong></span>
       </div>
-      <div className="fw-ttt-grid">
+      <div className="fw-ttt-grid" ref={gridRef}>
         {game.board.map((cell, idx) => (
           <button
             key={idx}
             type="button"
             className={`fw-ttt-cell ${cell ? `val-${cell}` : ''} ${winSet.has(idx) ? 'win' : ''}`}
             disabled={!isMyTurn || Boolean(cell)}
-            onClick={() => onAction({ index: idx, actionId: `ttt-${idx}-${Date.now()}` })}
+            onClick={(e) => {
+              shakeEl(e.currentTarget, 'sm');
+              onAction({ index: idx, actionId: `ttt-${idx}-${Date.now()}` });
+            }}
           >
-            {cell || ''}
+            {cell ? <span className="fw-ttt-mark">{cell}</span> : ''}
           </button>
         ))}
       </div>
@@ -208,6 +334,23 @@ export function TicTacToeBoard({ game, selfId, members, onAction }) {
 export function ConnectFourBoard({ game, selfId, members, onAction }) {
   const mySym = game.players?.R === selfId ? 'R' : game.players?.Y === selfId ? 'Y' : null;
   const isMyTurn = game.status === 'playing' && mySym === game.turn;
+  const gridRef = useRef(null);
+  const prevCount = useRef((game.board || []).flat().filter(Boolean).length);
+  const prevStatus = useRef(game.status);
+
+  useEffect(() => {
+    const count = (game.board || []).flat().filter(Boolean).length;
+    if (count > prevCount.current) {
+      sfx('move');
+      shakeEl(gridRef.current, 'sm');
+    }
+    if (prevStatus.current !== 'finished' && game.status === 'finished') {
+      sfx(game.winnerId === selfId ? 'win' : game.winnerId ? 'lose' : 'miss');
+      if (game.winnerId) burstAtEl(gridRef.current, { count: 18, shape: 'spark' });
+    }
+    prevCount.current = count;
+    prevStatus.current = game.status;
+  }, [game.board, game.status, game.winnerId, selfId]);
 
   return (
     <div className="fw-game-wrap">
@@ -225,10 +368,10 @@ export function ConnectFourBoard({ game, selfId, members, onAction }) {
           <button key={col} type="button" disabled={!isMyTurn} onClick={() => onAction({ col, actionId: `c4-${col}-${Date.now()}` })}>↓</button>
         ))}
       </div>
-      <div className="fw-c4-grid">
+      <div className="fw-c4-grid" ref={gridRef}>
         {game.board.map((row, rIdx) => row.map((cell, cIdx) => (
           <div key={`${rIdx}-${cIdx}`} className="fw-c4-slot">
-            <span className={`fw-c4-disc ${cell === 'R' ? 'red' : cell === 'Y' ? 'yellow' : ''}`} />
+            {cell ? <span className={`fw-c4-disc ${cell === 'R' ? 'red' : 'yellow'}`} /> : null}
           </div>
         )))}
       </div>
@@ -240,6 +383,19 @@ export function CheckersBoard({ game, selfId, members, onAction }) {
   const [selected, setSelected] = useState(null);
   const myColor = game.players?.r === selfId ? 'r' : game.players?.b === selfId ? 'b' : null;
   const isMyTurn = game.status === 'playing' && myColor === game.turn;
+  const gridRef = useRef(null);
+  const prevCount = useRef((game.board || []).flat().filter(Boolean).length);
+
+  useEffect(() => {
+    const count = (game.board || []).flat().filter(Boolean).length;
+    if (count < prevCount.current) {
+      sfx('capture');
+      shakeEl(gridRef.current, 'sm');
+    } else if (count > prevCount.current) {
+      sfx('move');
+    }
+    prevCount.current = count;
+  }, [game.board]);
 
   const handleCell = (r, c) => {
     if (!isMyTurn) return;
@@ -256,6 +412,7 @@ export function CheckersBoard({ game, selfId, members, onAction }) {
       }
     }
     if (piece && piece.color === myColor) {
+      sfx('tap');
       setSelected({ r, c });
     }
   };
@@ -271,7 +428,7 @@ export function CheckersBoard({ game, selfId, members, onAction }) {
         </span>
         <span>⚫ {resolveName(members, game.players?.b)}</span>
       </div>
-      <div className="fw-chess-grid">
+      <div className="fw-chess-grid" ref={gridRef}>
         {game.board.map((row, r) => row.map((cell, c) => {
           const isDark = (r + c) % 2 === 1;
           const isSel = selected?.r === r && selected?.c === c;
@@ -295,8 +452,26 @@ export function CheckersBoard({ game, selfId, members, onAction }) {
   );
 }
 
+const MEMORY_SYMS = ['🍎', '🚀', '🎧', '🌈', '⚽', '🍩', '🎲', '🌵', '🐙', '🔥'];
+
 export function MemoryCardBoard({ game, selfId, members, onAction }) {
   const isMyTurn = game.status === 'playing' && game.turnUserId === selfId;
+  const gridRef = useRef(null);
+  const prevMatched = useRef(new Set());
+
+  useEffect(() => {
+    const nowMatched = new Set((game.cards || []).filter((c) => c.matched).map((c) => c.index));
+    for (const idx of nowMatched) {
+      if (!prevMatched.current.has(idx)) {
+        // Newly matched this render — find element and celebrate.
+        const el = gridRef.current?.querySelector(`[data-card="${idx}"]`);
+        sfx('match');
+        burstAtEl(el, { count: 14, colors: ['#34d399', '#a7f3d0', '#38bdf8', '#fbbf24'] });
+        popEl(el);
+      }
+    }
+    prevMatched.current = nowMatched;
+  }, [game.cards]);
 
   useEffect(() => {
     if (!game.pendingHide || !isMyTurn) return undefined;
@@ -315,18 +490,24 @@ export function MemoryCardBoard({ game, selfId, members, onAction }) {
           </span>
         ))}
       </div>
-      <div className="fw-memory-grid">
-        {game.cards.map((card) => {
+      <div className="fw-memory-grid" ref={gridRef}>
+        {game.cards.map((card, idx) => {
           const revealed = card.matched || card.symbol !== null;
+          const sym = card.symbol != null ? (MEMORY_SYMS[Number(card.symbol) % MEMORY_SYMS.length] || '❔') : '?';
           return (
             <button
               key={card.index}
               type="button"
+              data-card={card.index}
               className={`fw-memory-card ${revealed ? 'flipped' : ''} ${card.matched ? 'matched' : ''}`}
               disabled={!isMyTurn || revealed || game.pendingHide}
-              onClick={() => onAction({ index: card.index, actionId: `mem-${card.index}-${Date.now()}` })}
+              onClick={() => {
+                sfx('flip');
+                onAction({ index: card.index, actionId: `mem-${card.index}-${Date.now()}` });
+              }}
             >
-              {revealed ? card.symbol : '?'}
+              <span className="fw-memory-face back">✦</span>
+              <span className="fw-memory-face front">{sym}</span>
             </button>
           );
         })}
@@ -338,19 +519,45 @@ export function MemoryCardBoard({ game, selfId, members, onAction }) {
 export function ReactionGameBoard({ game, selfId, members, onAction }) {
   const myTime = game.times?.[selfId];
   const isGo = Boolean(game.isGo) || Date.now() >= (game.goAt || Infinity);
+  const padRef = useRef(null);
+  const wasGo = useRef(false);
+  const prevStatus = useRef(game.status);
+
+  useEffect(() => {
+    if (isGo && !wasGo.current && game.status === 'playing' && myTime == null) sfx('go');
+    wasGo.current = isGo;
+  }, [isGo, game.status, myTime]);
+
+  useEffect(() => {
+    if (prevStatus.current !== 'finished' && game.status === 'finished') {
+      sfx(game.winnerId === selfId ? 'win' : 'lose');
+      if (game.winnerId === selfId) burstAtEl(padRef.current, { count: 20, shape: 'spark' });
+    }
+    prevStatus.current = game.status;
+  }, [game.status, game.winnerId, selfId]);
 
   return (
     <div className="fw-game-wrap">
       <button
+        ref={padRef}
         type="button"
         className={`fw-reaction-pad ${isGo ? 'is-go' : 'is-wait'} ${myTime != null ? 'is-done' : ''}`}
         disabled={myTime != null || game.status !== 'playing'}
-        onClick={() => onAction({ kind: 'click', actionId: `rx-${Date.now()}` })}
+        onClick={(e) => {
+          if (isGo) {
+            burstAtEl(e.currentTarget, { count: 10, colors: ['#4ade80', '#a7f3d0'] });
+            sfx('coin');
+          } else {
+            sfx('miss');
+            shakeEl(e.currentTarget, 'lg');
+          }
+          onAction({ kind: 'click', actionId: `rx-${Date.now()}` });
+        }}
       >
         {myTime === 'early'
           ? 'Bấm hơi sớm rồi! 😅'
           : typeof myTime === 'number'
-            ? `${myTime} ms`
+            ? <span className="fw-reaction-ms">{myTime} ms</span>
             : isGo
               ? 'BẤM NGAY! ⚡'
               : 'CHỜ MÀU XANH…'}
@@ -377,9 +584,31 @@ export function ParkourRaceBoard({ game, selfId, members, onAction }) {
   const isRunning = game.status === 'playing' && me && !me.fallen && !me.finishedAt;
   const canJump = currentStage && ['platform', 'gap', 'moving'].includes(currentStage.kind);
   const canMove = currentStage && ['run', 'checkpoint', 'start'].includes(currentStage.kind);
+  const wrapRef = useRef(null);
+  const prevStage = useRef(me?.stage ?? 0);
+  const prevFallen = useRef(false);
+  const prevStatus = useRef(game.status);
+
+  useEffect(() => {
+    const s = me?.stage ?? 0;
+    if (s > prevStage.current) {
+      if (stages[s]?.kind === 'checkpoint' || stages[s - 1]?.kind === 'checkpoint') sfx('checkpoint');
+      else sfx('tick');
+    }
+    prevStage.current = s;
+    if (me?.fallen && prevFallen.current !== true) sfx('fall');
+    prevFallen.current = Boolean(me?.fallen);
+    if (prevStatus.current !== 'finished' && game.status === 'finished') {
+      sfx(game.winnerId === selfId ? 'win' : 'lose');
+      if (game.winnerId === selfId) burstAtEl(wrapRef.current, { count: 18, shape: 'spark' });
+    }
+    prevStatus.current = game.status;
+  }, [me?.stage, me?.fallen, game.status, game.winnerId, selfId, stages]);
+
+  const totalStages = Math.max(stages.length, 1);
 
   return (
-    <div className="fw-game-wrap">
+    <div className="fw-game-wrap" ref={wrapRef}>
       <div className="fw-game-status-bar">
         <span>
           {game.status === 'finished'
@@ -391,24 +620,24 @@ export function ParkourRaceBoard({ game, selfId, members, onAction }) {
       </div>
       <div className="fw-parkour-track">
         {stages.map((stage, idx) => (
-          <div key={idx} className={`fw-parkour-stage ${stage.kind} ${me && me.stage >= idx ? 'passed' : ''} ${me?.stage === idx ? 'current' : ''}`}>
+          <div key={idx} className={`fw-parkour-stage ${stage.kind} ${me && me.stage > idx ? 'passed' : ''} ${me?.stage === idx ? 'current' : ''}`}>
             <span className="fw-parkour-stage-label">{stage.label}</span>
           </div>
         ))}
       </div>
       <div className="fw-parkour-actions">
         {canMove && (
-          <button type="button" className="fw-btn-ghost" onClick={() => onAction({ kind: 'move', actionId: `m-${Date.now()}` })}>
+          <button type="button" className="fw-btn-ghost" onClick={() => { sfx('tick'); onAction({ kind: 'move', actionId: `m-${Date.now()}` }); }}>
             🏃 Chạy tới
           </button>
         )}
         {canJump && (
-          <button type="button" className="fw-btn-primary" onClick={() => onAction({ kind: 'jump', actionId: `j-${Date.now()}` })}>
+          <button type="button" className="fw-btn-primary" onClick={() => { sfx('jump'); onAction({ kind: 'jump', actionId: `j-${Date.now()}` }); }}>
             🦘 Nhảy!
           </button>
         )}
         {isRunning && (
-          <button type="button" className="fw-btn-danger sm" onClick={() => onAction({ kind: 'fall', actionId: `f-${Date.now()}` })}>
+          <button type="button" className="fw-btn-danger sm" onClick={() => { sfx('fall'); onAction({ kind: 'fall', actionId: `f-${Date.now()}` }); }}>
             Rơi (bỏ lượt này)
           </button>
         )}
@@ -417,10 +646,16 @@ export function ParkourRaceBoard({ game, selfId, members, onAction }) {
       <div className="fw-parkour-players">
         {game.playerIds.map((uid) => {
           const p = game.players?.[uid];
-          const time = p?.finishedAt ? `${((p.finishedAt - game.startedAt) / 1000).toFixed(1)}s` : p?.fallen ? 'Rơi' : `${p?.stage || 0}/${stages.length}`;
+          const stage = Math.min(p?.stage || 0, totalStages);
+          const pct = Math.round((stage / totalStages) * 100);
+          const time = p?.finishedAt ? `${((p.finishedAt - game.startedAt) / 1000).toFixed(1)}s` : p?.fallen ? 'Rơi' : `${stage}/${totalStages}`;
           return (
-            <div key={uid} className={`fw-reaction-row ${game.winnerId === uid ? 'winner' : ''}`}>
+            <div key={uid} className={`fw-reaction-row fw-parkour-runner-row ${game.winnerId === uid ? 'winner' : ''}`}>
               <span>{resolveName(members, uid)}{uid === selfId ? ' (bạn)' : ''}</span>
+              <div className="fw-parkour-mini-track">
+                <span className="fw-parkour-mini-fill" style={{ width: `${pct}%` }} />
+                <span className="fw-parkour-mini-runner" style={{ left: `${pct}%` }}>{p?.fallen ? '💫' : '🏃'}</span>
+              </div>
               <strong>{time}</strong>
             </div>
           );
@@ -433,6 +668,22 @@ export function ParkourRaceBoard({ game, selfId, members, onAction }) {
 export function TreasureHuntBoard({ game, selfId, members, onAction }) {
   const myScore = game.scores?.[selfId] || 0;
   const remaining = game.items.filter((i) => !i.collectedBy);
+  const gridRef = useRef(null);
+  const prevMine = useRef(myScore);
+  const prevStatus = useRef(game.status);
+
+  useEffect(() => {
+    if (myScore > prevMine.current) {
+      sfx('coin');
+      shakeEl(gridRef.current, 'sm');
+    }
+    prevMine.current = myScore;
+    if (prevStatus.current !== 'finished' && game.status === 'finished') {
+      sfx(game.winnerId === selfId ? 'win' : 'lose');
+      if (game.winnerId === selfId) burstAtEl(gridRef.current, { count: 20, shape: 'spark', colors: ['#fbbf24', '#fde047', '#f59e0b'] });
+    }
+    prevStatus.current = game.status;
+  }, [myScore, game.status, game.winnerId, selfId]);
 
   return (
     <div className="fw-game-wrap">
@@ -444,16 +695,19 @@ export function TreasureHuntBoard({ game, selfId, members, onAction }) {
             : `Còn ${remaining.length} vật phẩm`}
         </span>
       </div>
-      <div className="fw-treasure-grid">
+      <div className="fw-treasure-grid" ref={gridRef}>
         {game.items.map((item) => (
           <button
             key={item.id}
             type="button"
             className={`fw-treasure-item ${item.collectedBy ? 'collected' : ''}`}
             disabled={Boolean(item.collectedBy) || game.status !== 'playing'}
-            onClick={() => onAction({ itemId: item.id, actionId: `t-${item.id}-${Date.now()}` })}
+            onClick={(e) => {
+              burstAtEl(e.currentTarget, { count: 10, colors: ['#fbbf24', '#fde047'], shape: 'spark' });
+              onAction({ itemId: item.id, actionId: `t-${item.id}-${Date.now()}` });
+            }}
           >
-            {item.collectedBy ? '✨' : '🎁'}
+            {item.collectedBy ? '✨' : <span className="fw-treasure-gem">🎁</span>}
           </button>
         ))}
       </div>

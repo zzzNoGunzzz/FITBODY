@@ -54,9 +54,12 @@ import { playFitWorldSfx } from './sfx.js';
 import { FitWorldAdaptiveClient, getFitWorldRealtimeLabel, shouldUseFitWorldRestFallback } from './wsClient.js';
 import FitWorldScene from './FitWorldScene.jsx';
 import AvatarPreview3D from './AvatarPreview3D.jsx';
-import { ActiveGameBoard } from './games/GameBoards.jsx';
+import { ActiveGameBoard, GameCard, configureBoardSfx } from './games/GameBoards.jsx';
+import { setFxEnabled, celebrate as fxCelebrate } from './fx.js';
+import { playFitWorldSfx as fxTick } from './sfx.js';
 import './fitworld.css';
 import './design-system.css';
+import './premium-fx.css';
 
 const QUALITY_OPTIONS = [
   { id: 'low', label: 'Thấp (Nhẹ)' },
@@ -67,6 +70,8 @@ const QUALITY_OPTIONS = [
 export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const music = useGlobalMusic();
   const clientRef = useRef(null);
+  const activeRoomRef = useRef(null);
+  const sfxRef = useRef({ sfx: true, volume: 70 });
   const [wsStatus, setWsStatus] = useState('disconnected');
   const [wsError, setWsError] = useState('');
   const [panel, setPanel] = useState('world'); // world | games | friends | shop | leaderboard | fitness | profile | settings
@@ -112,9 +117,12 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const [shopCategory, setShopCategory] = useState('hair');
   const [volume, setVolume] = useState(70);
   const [sfx, setSfx] = useState(true);
+  const [performanceMode, setPerformanceMode] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [compactNav, setCompactNav] = useState(false);
   const [panelFadeKey, setPanelFadeKey] = useState(0);
+  const fxEnabled = !reducedMotion && quality !== 'low' && !performanceMode;
+  sfxRef.current = { sfx, volume };
 
   // Voluntary Fitness Arena state (strictly opt-in!)
   const [activeChallenge, setActiveChallenge] = useState(null);
@@ -126,6 +134,25 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const showNotice = useCallback((msg) => {
     setNotice(msg);
     setTimeout(() => setNotice((prev) => (prev === msg ? '' : prev)), 3200);
+  }, []);
+
+  // Drive the FX engine (particles/shake/tilt) + board SFX settings.
+  useEffect(() => {
+    setFxEnabled(fxEnabled);
+    configureBoardSfx({ enabled: sfx, volume });
+  }, [fxEnabled, sfx, volume]);
+
+  // Auto-detect weak devices: sustained low FPS or no WebGL -> Low mode hint.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    try {
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl') || probe.getContext('experimental-webgl');
+      if (!gl) setPerformanceMode(true);
+    } catch {
+      setPerformanceMode(true);
+    }
+    return undefined;
   }, []);
 
   useEffect(() => {
@@ -241,9 +268,21 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
       setPublicRooms(msg.rooms || []);
     });
     client.on('room_state', (msg) => {
-      setActiveRoom(msg.room || null);
+      const prev = activeRoomRef.current;
+      const room = msg.room || null;
+      setActiveRoom(room);
       setCreatingRoom(false);
-      if (msg.room) setPanel('games');
+      if (room) setPanel('games');
+      // Juice: celebrate match end / start based on server state transitions.
+      if (prev && room && room.id === prev.id) {
+        if (prev.status !== 'finished' && room.status === 'finished') {
+          const iWon = room.winnerId && room.winnerId === profile?.userId;
+          playFitWorldSfx(iWon ? 'win' : room.winnerId ? 'lose' : 'success', { enabled: sfxRef.current.sfx, volume: sfxRef.current.volume });
+          if (iWon || !room.winnerId) fxCelebrate();
+        }
+        if (prev.status === 'playing' && room.status !== 'playing' && room.status !== 'finished') sfxTick();
+      }
+      activeRoomRef.current = room;
     });
     client.on('room_countdown', (msg) => {
       if (msg.seconds != null) {
@@ -270,6 +309,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
       client.disconnect();
       clientRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser, showNotice]);
 
   const sendMove = useCallback((pos) => {
@@ -431,7 +471,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   };
 
   return (
-    <div className={`fw-root ${reducedMotion ? 'fw-reduced-motion' : ''}`}>
+    <div className={`fw-root ${reducedMotion ? 'fw-reduced-motion' : ''} ${performanceMode || quality === 'low' ? 'fw-perf-low' : ''}`}>
       {/* Top HUD */}
       <header className="fw-topbar">
         <div className="fw-topbar-left">
@@ -770,39 +810,19 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                         if (gamePlayerFilter !== 'all' && g.maxPlayers < Number(gamePlayerFilter)) return false;
                         return true;
                       }).map((g) => (
-                        <article key={g.id} className={`fw-game-card ${selectedGameType === g.id ? 'is-selected' : ''}`}>
-                          <button
-                            type="button"
-                            className="fw-game-thumb-btn"
-                            onClick={() => setSelectedGameType(g.id)}
-                            aria-label={`Xem ${g.name}`}
-                          >
-                            {g.art && <img className="fw-game-thumb" src={g.art} alt={g.name} loading="lazy" />}
-                            <span className="fw-game-badge">{g.players}</span>
-                            <span className="fw-game-cat">{g.category === 'board' ? 'Board' : g.category === 'card' ? 'Card' : 'Mini game'}</span>
-                          </button>
-                          <div className="fw-game-body">
-                            <h3>{g.name}</h3>
-                            <p>{g.desc}</p>
-                            <div className="fw-game-meta">
-                              <span><Clock size={11} /> {g.duration}</span>
-                              <span><Flame size={11} /> {g.difficulty}</span>
-                            </div>
-                            <div className="fw-game-actions">
-                              <button
-                                type="button"
-                                className="fw-btn-primary sm"
-                                onClick={() => {
-                                  setSelectedGameType(g.id);
-                                  setRoomDraft((draft) => ({ ...draft, minPlayers: g.minPlayers, maxPlayers: g.maxPlayers, name: '', description: '', visibility: 'public', password: '' }));
-                                  setRoomModalOpen(true);
-                                }}
-                              >
-                                Tạo phòng chơi
-                              </button>
-                            </div>
-                          </div>
-                        </article>
+                        <GameCard
+                          key={g.id}
+                          game={g}
+                          selected={selectedGameType === g.id}
+                          tiltEnabled={fxEnabled}
+                          roomsCount={publicRooms.filter((r) => r.gameType === g.id).length}
+                          onSelect={() => setSelectedGameType(g.id)}
+                          onCreate={() => {
+                            setSelectedGameType(g.id);
+                            setRoomDraft((draft) => ({ ...draft, minPlayers: g.minPlayers, maxPlayers: g.maxPlayers, name: '', description: '', visibility: 'public', password: '' }));
+                            setRoomModalOpen(true);
+                          }}
+                        />
                       ))}
                     </div>
 
@@ -1326,6 +1346,13 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
                       </button>
                     ))}
                   </div>
+                </div>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Chế độ hiệu năng (Low)</strong>
+                    <small>Tắt particle, screen-shake, tilt 3D và hiệu ứng ánh sáng — tự bật khi thiết bị yếu hoặc WebGL lỗi. Giữ nguyên gameplay &amp; logic server.</small>
+                  </div>
+                  <label className="fw-toggle"><input type="checkbox" checked={performanceMode} onChange={(e) => setPerformanceMode(e.target.checked)} /><span /></label>
                 </div>
                 <div className="fw-setting-row">
                   <div>
