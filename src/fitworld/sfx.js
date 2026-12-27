@@ -8,7 +8,7 @@ function getCtx() {
   if (typeof window === 'undefined') return null;
   try {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state === 'suspended') ctx.resume().catch(() => { });
     return ctx;
   } catch {
     return null;

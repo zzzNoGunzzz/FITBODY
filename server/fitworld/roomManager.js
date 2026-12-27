@@ -4,7 +4,14 @@
 
 import { randomUUID } from 'node:crypto';
 import { GAME_DEFINITIONS, VALID_ROOM_VISIBILITY, computeMatchPoints } from './constants.js';
-import { applyGameAction, createGameState, deserializeGameForStorage, serializeGameForStorage, serializeGameState } from './gameEngines.js';
+import {
+  applyGameAction,
+  createGameState,
+  deserializeGameForStorage,
+  expireTimedGame,
+  serializeGameForStorage,
+  serializeGameState,
+} from './gameEngines.js';
 
 function shortRoomCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -65,6 +72,29 @@ export class RoomManager {
     this.userToRoom = new Map();
     this.onMatchFinished = onMatchFinished;
     this.onRoomChanged = onRoomChanged;
+    this.gameTimeouts = new Map();
+  }
+
+  #clearGameTimeout(roomId) {
+    const timer = this.gameTimeouts.get(roomId);
+    if (timer) clearTimeout(timer);
+    this.gameTimeouts.delete(roomId);
+  }
+
+  #scheduleGameTimeout(room) {
+    this.#clearGameTimeout(room.id);
+    const deadlineAt = room.game?.deadlineAt;
+    if (room.status !== 'playing' || !Number.isFinite(deadlineAt)) return;
+    const timer = setTimeout(() => {
+      this.gameTimeouts.delete(room.id);
+      const current = this.rooms.get(room.id);
+      if (!current || current.status !== 'playing' || !expireTimedGame(current.game)) return;
+      current.status = 'finished';
+      this.#finishMatch(current);
+      this.onRoomChanged?.(current);
+    }, Math.max(0, deadlineAt - Date.now()) + 1);
+    timer.unref?.();
+    this.gameTimeouts.set(room.id, timer);
   }
 
   hydrateRoom(raw) {
@@ -93,6 +123,7 @@ export class RoomManager {
     if (!room.members.length) return null;
     this.rooms.set(room.id, room);
     for (const member of room.members) this.userToRoom.set(member.userId, room.id);
+    this.#scheduleGameTimeout(room);
     return room;
   }
 
@@ -255,6 +286,7 @@ export class RoomManager {
       room.rematchVotes.clear();
       room.game = null;
       room.status = 'waiting';
+      this.#clearGameTimeout(room.id);
     }
     return { ok: true, rematchStarted: allVoted, room: this.serializeRoom(room) };
   }
@@ -293,6 +325,7 @@ export class RoomManager {
 
     if (room.members.length === 0) {
       this.rooms.delete(roomId);
+      this.#clearGameTimeout(roomId);
       return { roomId, closed: true, room: null, previousGame: null };
     }
 
@@ -308,6 +341,7 @@ export class RoomManager {
       room.pendingDisconnects.delete(userId);
       applyGameAction(room.game, userId, { kind: 'resign' });
       room.status = 'finished';
+      this.#clearGameTimeout(room.id);
       this.#finishMatch(room);
     }
     if (room.members.length === 0) {
@@ -325,6 +359,7 @@ export class RoomManager {
     if (room.status === 'playing') return { ok: false, error: 'Không thể đổi trò khi đang đấu.' };
     const def = GAME_DEFINITIONS[gameType];
     if (!def) return { ok: false, error: 'Trò chơi không hợp lệ.' };
+    this.#clearGameTimeout(room.id);
     room.gameType = def.id;
     room.config = normalizeRoomConfig(def, {}, {});
     room.maxPlayers = room.config.maxPlayers;
@@ -369,6 +404,7 @@ export class RoomManager {
     room.status = 'playing';
     room.rematchVotes.clear();
     room.matchPoints = {};
+    this.#scheduleGameTimeout(room);
     return { ok: true, room: this.serializeRoom(room) };
   }
 
@@ -387,6 +423,7 @@ export class RoomManager {
     if (actionId) member.lastActionId = actionId;
     if (result.finished || room.game.status === 'finished') {
       room.status = 'finished';
+      this.#clearGameTimeout(room.id);
       this.#finishMatch(room);
     }
     return { ok: true, finished: room.status === 'finished', room: this.serializeRoom(room) };

@@ -603,25 +603,82 @@ export function createParkourGame(playerIds, config = {}) {
   };
 }
 
+function finishParkourIfEveryoneDone(state, now) {
+  const allDone = Object.values(state.players).every((player) => player.finishedAt || player.fallen);
+  if (!allDone) return false;
+  state.status = 'finished';
+  state.endedAt = now;
+  if (!state.winnerId) state.outcome = 'draw';
+  return true;
+}
+
+function finishParkourOnTimeout(state, now) {
+  const players = Object.entries(state.players);
+  const finishers = players
+    .filter(([, player]) => player.finishedAt)
+    .sort(([, a], [, b]) => a.finishedAt - b.finishedAt);
+  if (finishers.length) {
+    state.winnerId = finishers[0][0];
+    state.outcome = 'timeout';
+  } else {
+    const bestProgress = Math.max(...players.map(([, player]) => player.progress));
+    const leaders = players.filter(([, player]) => player.progress === bestProgress);
+    state.winnerId = leaders.length === 1 ? leaders[0][0] : null;
+    state.outcome = state.winnerId ? 'timeout' : 'draw';
+  }
+  state.status = 'finished';
+  state.endedAt = now;
+}
+
+function finishTreasureOnTimeout(state, now) {
+  const scores = Object.entries(state.scores).sort((a, b) => b[1] - a[1]);
+  state.winnerId = scores[0]?.[1] === scores[1]?.[1] ? null : scores[0]?.[0] || null;
+  state.outcome = state.winnerId ? 'timeout' : 'draw';
+  state.status = 'finished';
+  state.endedAt = now;
+}
+
+export function expireTimedGame(state, now = Date.now()) {
+  if (state?.status !== 'playing' || !Number.isFinite(state.deadlineAt) || now < state.deadlineAt) {
+    return false;
+  }
+  if (state.type === 'parkour-race') {
+    finishParkourOnTimeout(state, now);
+    return true;
+  }
+  if (state.type === 'treasure-hunt') {
+    finishTreasureOnTimeout(state, now);
+    return true;
+  }
+  return false;
+}
+
 export function applyParkourMove(state, userId, action) {
   if (state.status !== 'playing') return { ok: false, error: 'Trận đấu đã kết thúc.' };
   const p = state.players[userId];
   if (!p) return { ok: false, error: 'Bạn không thuộc trận đấu này.' };
+  if (p.finishedAt || p.fallen) return { ok: false, error: 'Bạn đã kết thúc lượt đua.' };
+  const now = Date.now();
+  if (expireTimedGame(state, now)) return { ok: true, finished: true, expired: true };
   if (action.kind === 'resign') {
     p.fallen = true;
-    // Not eligible for winner; leave others racing.
-    return { ok: true, finished: false };
+    return { ok: true, finished: finishParkourIfEveryoneDone(state, now) };
   }
-
-  const now = Date.now();
-  // Rate limit: minimum 300ms between steps to avoid spam.
-  if (now - p.lastStepAt < 300) return { ok: false, error: 'Đợi một chút!' };
-  p.lastStepAt = now;
 
   const current = state.stages[p.stage];
   if (!current) return { ok: false, error: 'Bạn đã đến đích.' };
 
-  if (action.kind === 'jump' && current.kind === 'platform' || current.kind === 'gap' || current.kind === 'moving') {
+  const canJump = action.kind === 'jump' && ['platform', 'gap', 'moving'].includes(current.kind);
+  const canMove = action.kind === 'move' && ['run', 'checkpoint', 'start'].includes(current.kind);
+  if (!canJump && !canMove && action.kind !== 'fall') {
+    return { ok: false, error: 'Hành động không hợp lệ.' };
+  }
+
+  // Rate limit: minimum 300ms between valid steps to avoid spam.
+  if (now - p.lastStepAt < 300) return { ok: false, error: 'Đợi một chút!' };
+  p.lastStepAt = now;
+
+  if (canJump) {
     // Successful jump to next stage.
     p.stage += 1;
     p.progress = p.stage;
@@ -634,16 +691,12 @@ export function applyParkourMove(state, userId, action) {
         state.outcome = 'win';
       }
       // All players finished or fell -> game over
-      const allDone = Object.values(state.players).every((pl) => pl.finishedAt || pl.fallen);
-      if (allDone) {
-        state.status = 'finished';
-        state.endedAt = now;
-      }
+      finishParkourIfEveryoneDone(state, now);
     }
     return { ok: true, finished: state.status === 'finished' };
   }
 
-  if (action.kind === 'move' && (current.kind === 'run' || current.kind === 'checkpoint' || current.kind === 'start')) {
+  if (canMove) {
     p.stage += 1;
     p.progress = p.stage;
     return { ok: true, finished: false };
@@ -651,7 +704,7 @@ export function applyParkourMove(state, userId, action) {
 
   if (action.kind === 'fall') {
     p.fallen = true;
-    return { ok: true, finished: false };
+    return { ok: true, finished: finishParkourIfEveryoneDone(state, now) };
   }
 
   return { ok: false, error: 'Hành động không hợp lệ.' };
@@ -709,6 +762,7 @@ export function createTreasureHuntGame(playerIds, config = {}) {
 export function applyTreasureMove(state, userId, action) {
   if (state.status !== 'playing') return { ok: false, error: 'Trận đấu đã kết thúc.' };
   if (!state.playerIds.includes(userId)) return { ok: false, error: 'Bạn không thuộc trận đấu này.' };
+  if (expireTimedGame(state)) return { ok: true, finished: true, expired: true };
   if (action.kind === 'resign') {
     state.scores[userId] = 0;
     // Check if all others finished

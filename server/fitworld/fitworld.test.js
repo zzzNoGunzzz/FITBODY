@@ -5,7 +5,12 @@ import WebSocket from 'ws';
 import { InstanceManager } from './instanceManager.js';
 import { RoomManager } from './roomManager.js';
 import { attachFitWorldRealtime } from './realtimeServer.js';
-import { applyGameAction, createGameState, serializeGameState } from './gameEngines.js';
+import {
+  applyGameAction,
+  createGameState,
+  expireTimedGame,
+  serializeGameState,
+} from './gameEngines.js';
 import { moderateChatMessage } from './constants.js';
 
 function waitForMessage(ws, predicate, timeoutMs = 3000) {
@@ -212,6 +217,75 @@ test('Parkour Race enforces stage order, rate limits and server-side timing', ()
   assert.ok(ser.players.a);
 });
 
+test('Parkour Race rejects the wrong action for a stage', () => {
+  const state = createGameState('parkour-race', ['a', 'b'], { timeLimitSec: 60 });
+  state.players.a.stage = 3;
+  state.players.a.progress = 3;
+  state.players.a.lastStepAt = 0;
+
+  const invalid = applyGameAction(state, 'a', { kind: 'move' });
+  assert.equal(invalid.ok, false);
+  assert.equal(state.players.a.stage, 3);
+
+  const valid = applyGameAction(state, 'a', { kind: 'jump' });
+  assert.equal(valid.ok, true);
+  assert.equal(state.players.a.stage, 4);
+});
+
+test('Parkour Race finishes as a draw when every racer is eliminated', () => {
+  const state = createGameState('parkour-race', ['a', 'b'], { timeLimitSec: 60 });
+  state.players.a.lastStepAt = 0;
+  assert.equal(applyGameAction(state, 'a', { kind: 'fall' }).finished, false);
+  const lastFall = applyGameAction(state, 'b', { kind: 'resign' });
+
+  assert.equal(lastFall.finished, true);
+  assert.equal(state.status, 'finished');
+  assert.equal(state.winnerId, null);
+  assert.equal(state.outcome, 'draw');
+  assert.ok(state.endedAt);
+});
+
+test('Parkour Race resolves its server deadline using authoritative progress', () => {
+  const state = createGameState('parkour-race', ['a', 'b'], { timeLimitSec: 60 });
+  state.players.a.stage = 3;
+  state.players.a.progress = 3;
+  state.players.b.stage = 5;
+  state.players.b.progress = 5;
+  state.deadlineAt = Date.now() - 1;
+
+  const expired = applyGameAction(state, 'a', { kind: 'move' });
+  assert.equal(expired.ok, true);
+  assert.equal(expired.expired, true);
+  assert.equal(expired.finished, true);
+  assert.equal(state.winnerId, 'b');
+  assert.equal(state.outcome, 'timeout');
+});
+
+test('RoomManager completes timed parkour matches and clears the deadline timer', () => {
+  const rm = new RoomManager();
+  const host = { userId: 'host', displayName: 'Host', avatar: {} };
+  const guest = { userId: 'guest', displayName: 'Guest', avatar: {} };
+  const room = rm.createRoom({ hostUser: host, gameType: 'parkour-race' });
+  rm.joinRoom(room.id, guest);
+  rm.setReady('guest', true);
+  const started = rm.startMatch('host');
+  assert.equal(started.ok, true);
+  assert.equal(rm.gameTimeouts.has(room.id), true);
+
+  const liveRoom = rm.getRoomOf('host');
+  liveRoom.game.players.host.progress = 2;
+  liveRoom.game.players.guest.progress = 4;
+  liveRoom.game.deadlineAt = Date.now() - 1;
+  const expired = rm.submitAction('host', { kind: 'move' });
+
+  assert.equal(expired.finished, true);
+  assert.equal(expired.room.status, 'finished');
+  assert.equal(expired.room.game.winnerId, 'guest');
+  assert.equal(rm.gameTimeouts.has(room.id), false);
+  rm.leaveRoom('host');
+  rm.leaveRoom('guest');
+});
+
 test('Treasure Hunt validates item collection and declares winner at target', () => {
   const state = createGameState('treasure-hunt', ['a', 'b'], { targetCount: 3, timeLimitSec: 120 });
   // Collect items for player a
@@ -231,6 +305,18 @@ test('Treasure Hunt validates item collection and declares winner at target', ()
   assert.ok(ser.items.length >= 3);
 });
 
+test('Treasure Hunt resolves a timed match from server-side scores', () => {
+  const state = createGameState('treasure-hunt', ['a', 'b'], { targetCount: 3, timeLimitSec: 120 });
+  state.scores.a = 2;
+  state.scores.b = 1;
+  state.deadlineAt = Date.now() - 1;
+
+  assert.equal(expireTimedGame(state), true);
+  assert.equal(state.status, 'finished');
+  assert.equal(state.winnerId, 'a');
+  assert.equal(state.outcome, 'timeout');
+});
+
 test('Parkour Race rate-limits spam actions', () => {
   const state = createGameState('parkour-race', ['a'], { timeLimitSec: 60 });
   state.players.a.lastStepAt = 0;
@@ -247,7 +333,7 @@ test('Parkour Race rate-limits spam actions', () => {
 // 5. Real 2-client WebSocket Multiplayer Integration Test
 // ---------------------------------------------------------------------------
 
-test('Real WebSocket server rejects unauth, syncs 2 clients, rooms, and chess moves', async () => {
+test('Real WebSocket server syncs two clients across chess, tic-tac-toe, and Connect Four', async () => {
   const server = http.createServer();
   const users = {
     'tok-a': { userId: 'user-a', displayName: 'An', avatar: {}, xp: 10, level: 1 },
@@ -319,6 +405,44 @@ test('Real WebSocket server rejects unauth, syncs 2 clients, rooms, and chess mo
   wsA.send(JSON.stringify({ type: 'game_action', action: { from: 'e2', to: 'e4' } }));
   const afterChess = await movedChessP;
   assert.equal(afterChess.room.game.history[0].san, 'e4');
+
+  const chessFinishedP = waitForMessage(wsB, (m) => m.type === 'room_state' && m.room?.status === 'finished');
+  wsA.send(JSON.stringify({ type: 'game_action', action: { kind: 'resign' } }));
+  await chessFinishedP;
+
+  const changeGameAndStart = async (gameType) => {
+    const changed = waitForMessage(wsB, (m) => (
+      m.type === 'room_state' && m.room?.gameType === gameType && m.room.status === 'waiting'
+    ));
+    wsA.send(JSON.stringify({ type: 'set_room_game', gameType }));
+    await changed;
+
+    const startedGame = waitForMessage(wsB, (m) => (
+      m.type === 'room_state' && m.room?.status === 'playing' && m.room.game?.type === gameType
+    ));
+    wsA.send(JSON.stringify({ type: 'start_match' }));
+    await startedGame;
+  };
+  const sendMove = async (ws, action, predicate) => {
+    const update = waitForMessage(wsB, (m) => m.type === 'room_state' && predicate(m.room));
+    ws.send(JSON.stringify({ type: 'game_action', action }));
+    return update;
+  };
+
+  await changeGameAndStart('tic-tac-toe');
+  await sendMove(wsA, { index: 0 }, (r) => r.game?.board?.[0] === 'X');
+  await sendMove(wsB, { index: 3 }, (r) => r.game?.board?.[3] === 'O');
+  await sendMove(wsA, { index: 1 }, (r) => r.game?.board?.[1] === 'X');
+  await sendMove(wsB, { index: 4 }, (r) => r.game?.board?.[4] === 'O');
+  const tttWin = await sendMove(wsA, { index: 2 }, (r) => r.status === 'finished');
+  assert.equal(tttWin.room.game.winnerId, 'user-a');
+
+  await changeGameAndStart('connect-four');
+  for (const [ws, col] of [[wsA, 0], [wsB, 1], [wsA, 0], [wsB, 1], [wsA, 0], [wsB, 1]]) {
+    await sendMove(ws, { col }, (r) => r.game?.lastDrop?.col === col);
+  }
+  const c4Win = await sendMove(wsA, { col: 0 }, (r) => r.status === 'finished');
+  assert.equal(c4Win.room.game.winnerId, 'user-a');
 
   wsA.close();
   wsB.close();
