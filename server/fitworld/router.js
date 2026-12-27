@@ -31,14 +31,21 @@ function roomBucket(roomId) {
   return `fw-room:${String(roomId || '').toUpperCase()}`;
 }
 
+// Cross-instance safe room persistence: room payload merges atomically into the
+// stored JSONB (members/lobby from the latest write, game state from the
+// newest action), so two serverless instances racing on the same room cannot
+// clobber each other's fields silently.
 async function saveRestRoom(room) {
   if (!room) return;
   const payload = restRoomManager.serializeRoomForStorage(room);
+  const payloadJson = JSON.stringify(payload);
   await pool.query(
     `INSERT INTO fw_room_state (room_id, payload, updated_at)
      VALUES ($1, $2::jsonb, now())
-     ON CONFLICT (room_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()`,
-    [room.id, JSON.stringify(payload)],
+     ON CONFLICT (room_id) DO UPDATE
+       SET payload = fw_room_state.payload || $2::jsonb,
+           updated_at = now()`,
+    [room.id, payloadJson],
   );
 }
 

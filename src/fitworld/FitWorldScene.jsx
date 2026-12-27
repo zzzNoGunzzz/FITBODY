@@ -33,6 +33,73 @@ function buildCuteWorld(scene, quality = 'medium') {
     sun.shadow.camera.bottom = -45;
   }
   scene.add(sun);
+
+  // Day/night cycle palette: client-side cosmetic only (never affects gameplay).
+  // Each keyframe: [skyTop, skyBottom, fog, sunColor, hemiIntensity, sunIntensity, sunAngleRad]
+  const DAY_NIGHT_KEYS = [
+    { t: 0.0, sky: '#8fd3ff', fog: '#dbeafe', sun: '#fff7ed', hemi: 1.2, sunI: 1.25, angle: 1.1 }, // morning
+    { t: 0.35, sky: '#7ecdf7', fog: '#e0f2fe', sun: '#fffbeb', hemi: 1.25, sunI: 1.4, angle: 1.57 }, // noon
+    { t: 0.6, sky: '#fda4af', fog: '#ffe4e6', sun: '#fb923c', hemi: 0.95, sunI: 1.1, angle: 1.9 }, // sunset
+    { t: 0.8, sky: '#312e81', fog: '#3730a3', sun: '#a5b4fc', hemi: 0.5, sunI: 0.5, angle: 2.4 }, // night
+    { t: 1.0, sky: '#8fd3ff', fog: '#dbeafe', sun: '#fff7ed', hemi: 1.2, sunI: 1.25, angle: 1.1 }, // back to morning
+  ];
+  // Full cycle length: 10 minutes real time; starts at late morning so first-time players see daylight.
+  const DAY_CYCLE_MS = 10 * 60 * 1000;
+  const cycleStart = Date.now() - DAY_CYCLE_MS * 0.12;
+
+  // Lantern emissive materials brighten at night (stored for the tick loop).
+  const lanternMats = [];
+  scene.traverse((obj) => {
+    if (obj.isMesh && obj.material?.emissive && obj.geometry?.type === 'SphereGeometry' && obj.position.y > 4) {
+      lanternMats.push(obj.material);
+    }
+  });
+
+  const skyTopColor = new THREE.Color();
+  const fogColor = new THREE.Color();
+  const sunColor = new THREE.Color();
+  const tmpA = new THREE.Color();
+  const tmpB = new THREE.Color();
+
+  function updateDayNight(now) {
+    const phase = ((now - cycleStart) % DAY_CYCLE_MS) / DAY_CYCLE_MS;
+    let from = DAY_NIGHT_KEYS[0];
+    let to = DAY_NIGHT_KEYS[DAY_NIGHT_KEYS.length - 1];
+    for (let i = 0; i < DAY_NIGHT_KEYS.length - 1; i += 1) {
+      if (phase >= DAY_NIGHT_KEYS[i].t && phase <= DAY_NIGHT_KEYS[i + 1].t) {
+        from = DAY_NIGHT_KEYS[i];
+        to = DAY_NIGHT_KEYS[i + 1];
+        break;
+      }
+    }
+    const span = Math.max(0.0001, to.t - from.t);
+    const k = Math.min(1, Math.max(0, (phase - from.t) / span));
+
+    tmpA.set(from.sky); tmpB.set(to.sky);
+    skyTopColor.lerpColors(tmpA, tmpB, k);
+    scene.background = skyTopColor;
+
+    tmpA.set(from.fog); tmpB.set(to.fog);
+    fogColor.lerpColors(tmpA, tmpB, k);
+    if (scene.fog) scene.fog.color.copy(fogColor);
+
+    tmpA.set(from.sun); tmpB.set(to.sun);
+    sunColor.lerpColors(tmpA, tmpB, k);
+    sun.color.copy(sunColor);
+    sun.intensity = from.sunI + (to.sunI - from.sunI) * k;
+    hemi.intensity = from.hemi + (to.hemi - from.hemi) * k;
+
+    const angle = from.angle + (to.angle - from.angle) * k;
+    sun.position.set(Math.cos(angle) * 34, Math.max(6, Math.sin(angle) * 38), 20);
+
+    // Night glow for lanterns & fountain gem.
+    const nightness = Math.max(0, Math.min(1, (phase > 0.55 ? (phase - 0.55) / 0.2 : 0) * (phase < 0.95 ? 1 : (1 - phase) / 0.05)));
+    for (const mat of lanternMats) {
+      mat.emissiveIntensity = 0.35 + nightness * 0.85;
+    }
+    return { nightness, isNight: phase > 0.62 && phase < 0.95 };
+  }
+
   scene.userData = { sun, hemi, quality }; 
 
   // Soft grassy plaza island with layered shoreline.
@@ -285,7 +352,24 @@ function buildCuteWorld(scene, quality = 'medium') {
     clouds.push(cg);
   }
 
-  return { gem, clouds };
+  // Night sky stars: a single Points object, hidden during daytime (cheap: 1 draw call).
+  const starCount = quality === 'low' ? 120 : 300;
+  const starPositions = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i += 1) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.random() * Math.PI * 0.42;
+    const radius = 90;
+    starPositions[i * 3] = Math.cos(theta) * Math.sin(phi) * radius;
+    starPositions[i * 3 + 1] = Math.cos(phi) * radius;
+    starPositions[i * 3 + 2] = Math.sin(theta) * Math.sin(phi) * radius;
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  const starMat = new THREE.PointsMaterial({ color: '#fef9c3', size: 0.5, transparent: true, opacity: 0, depthWrite: false });
+  const stars = new THREE.Points(starGeo, starMat);
+  scene.add(stars);
+
+  return { gem, clouds, updateDayNight, stars, starMat };
 }
 
 /**
@@ -400,7 +484,7 @@ function FitWorldScene({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(58, (container.clientWidth || 800) / Math.max(1, container.clientHeight || 500), 0.1, 160);
-    const { gem, clouds } = buildCuteWorld(scene, quality);
+    const { gem, clouds, updateDayNight, starMat } = buildCuteWorld(scene, quality);
 
     const selfMesh = createCuteAvatar(selfProfileRef.current?.avatar, {
       name: selfProfileRef.current?.displayName || 'Bạn',
@@ -484,8 +568,14 @@ function FitWorldScene({
     let lastTime = performance.now();
     let lastSend = 0;
     let lastNearbyId = '';
+    let lastDayNightAt = 0;
     const avatarMeshes = avatarMeshesRef.current;
     const tmpVec3 = new THREE.Vector3();
+    // Adaptive quality: if FPS drops below 40 for a sustained period, drop pixel ratio
+    // once to keep the world smooth (recovery via quality setting re-init).
+    let frameSamples = 0;
+    let slowFrames = 0;
+    let pixelRatioDropped = false;
 
     const tick = (now) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -611,6 +701,13 @@ function FitWorldScene({
         if (c.position.x > 55) c.position.x = -55;
       });
 
+      // Day/night cycle update — throttled to 2Hz (cosmetic, cheap but avoids per-frame work).
+      if (now - lastDayNightAt > 500) {
+        lastDayNightAt = now;
+        const { nightness } = updateDayNight(now);
+        starMat.opacity = nightness * 0.9;
+      }
+
       // Smooth 3rd-person camera follow with pitch zoom and soft bounds.
       const camDist = cameraDistanceRef.current;
       const camHeight = 5.6 + cameraPitchRef.current * 5.2;
@@ -629,6 +726,20 @@ function FitWorldScene({
       camera.lookAt(lp.x, lp.y + 1.5, lp.z);
 
       renderer.render(scene, camera);
+
+      // Adaptive pixel-ratio reduction when FPS is persistently low.
+      frameSamples += 1;
+      if (dt > 0.028) slowFrames += 1;
+      if (frameSamples >= 120) {
+        const slowRatio = slowFrames / frameSamples;
+        if (!pixelRatioDropped && slowRatio > 0.5 && renderer.getPixelRatio() > 1) {
+          renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() - 0.5));
+          pixelRatioDropped = true;
+        }
+        frameSamples = 0;
+        slowFrames = 0;
+      }
+
       raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);

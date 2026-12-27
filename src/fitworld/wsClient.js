@@ -36,6 +36,8 @@ export class FitWorldClient {
     this.status = 'disconnected';
   }
 
+  #emitBatch = null;
+
   on(event, handler) {
     if (!this.listeners.has(event)) this.listeners.set(event, new Set());
     this.listeners.get(event).add(handler);
@@ -44,10 +46,25 @@ export class FitWorldClient {
 
   #emit(event, payload) {
     const handlers = this.listeners.get(event);
-    if (!handlers) return;
-    for (const fn of handlers) {
-      try { fn(payload); } catch (err) { console.error('[FitWorldClient]', err); }
+    if (!handlers?.size) return;
+    // Microtask-batch: multiple emits of the same event within one tick collapse
+    // into a single handler invocation, cutting React re-renders during polling.
+    let batch = this.#emitBatch;
+    if (!batch) {
+      batch = { pending: new Map() };
+      this.#emitBatch = batch;
+      queueMicrotask(() => {
+        const { pending } = batch;
+        batch.pending = new Map();
+        for (const [evt, payload] of pending.entries()) {
+          for (const handler of this.listeners.get(evt) || []) {
+            try { handler(payload); } catch (error) { console.error('[FitWorldClient]', error); }
+          }
+        }
+      });
     }
+    // Keep only the newest payload per event in the batch.
+    batch.pending.set(event, payload);
   }
 
   #setStatus(status) {
