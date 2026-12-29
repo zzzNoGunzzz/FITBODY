@@ -21,6 +21,7 @@ import {
   setCsrfCookie,
   tokenHash,
 } from './security.js';
+import { consumeNativeAuthHandoff, isValidNativeAuthTicket } from './native-auth-handoff.js';
 
 const router = Router();
 const nativeAuthCallbackUrl = 'com.fitbody.app://auth/callback';
@@ -600,23 +601,18 @@ router.get('/google/callback', async (request, response, next) => {
 
 router.post('/native/exchange', csrfProtection, loginLimiter, async (request, response, next) => {
   const ticket = String(request.body.ticket || '');
-  if (!/^[\w-]{32,256}$/.test(ticket)) {
+  if (!isValidNativeAuthTicket(ticket)) {
     return response.status(400).json({ error: 'Mã đăng nhập không hợp lệ hoặc đã hết hạn.' });
   }
 
   try {
     const ticketHash = tokenHash(ticket);
-    const handoff = await pool.query(
-      `DELETE FROM native_auth_handoffs
-       WHERE token_hash = $1 AND expires_at > now()
-       RETURNING user_id, requires_two_factor`,
-      [ticketHash],
-    );
-    if (!handoff.rowCount) {
+    const handoff = await consumeNativeAuthHandoff(pool, ticketHash);
+    if (!handoff) {
       return response.status(401).json({ error: 'Mã đăng nhập đã hết hạn hoặc đã được sử dụng.' });
     }
 
-    const { user_id: userId, requires_two_factor: requiresTwoFactor } = handoff.rows[0];
+    const { user_id: userId, requires_two_factor: requiresTwoFactor } = handoff;
     if (requiresTwoFactor) {
       const challenge = await pool.query(
         `SELECT 1 FROM login_challenges

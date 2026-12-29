@@ -25,7 +25,16 @@ FITBODY dùng Capacitor để đóng gói giao diện React thành app native. A
 
 Backend chỉ chấp nhận credentialed CORS từ origin production và Capacitor WebView. Google Sign-In trên Android mở Google OAuth trong Custom Tab rồi trả về `com.fitbody.app://auth/callback`; backend đổi vé dùng một lần thành phiên cookie hoặc thử thách 2FA. Chạy `npm run db:migrate` ở backend trước khi phát hành để tạo bảng handoff native. Google OAuth vẫn cần cấu hình OAuth client và callback server trong Google Cloud Console. iOS build/sign cần macOS + Xcode; Google OAuth native hiện chỉ được cấu hình cho Android. Khi app Android xuống nền, phân tích camera dừng và giải phóng camera/model, FitWorld dừng render/polling, nhạc tạm dừng và chỉ phát lại nếu trước đó đang bật. Unity hiện mới có build WebGL; nhúng Unity runtime vào app native là giai đoạn tiếp theo, chưa có trong bản app shell này.
 
-Build Android cần Android SDK, Android Studio/Gradle và JDK 17 trở lên. Không commit keystore hoặc signing secret; cấu hình ký release riêng trong môi trường phát hành. Chưa có bằng chứng build APK/AAB hoặc chạy trên thiết bị thật trong môi trường phát triển hiện tại.
+Build Android cần Android SDK, Android Studio/Gradle và JDK 21. Không commit keystore hoặc signing secret; cấu hình ký release riêng trong môi trường phát hành. Debug APK và kiểm thử emulator đã được xác minh trong môi trường hiện tại; release AAB và nghiệm thu thiết bị thật vẫn cần signing và thông tin chủ sở hữu.
+
+Tài liệu Android Windows:
+
+- [Thiết lập Android](docs/ANDROID_SETUP.md)
+- [Build APK/AAB](docs/ANDROID_BUILD.md)
+- [Cài đặt APK](docs/ANDROID_INSTALL.md)
+- [Signing và phát hành](docs/ANDROID_RELEASE.md)
+- [Kiểm thử Android](docs/ANDROID_TESTING.md)
+- [Khắc phục sự cố](docs/ANDROID_TROUBLESHOOTING.md)
 
 ## Bộ chọn bài tập, Combo và Lịch tập tuần
 
