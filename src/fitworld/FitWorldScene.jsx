@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import * as THREE from 'three';
 import { LANDMARK_INTERACTIONS } from './constants.js';
 import { animateCuteAvatar, createCuteAvatar, disposeAvatar, makeBubbleSprite } from './createCuteAvatar.js';
@@ -924,6 +926,7 @@ function FitWorldScene({
     }
 
     let raf = 0;
+    let appActive = true;
     let lastTime = performance.now();
     let lastSend = 0;
     let lastNearbyId = '';
@@ -937,6 +940,10 @@ function FitWorldScene({
     let pixelRatioDropped = false;
 
     const tick = (now) => {
+      if (!appActive) {
+        raf = 0;
+        return;
+      }
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       const sec = now / 1000;
@@ -1133,11 +1140,35 @@ function FitWorldScene({
         slowFrames = 0;
       }
 
-      raf = window.requestAnimationFrame(tick);
+      if (appActive) raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
 
+    let active = true;
+    let appStateListener;
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        appActive = isActive;
+        if (!appActive) {
+          window.cancelAnimationFrame(raf);
+          raf = 0;
+          joystickRef.current = { x: 0, y: 0 };
+          keysRef.current.clear();
+        } else if (!raf) {
+          lastTime = performance.now();
+          raf = window.requestAnimationFrame(tick);
+        }
+      }).then((listener) => {
+        if (active) appStateListener = listener;
+        else void listener.remove();
+      }).catch((error) => {
+        console.error('[FitWorldScene] Không thể theo dõi trạng thái ứng dụng:', error);
+      });
+    }
+
     return () => {
+      active = false;
+      void appStateListener?.remove();
       window.cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown);

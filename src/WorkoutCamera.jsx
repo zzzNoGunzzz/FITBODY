@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import {
   Bug,
   Camera,
@@ -544,8 +546,8 @@ function WorkoutCamera({
     }
   }, [releaseAll, runDetectionLoop, emitAiStatus]);
 
-  const stopCamera = useCallback(() => {
-    releaseAll({ keepPoseEngine: true });
+  const stopCamera = useCallback(({ releasePoseEngine = false } = {}) => {
+    releaseAll({ keepPoseEngine: !releasePoseEngine });
     setCameraState('idle');
     setPoseStatus('idle');
     emitAiStatus('idle', 'Camera đã tắt');
@@ -569,9 +571,7 @@ function WorkoutCamera({
   useEffect(() => {
     function handleVisibility() {
       if (document.visibilityState === 'hidden') {
-        stopLoop();
-      } else if (cameraStreamManager.isOpen && mountedRef.current) {
-        runDetectionLoop(++generationRef.current);
+        stopCamera();
       }
     }
     function handlePageHide() {
@@ -583,7 +583,27 @@ function WorkoutCamera({
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [releaseAll, stopLoop, runDetectionLoop]);
+  }, [releaseAll, stopCamera]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+
+    let active = true;
+    let appStateListener;
+    CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+      if (!isActive) stopCamera({ releasePoseEngine: true });
+    }).then((listener) => {
+      if (active) appStateListener = listener;
+      else void listener.remove();
+    }).catch((error) => {
+      console.error('[WorkoutCamera] Không thể theo dõi trạng thái ứng dụng:', error);
+    });
+
+    return () => {
+      active = false;
+      void appStateListener?.remove();
+    };
+  }, [stopCamera]);
 
   const handleSwitchCamera = useCallback((deviceId) => {
     activeDeviceIdRef.current = deviceId;

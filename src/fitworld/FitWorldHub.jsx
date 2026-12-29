@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -304,7 +306,22 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
     });
 
     client.connect();
+    let active = true;
+    let appStateListener;
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) client.resume();
+        else client.pause();
+      }).then((listener) => {
+        if (active) appStateListener = listener;
+        else void listener.remove();
+      }).catch((error) => {
+        console.error('[FitWorldHub] Không thể theo dõi trạng thái ứng dụng:', error);
+      });
+    }
     return () => {
+      active = false;
+      void appStateListener?.remove();
       client.send({ type: 'leave_room' });
       client.disconnect();
       clientRef.current = null;

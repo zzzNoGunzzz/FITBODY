@@ -23,6 +23,7 @@ import {
 } from './security.js';
 
 const router = Router();
+const nativeAuthCallbackUrl = 'com.fitbody.app://auth/callback';
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -59,6 +60,21 @@ function emailEnabled() {
 
 function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase();
+}
+
+async function createNativeAuthHandoff(userId, ticket, requiresTwoFactor = false) {
+  await pool.query('DELETE FROM native_auth_handoffs WHERE expires_at <= now()');
+  await pool.query(
+    `INSERT INTO native_auth_handoffs (token_hash, user_id, requires_two_factor, expires_at)
+     VALUES ($1, $2, $3, now() + interval '2 minutes')`,
+    [tokenHash(ticket), userId, requiresTwoFactor],
+  );
+}
+
+function buildNativeAuthCallbackUrl(params) {
+  const url = new URL(nativeAuthCallbackUrl);
+  Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
+  return url.toString();
 }
 
 function validPassword(value) {
@@ -450,8 +466,13 @@ router.get('/google/start', async (request, response, next) => {
       path: '/',
       maxAge: 10 * 60 * 1000,
     };
+    const nativeOAuth = request.query.native === '1';
     response.cookie('fitbody.oauth-state', state, oauthCookieOptions);
     response.cookie('fitbody.oauth-verifier', codeVerifier, oauthCookieOptions);
+    response.cookie('fitbody.oauth-native', nativeOAuth ? '1' : '', {
+      ...oauthCookieOptions,
+      maxAge: nativeOAuth ? oauthCookieOptions.maxAge : 0,
+    });
     const authorizationUrl = googleClient.generateAuthUrl({
       access_type: 'online',
       code_challenge: codeChallenge,
@@ -470,6 +491,7 @@ router.get('/google/callback', async (request, response, next) => {
   try {
     const stateCookie = readCookie(request, 'fitbody.oauth-state');
     const codeVerifier = readCookie(request, 'fitbody.oauth-verifier');
+    const nativeOAuth = readCookie(request, 'fitbody.oauth-native') === '1';
     const oauthCookieOptions = {
       secure: process.env.NODE_ENV === 'production',
       httpOnly: true,
@@ -480,8 +502,14 @@ router.get('/google/callback', async (request, response, next) => {
       ...oauthCookieOptions,
     });
     response.clearCookie('fitbody.oauth-verifier', oauthCookieOptions);
+    response.clearCookie('fitbody.oauth-native', oauthCookieOptions);
+    const redirectAuthResult = (auth) => (
+      nativeOAuth
+        ? response.redirect(buildNativeAuthCallbackUrl({ auth }))
+        : response.redirect(`${appOrigin()}/?auth=${encodeURIComponent(auth)}`)
+    );
     if (!stateCookie || !codeVerifier || stateCookie !== request.query.state || !request.query.code) {
-      return response.redirect(`${appOrigin()}/?auth=google-error`);
+      return redirectAuthResult('google-error');
     }
     const { tokens } = await googleClient.getToken({
       code: String(request.query.code),
@@ -494,7 +522,7 @@ router.get('/google/callback', async (request, response, next) => {
     });
     const identity = ticket.getPayload();
     if (!identity?.sub || !identity.email || !identity.email_verified) {
-      return response.redirect(`${appOrigin()}/?auth=google-error`);
+      return redirectAuthResult('google-error');
     }
     const client = await pool.connect();
     let user;
@@ -545,6 +573,10 @@ router.get('/google/callback', async (request, response, next) => {
          VALUES ($1, $2, now() + interval '5 minutes')`,
         [tokenHash(challengeToken), user.id],
       );
+      if (nativeOAuth) {
+        await createNativeAuthHandoff(user.id, challengeToken, true);
+        return response.redirect(buildNativeAuthCallbackUrl({ ticket: challengeToken }));
+      }
       response.cookie('fitbody.oauth-challenge', challengeToken, {
         secure: process.env.NODE_ENV === 'production',
         httpOnly: true,
@@ -554,10 +586,63 @@ router.get('/google/callback', async (request, response, next) => {
       });
       return response.redirect(`${appOrigin()}/?auth=google-2fa`);
     }
+    if (nativeOAuth) {
+      const ticket = randomToken();
+      await createNativeAuthHandoff(user.id, ticket);
+      return response.redirect(buildNativeAuthCallbackUrl({ ticket }));
+    }
     await createSession(request, response, user.id);
     return response.redirect(`${appOrigin()}/?auth=google-success`);
   } catch (error) {
     next(error);
+  }
+});
+
+router.post('/native/exchange', csrfProtection, loginLimiter, async (request, response, next) => {
+  const ticket = String(request.body.ticket || '');
+  if (!/^[\w-]{32,256}$/.test(ticket)) {
+    return response.status(400).json({ error: 'Mã đăng nhập không hợp lệ hoặc đã hết hạn.' });
+  }
+
+  try {
+    const ticketHash = tokenHash(ticket);
+    const handoff = await pool.query(
+      `DELETE FROM native_auth_handoffs
+       WHERE token_hash = $1 AND expires_at > now()
+       RETURNING user_id, requires_two_factor`,
+      [ticketHash],
+    );
+    if (!handoff.rowCount) {
+      return response.status(401).json({ error: 'Mã đăng nhập đã hết hạn hoặc đã được sử dụng.' });
+    }
+
+    const { user_id: userId, requires_two_factor: requiresTwoFactor } = handoff.rows[0];
+    if (requiresTwoFactor) {
+      const challenge = await pool.query(
+        `SELECT 1 FROM login_challenges
+         WHERE token_hash = $1 AND user_id = $2 AND expires_at > now()`,
+        [ticketHash, userId],
+      );
+      if (!challenge.rowCount) {
+        return response.status(401).json({ error: 'Mã xác thực không hợp lệ hoặc đã hết hạn.' });
+      }
+      return response.json({ requiresTwoFactor: true, challengeToken: ticket });
+    }
+
+    const userResult = await pool.query(
+      `SELECT id, email, name, phone, email_verified_at, totp_enabled, google_sub, password_hash
+       FROM users WHERE id = $1`,
+      [userId],
+    );
+    if (!userResult.rowCount) {
+      return response.status(401).json({ error: 'Tài khoản không còn khả dụng.' });
+    }
+
+    const user = userResult.rows[0];
+    await createSession(request, response, user.id);
+    return response.json({ user: safeUser(user) });
+  } catch (error) {
+    return next(error);
   }
 });
 

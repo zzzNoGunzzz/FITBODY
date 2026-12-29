@@ -165,6 +165,8 @@ export class FitWorldRestClient {
     this.instanceId = 'plaza-1';
     this.pollTimer = null;
     this.manualClose = false;
+    this.suspended = false;
+    this.connectionGeneration = 0;
     this.seenEvents = new Set();
     this.pollInFlight = false;
     this.connectionRetryTimer = null;
@@ -202,18 +204,20 @@ export class FitWorldRestClient {
   }
 
   async #poll({ forcePresence = false } = {}) {
-    if (this.manualClose || this.pollInFlight) return;
+    if (this.manualClose || this.suspended || this.pollInFlight) return;
     this.pollInFlight = true;
     const now = Date.now();
     try {
       if (forcePresence || now - this.lastHeartbeatAt >= 3000) {
         const heartbeat = await this.#heartbeat();
+        if (this.manualClose || this.suspended) return;
         this.instanceId = heartbeat?.instanceId || this.instanceId;
         this.lastHeartbeatAt = now;
       }
       if (this.currentRestRoom?.id && now - this.lastRoomSyncAt >= 900) {
         try {
           const currentRoom = await apiRequest('/fitworld/room/current');
+          if (this.manualClose || this.suspended) return;
           this.lastRoomSyncAt = now;
           if (currentRoom?.room) {
             this.currentRestRoom = currentRoom.room;
@@ -225,6 +229,7 @@ export class FitWorldRestClient {
         } catch { /* room polling is best effort */ }
       }
       const state = await apiRequest(`/fitworld/presence/state?zoneId=${encodeURIComponent(this.zoneId)}`);
+      if (this.manualClose || this.suspended) return;
       this.lastPresencePollAt = Date.now();
       this.instanceId = state.instanceId || this.instanceId;
       const players = (state.sameInstancePlayers || state.players || []).filter((player) => player.userId !== this.currentUser?.id);
@@ -260,6 +265,7 @@ export class FitWorldRestClient {
         }
       }
     } catch (error) {
+      if (this.manualClose || this.suspended) return;
       this.#setStatus('error', error?.message || 'Không thể đồng bộ FitWorld.');
     } finally {
       this.pollInFlight = false;
@@ -267,14 +273,15 @@ export class FitWorldRestClient {
   }
 
   connect() {
-    if (!this.manualClose && this.pollTimer) return;
+    if (this.suspended || (!this.manualClose && this.pollTimer)) return;
     this.manualClose = false;
+    const generation = ++this.connectionGeneration;
     this.#setStatus('connecting');
     this.#heartbeat().then(async (result) => {
-      if (this.manualClose) return;
+      if (this.manualClose || this.suspended || generation !== this.connectionGeneration) return;
       this.instanceId = result.instanceId || this.instanceId;
       const profileResult = await apiRequest('/fitworld/profile').catch(() => null);
-      if (this.manualClose) return;
+      if (this.manualClose || this.suspended || generation !== this.connectionGeneration) return;
       const profile = profileResult?.profile;
       this.#setStatus('connected');
       this.#emit('welcome', {
@@ -292,7 +299,7 @@ export class FitWorldRestClient {
       apiRequest('/fitworld/rooms').then((result) => this.#emit('rooms_list', { rooms: result.rooms || [] })).catch(() => {});
       this.pollTimer = setInterval(() => this.#poll(), 2500);
     }).catch((error) => {
-      if (this.manualClose) return;
+      if (this.manualClose || this.suspended || generation !== this.connectionGeneration) return;
       this.#setStatus('error', error?.status === 401 ? 'Phiên đăng nhập đã hết hạn.' : (error?.message || 'Không thể kết nối FitWorld.'));
       clearTimeout(this.connectionRetryTimer);
       this.connectionRetryTimer = setTimeout(() => {
@@ -302,7 +309,7 @@ export class FitWorldRestClient {
   }
 
   send(payload) {
-    if (!payload?.type) return false;
+    if (this.suspended || !payload?.type) return false;
     if (payload.type === 'join_zone') {
       this.zoneId = String(payload.zoneId || 'plaza');
       this.#heartbeat().then((result) => {
@@ -392,7 +399,7 @@ export class FitWorldRestClient {
           this.movePollScheduled = false;
           const state = this.pendingMoveState;
           this.pendingMoveState = null;
-          if (!state || this.manualClose) return;
+          if (!state || this.manualClose || this.suspended) return;
           this.#heartbeat(state).then(() => { this.lastHeartbeatAt = Date.now(); }).catch(() => {});
         }, 120);
       }
@@ -417,12 +424,31 @@ export class FitWorldRestClient {
 
   disconnect() {
     this.manualClose = true;
+    this.suspended = false;
+    this.connectionGeneration += 1;
     clearInterval(this.pollTimer);
     clearTimeout(this.connectionRetryTimer);
     this.pollTimer = null;
     this.connectionRetryTimer = null;
     this.pollInFlight = false;
     this.#setStatus('disconnected');
+  }
+
+  pause() {
+    if (this.manualClose || this.suspended) return;
+    this.suspended = true;
+    this.connectionGeneration += 1;
+    clearInterval(this.pollTimer);
+    clearTimeout(this.connectionRetryTimer);
+    this.pollTimer = null;
+    this.connectionRetryTimer = null;
+    this.#setStatus('disconnected');
+  }
+
+  resume() {
+    if (!this.suspended || this.manualClose) return;
+    this.suspended = false;
+    this.connect();
   }
 }
 
@@ -509,6 +535,14 @@ export class FitWorldAdaptiveClient {
 
   send(payload) {
     return this.activeClient?.send(payload) || false;
+  }
+
+  pause() {
+    this.activeClient?.pause?.();
+  }
+
+  resume() {
+    this.activeClient?.resume?.();
   }
 
   disconnect() {

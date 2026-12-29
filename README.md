@@ -18,12 +18,14 @@ Yêu cầu Node.js 22+, PostgreSQL và một máy chủ SMTP để thử luồng
 
 FITBODY dùng Capacitor để đóng gói giao diện React thành app native. App ID hiện tại là `com.fitbody.app` (cần xác nhận/đổi trước khi phát hành). Bản native gọi API tại `https://fitbodyapp.vercel.app`; có thể đổi bằng `VITE_API_BASE_URL` khi build.
 
-1. Cài dependencies rồi tạo Android project một lần: `npm install`, `npm run mobile:add:android`.
+1. Cài dependencies rồi tạo Android project một lần: `npm install`, `npm run mobile:add:android`. Capacitor App và Browser plugins xử lý vòng đời, nút Back và Google Sign-In qua Custom Tab.
 2. Đồng bộ giao diện Android trên Windows: `npm run mobile:sync:android`. Trên macOS, đồng bộ cả hai nền tảng bằng `npm run mobile:sync`; có thể đồng bộ riêng iOS bằng `npm run mobile:sync:ios`.
 3. Mở Android Studio: `npm run mobile:open:android`. Build và ký Android App Bundle (`.aab`) trong Android Studio.
 4. Trên macOS có Xcode, đồng bộ project iOS bằng `npm run mobile:sync:ios` rồi mở bằng `npm run mobile:open:ios`. Nếu tạo project ở checkout mới chưa có thư mục `ios/`, chạy `npm run mobile:add:ios` trước.
 
-Backend chỉ chấp nhận credentialed CORS từ origin production và Capacitor WebView. Luồng Google OAuth cần hoàn thiện callback deep link trước khi phát hành mobile. iOS build/sign cần macOS + Xcode. Unity hiện mới có build WebGL; nhúng Unity runtime vào app native là giai đoạn tiếp theo, chưa có trong bản app shell này.
+Backend chỉ chấp nhận credentialed CORS từ origin production và Capacitor WebView. Google Sign-In trên Android mở Google OAuth trong Custom Tab rồi trả về `com.fitbody.app://auth/callback`; backend đổi vé dùng một lần thành phiên cookie hoặc thử thách 2FA. Chạy `npm run db:migrate` ở backend trước khi phát hành để tạo bảng handoff native. Google OAuth vẫn cần cấu hình OAuth client và callback server trong Google Cloud Console. iOS build/sign cần macOS + Xcode; Google OAuth native hiện chỉ được cấu hình cho Android. Khi app Android xuống nền, phân tích camera dừng và giải phóng camera/model, FitWorld dừng render/polling, nhạc tạm dừng và chỉ phát lại nếu trước đó đang bật. Unity hiện mới có build WebGL; nhúng Unity runtime vào app native là giai đoạn tiếp theo, chưa có trong bản app shell này.
+
+Build Android cần Android SDK, Android Studio/Gradle và JDK 17 trở lên. Không commit keystore hoặc signing secret; cấu hình ký release riêng trong môi trường phát hành. Chưa có bằng chứng build APK/AAB hoặc chạy trên thiết bị thật trong môi trường phát triển hiện tại.
 
 ## Bộ chọn bài tập, Combo và Lịch tập tuần
 

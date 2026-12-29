@@ -1,7 +1,11 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
 import { API_BASE_URL, apiRequest } from './api.js';
+import { parseNativeAuthCallback } from './nativeAuth.js';
 import Dashboard from './Dashboard.jsx';
 import { ExerciseLibraryPanel } from './ExerciseLibrary.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
@@ -287,6 +291,8 @@ function App() {
   const [filter, setFilter] = useState('Tất cả');
   const cloudUserIdRef = useRef(null);
   const cloudSyncTimerRef = useRef(null);
+  const nativeBackStateRef = useRef(null);
+  const handledNativeAuthUrlsRef = useRef(new Set());
   const musicController = useGlobalMusic();
   const selectedGroup = GROUPS.find((group) => group.id === selectedId) || GROUPS[0];
   const weeklyStats = useMemo(() => getWorkoutStats(history), [history]);
@@ -297,6 +303,13 @@ function App() {
     return matchesText && matchesLevel;
   }), [selectedGroup, query, filter]);
   const todayIndex = useMemo(() => getTodayDayIndex(), []);
+  nativeBackStateRef.current = {
+    activeNav,
+    authModal,
+    selectedExercise,
+    showWorkoutPlayer,
+    showThemePicker,
+  };
 
   async function hydrateAccount(user) {
     const remote = await apiRequest('/account-data');
@@ -314,6 +327,9 @@ function App() {
     cloudUserIdRef.current = user.id;
     setCurrentUser(user);
   }
+
+  const hydrateAccountRef = useRef(hydrateAccount);
+  hydrateAccountRef.current = hydrateAccount;
 
   useEffect(() => { localStorage.setItem('fitbody-workout', JSON.stringify(saved)); }, [saved]);
   useEffect(() => { localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history)); }, [history]);
@@ -369,6 +385,108 @@ function App() {
       active = false;
       window.clearTimeout(startupTimer);
       window.clearTimeout(cloudSyncTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return undefined;
+
+    let active = true;
+    let urlListener;
+    const handleNativeAuthUrl = async (rawUrl) => {
+      const callback = parseNativeAuthCallback(rawUrl);
+      if (!callback) return;
+      const callbackKey = callback.ticket || callback.error;
+      if (handledNativeAuthUrlsRef.current.has(callbackKey)) return;
+      handledNativeAuthUrlsRef.current.add(callbackKey);
+
+      try {
+        await Browser.close();
+      } catch (error) {
+        console.warn('[native-auth] Could not close the sign-in browser.', error);
+      }
+
+      if (callback.error) {
+        if (active) setToast('Không thể xác thực tài khoản Google. Hãy thử lại.');
+        return;
+      }
+
+      try {
+        const result = await apiRequest('/auth/native/exchange', {
+          method: 'POST',
+          body: { ticket: callback.ticket },
+        });
+        if (!active) return;
+        if (result.requiresTwoFactor) {
+          setAuthChallenge(result.challengeToken);
+          setAuthMode('two-factor');
+          setAuthModal(true);
+          setToast('Nhập mã xác thực hai yếu tố để hoàn tất đăng nhập.');
+          return;
+        }
+        await hydrateAccountRef.current(result.user);
+        if (active) setToast('Đăng nhập Google thành công.');
+      } catch (error) {
+        if (active) {
+          setAuthModal(true);
+          setAuthMode('login');
+          setToast(error.message);
+        }
+      }
+    };
+
+    CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      void handleNativeAuthUrl(url);
+    }).then((listener) => {
+      if (active) urlListener = listener;
+      else void listener.remove();
+    }).catch((error) => {
+      if (active) setToast(`Không thể khởi tạo đăng nhập native: ${error.message}`);
+    });
+
+    CapacitorApp.getLaunchUrl().then((launch) => {
+      if (active && launch?.url) void handleNativeAuthUrl(launch.url);
+    }).catch((error) => {
+      if (active) setToast(`Không thể đọc liên kết đăng nhập: ${error.message}`);
+    });
+
+    return () => {
+      active = false;
+      void urlListener?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return undefined;
+
+    let active = true;
+    let backButtonListener;
+    CapacitorApp.addListener('backButton', () => {
+      const state = nativeBackStateRef.current;
+      if (state?.authModal) {
+        setAuthModal(false);
+        setAuthChallenge(null);
+      } else if (state?.selectedExercise) {
+        setSelectedExercise(null);
+      } else if (state?.showWorkoutPlayer) {
+        setShowWorkoutPlayer(false);
+      } else if (state?.showThemePicker) {
+        setShowThemePicker(false);
+      } else if (state?.activeNav && state.activeNav !== 'Tổng quan') {
+        setActiveNav('Tổng quan');
+      } else {
+        CapacitorApp.exitApp();
+      }
+    }).then((listener) => {
+      if (active) backButtonListener = listener;
+      else void listener.remove();
+    }).catch((error) => {
+      if (active) setToast(`Không thể khởi tạo nút quay lại: ${error.message}`);
+    });
+
+    return () => {
+      active = false;
+      void backButtonListener?.remove();
     };
   }, []);
 
@@ -729,7 +847,15 @@ function App() {
     }
   }
 
-  function loginWithGoogle() {
+  async function loginWithGoogle() {
+    if (Capacitor.getPlatform() === 'android') {
+      try {
+        await Browser.open({ url: `${API_BASE_URL}/api/auth/google/start?native=1` });
+      } catch (error) {
+        setToast(`Không thể mở đăng nhập Google: ${error.message}`);
+      }
+      return;
+    }
     window.location.assign(`${API_BASE_URL}/api/auth/google/start`);
   }
 

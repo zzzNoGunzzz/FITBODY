@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { getNextTrackIndex, getPrevTrackIndex, MUSIC_MODES } from './musicLogic.js';
 import { BACKGROUND_TRACKS, FITWORLD_TRACKS } from './musicTracks.js';
 
@@ -41,6 +43,7 @@ export function MusicProvider({ children }) {
   const audioRef = useRef(null);
   const resumeOnTrackChangeRef = useRef(false);
   const endedAdvanceLockRef = useRef(false);
+  const resumeAfterForegroundRef = useRef(false);
   const prefsRef = useRef(null);
   const fitWorldModeRef = useRef(false);
   const tracksRef = useRef(BACKGROUND_TRACKS);
@@ -103,6 +106,34 @@ export function MusicProvider({ children }) {
       return false;
     }
   }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+
+    let active = true;
+    let appStateListener;
+    CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      if (!isActive) {
+        resumeAfterForegroundRef.current = !audio.paused && prefsRef.current.enabled;
+        audio.pause();
+      } else if (resumeAfterForegroundRef.current && prefsRef.current.enabled) {
+        resumeAfterForegroundRef.current = false;
+        void attemptPlay();
+      }
+    }).then((listener) => {
+      if (active) appStateListener = listener;
+      else void listener.remove();
+    }).catch((error) => {
+      console.error('[MusicProvider] Không thể theo dõi trạng thái ứng dụng:', error);
+    });
+
+    return () => {
+      active = false;
+      void appStateListener?.remove();
+    };
+  }, [attemptPlay]);
 
   // Attempt autoplay once when the app enters (if the user has music enabled).
   useEffect(() => {
