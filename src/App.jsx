@@ -1,12 +1,14 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
-import { Browser } from '@capacitor/browser';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import fitBodyBrandMark from './assets/images/fitbody_logo_transparent.png';
 const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
-import { API_BASE_URL, apiRequest } from './api.js';
-import { parseNativeAuthCallback } from './nativeAuth.js';
+import { apiRequest } from './api.js';
+import { loadFirebaseUserProfile } from './firebaseAccount.js';
+import { changeFirebasePassword, getFirebaseUserProviders, loginWithEmail, loginWithGoogleProvider, auth, refreshFirebaseUser, registerWithEmail, resendVerificationEmail, saveFirebaseProfile, sendPasswordReset, signOutFirebase, subscribeToFirebaseAuth } from './firebaseAuth.js';
+import { firebaseConfigured } from './firebase.js';
+import { getFirebaseAuthMessage } from './firebaseErrors.js';
 import Dashboard from './Dashboard.jsx';
 import { getMembershipThemeId, getMembershipTokens } from './membershipTheme.js';
 import MembershipCards from './MembershipCards.jsx';
@@ -249,6 +251,7 @@ function getWorkoutStats(history) {
 function App({ membershipDocument = null }) {
   const [selectedId, setSelectedId] = useState('chest');
   const [currentUser, setCurrentUser] = useState(null);
+  const [activeMembership, setActiveMembership] = useState(membershipDocument);
   const [authReady, setAuthReady] = useState(false);
   const [showStartup, setShowStartup] = useState(true);
   const [uiTheme, setUiTheme] = useState(() => {
@@ -265,7 +268,7 @@ function App({ membershipDocument = null }) {
   const [showPassword, setShowPassword] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authChallenge, setAuthChallenge] = useState(null);
-  const [resetToken, setResetToken] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
   const [totpSetup, setTotpSetup] = useState(null);
   const [totpCode, setTotpCode] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState([]);
@@ -298,7 +301,6 @@ function App({ membershipDocument = null }) {
   const cloudUserIdRef = useRef(null);
   const cloudSyncTimerRef = useRef(null);
   const nativeBackStateRef = useRef(null);
-  const handledNativeAuthUrlsRef = useRef(new Set());
   const musicController = useGlobalMusic();
   const selectedGroup = GROUPS.find((group) => group.id === selectedId) || GROUPS[0];
   const weeklyStats = useMemo(() => getWorkoutStats(history), [history]);
@@ -350,115 +352,110 @@ function App({ membershipDocument = null }) {
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     let active = true;
+    let authSyncGeneration = 0;
     const startupTimer = window.setTimeout(() => setShowStartup(false), 1800);
-    async function initializeAccount() {
-      try {
-        const { user } = await apiRequest('/auth/me');
-        if (user && active) await hydrateAccount(user);
-      } catch (error) {
-        if (active) setToast(error.message);
-      } finally {
-        if (active) setAuthReady(true);
-      }
+    if (!firebaseConfigured) {
+      setToast('Firebase chưa được cấu hình cho ứng dụng. Hãy điền cấu hình web trong .env.local.');
+      setAuthReady(true);
+      return () => window.clearTimeout(startupTimer);
     }
-    const params = new URLSearchParams(window.location.search);
-    const emailToken = params.get('verifyEmail');
-    const passwordToken = params.get('resetPassword');
-    const authResult = params.get('auth');
-    if (emailToken) {
-      setAuthModal(true);
-      setAuthMode('login');
-      apiRequest('/auth/verify-email', { method: 'POST', body: { token: emailToken } })
-        .then((result) => setToast(result.message))
-        .catch((error) => setToast(error.message));
-      window.history.replaceState({}, '', window.location.pathname);
-    } else if (passwordToken) {
-      setResetToken(passwordToken);
-      setAuthMode('reset-password');
-      setAuthModal(true);
-      window.history.replaceState({}, '', window.location.pathname);
-    } else if (authResult === 'google-2fa') {
-      setAuthChallenge('google-cookie');
-      setAuthMode('two-factor');
-      setAuthModal(true);
-      window.history.replaceState({}, '', window.location.pathname);
-    } else if (authResult) {
-      setToast(authResult === 'google-success' ? 'Đăng nhập Google thành công.' : 'Không thể xác thực tài khoản Google.');
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-    void initializeAccount();
-    return () => {
-      active = false;
-      window.clearTimeout(startupTimer);
-      window.clearTimeout(cloudSyncTimerRef.current);
-    };
-  }, []);
 
-  useEffect(() => {
-    if (Capacitor.getPlatform() !== 'android') return undefined;
-
-    let active = true;
-    let urlListener;
-    const handleNativeAuthUrl = async (rawUrl) => {
-      const callback = parseNativeAuthCallback(rawUrl);
-      if (!callback) return;
-      const callbackKey = callback.ticket || callback.error;
-      if (handledNativeAuthUrlsRef.current.has(callbackKey)) return;
-      handledNativeAuthUrlsRef.current.add(callbackKey);
-
-      try {
-        await Browser.close();
-      } catch (error) {
-        console.warn('[native-auth] Could not close the sign-in browser.', error);
-      }
-
-      if (callback.error) {
-        if (active) setToast('Không thể xác thực tài khoản Google. Hãy thử lại.');
+    const syncFirebaseUserState = async (firebaseUser) => {
+      const generation = ++authSyncGeneration;
+      const isCurrent = () => active && generation === authSyncGeneration;
+      if (!firebaseUser) {
+        if (!isCurrent()) return;
+        clearLocalAccountState();
+        setAuthReady(true);
         return;
       }
 
       try {
-        const result = await apiRequest('/auth/native/exchange', {
-          method: 'POST',
-          body: { ticket: callback.ticket },
-        });
-        if (!active) return;
+        await refreshFirebaseUser(firebaseUser);
+        if (!isCurrent()) return;
+        setAuthEmail(firebaseUser.email || '');
+        const hasEmailPassword = firebaseUser.providerData.some((provider) => provider.providerId === 'password');
+        if (hasEmailPassword && !firebaseUser.emailVerified) {
+          setCurrentUser(null);
+          setAuthMode('verify-email');
+          setAuthModal(true);
+          setAuthReady(true);
+          return;
+        }
+
+        const result = await apiRequest('/auth/me');
+        if (!isCurrent()) return;
         if (result.requiresTwoFactor) {
+          setCurrentUser(null);
           setAuthChallenge(result.challengeToken);
           setAuthMode('two-factor');
           setAuthModal(true);
-          setToast('Nhập mã xác thực hai yếu tố để hoàn tất đăng nhập.');
+          setAuthReady(true);
           return;
         }
-        await hydrateAccountRef.current(result.user);
-        if (active) setToast('Đăng nhập Google thành công.');
+
+        let firebaseProfile = null;
+        try {
+          firebaseProfile = await loadFirebaseUserProfile(firebaseUser, result.user);
+          if (!isCurrent()) return;
+          setActiveMembership(firebaseProfile.membership);
+        } catch (error) {
+          setActiveMembership(null);
+          setToast(`Đăng nhập thành công nhưng chưa tải được membership từ Firestore: ${error.message}`);
+        }
+        const user = {
+          ...result.user,
+          id: firebaseUser.uid,
+          name: firebaseProfile?.displayName || result.user.name || firebaseUser.displayName,
+          email: firebaseUser.email || result.user.email,
+          phone: firebaseProfile?.phone || result.user.phone || '',
+          providers: getFirebaseUserProviders(firebaseUser),
+        };
+        await hydrateAccountRef.current(user);
+        if (!isCurrent()) return;
+        setAuthModal(false);
+        setAuthChallenge(null);
       } catch (error) {
-        if (active) {
-          setAuthModal(true);
-          setAuthMode('login');
+        if (isCurrent()) {
+          setCurrentUser(null);
+          if (error.code === 'email_not_verified') {
+            setAuthMode('verify-email');
+            setAuthModal(true);
+          }
           setToast(error.message);
         }
+      } finally {
+        if (isCurrent()) setAuthReady(true);
       }
     };
 
-    CapacitorApp.addListener('appUrlOpen', ({ url }) => {
-      void handleNativeAuthUrl(url);
-    }).then((listener) => {
-      if (active) urlListener = listener;
-      else void listener.remove();
-    }).catch((error) => {
-      if (active) setToast(`Không thể khởi tạo đăng nhập native: ${error.message}`);
+    const unsubscribe = subscribeToFirebaseAuth(syncFirebaseUserState, (error) => {
+      if (!active) return;
+      setToast(error.message || 'Không thể khôi phục phiên Firebase.');
+      setAuthReady(true);
     });
 
-    CapacitorApp.getLaunchUrl().then((launch) => {
-      if (active && launch?.url) void handleNativeAuthUrl(launch.url);
-    }).catch((error) => {
-      if (active) setToast(`Không thể đọc liên kết đăng nhập: ${error.message}`);
-    });
+    const refreshOnResume = () => {
+      if (auth.currentUser) void syncFirebaseUserState(auth.currentUser);
+    };
+    window.addEventListener('focus', refreshOnResume);
+    let appStateListener = null;
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener('appStateChange', ({ isActive: isAppActive }) => {
+        if (isAppActive) refreshOnResume();
+      }).then((listener) => {
+        if (active) appStateListener = listener;
+        else void listener.remove();
+      }).catch(() => {});
+    }
 
     return () => {
       active = false;
-      void urlListener?.remove();
+      unsubscribe();
+      window.removeEventListener('focus', refreshOnResume);
+      if (appStateListener) void appStateListener.remove();
+      window.clearTimeout(startupTimer);
+      window.clearTimeout(cloudSyncTimerRef.current);
     };
   }, []);
 
@@ -789,56 +786,34 @@ function App({ membershipDocument = null }) {
     const password = String(form.get('password') || '');
     const phone = String(form.get('phone') || '').trim();
     const confirmPassword = String(form.get('confirmPassword') || '');
+    setAuthEmail(email || authEmail);
     setAuthBusy(true);
     try {
       if (authMode === 'register') {
-        const result = await apiRequest('/auth/register', {
-          method: 'POST',
-          body: { name, email, phone, password },
-        });
-        setAuthMode('login');
-        setToast(result.message);
+        await registerWithEmail({ name, email, phone, password });
+        setAuthMode('verify-email');
+        setToast('Đã gửi email xác minh. Hãy xác minh địa chỉ email trước khi đăng nhập.');
       } else if (authMode === 'login') {
-        const result = await apiRequest('/auth/login', { method: 'POST', body: { email, password } });
-        if (result.requiresTwoFactor) {
-          setAuthChallenge(result.challengeToken);
-          setAuthMode('two-factor');
-        } else {
-          await hydrateAccount(result.user);
-          setAuthModal(false);
-          setToast('Đăng nhập thành công.');
-        }
+        await loginWithEmail(email, password);
       } else if (authMode === 'verify-email') {
-        const result = await apiRequest('/auth/resend-verification', { method: 'POST', body: { email } });
-        setAuthMode('login');
-        setToast(result.message);
+        const signedInEmail = auth.currentUser?.email?.toLowerCase();
+        if (!signedInEmail || signedInEmail !== email.toLowerCase()) {
+          throw new Error('Hãy đăng nhập vào đúng tài khoản chưa xác minh trước khi gửi lại email.');
+        }
+        await resendVerificationEmail(auth.currentUser);
+        setToast('Đã gửi lại email xác minh. Hãy kiểm tra hộp thư đến.');
       } else if (authMode === 'forgot-password') {
-        const result = await apiRequest('/auth/password/forgot', { method: 'POST', body: { email } });
-        setToast(result.message);
-      } else if (authMode === 'reset-password') {
-        if (password !== confirmPassword) throw new Error('Mật khẩu xác nhận không khớp.');
-        const result = await apiRequest('/auth/password/reset', {
-          method: 'POST',
-          body: { token: resetToken, password },
-        });
-        setResetToken('');
-        setAuthMode('login');
-        setToast(result.message);
+        await sendPasswordReset(email);
+        setToast('Nếu email thuộc tài khoản FITBODY, hướng dẫn đặt lại mật khẩu sẽ được gửi đến hộp thư.');
       } else if (authMode === 'change-password') {
         if (password !== confirmPassword) throw new Error('Mật khẩu xác nhận không khớp.');
-        const result = await apiRequest('/auth/password/change', {
-          method: 'POST',
-          body: { currentPassword: String(form.get('currentPassword') || ''), newPassword: password },
-        });
+        await changeFirebasePassword(auth.currentUser, String(form.get('currentPassword') || ''), password);
         setAuthModal(false);
-        setToast(result.message);
+        setToast('Mật khẩu Firebase đã được cập nhật.');
       } else if (authMode === 'two-factor') {
-        const isGoogleChallenge = authChallenge === 'google-cookie';
-        const result = await apiRequest(isGoogleChallenge ? '/auth/google/2fa' : '/auth/login/2fa', {
+        const result = await apiRequest('/auth/2fa/verify', {
           method: 'POST',
-          body: isGoogleChallenge
-            ? { code: String(form.get('code') || '') }
-            : { challengeToken: authChallenge, code: String(form.get('code') || '') },
+          body: { challengeToken: authChallenge, code: String(form.get('code') || '') },
         });
         await hydrateAccount(result.user);
         setAuthModal(false);
@@ -847,48 +822,70 @@ function App({ membershipDocument = null }) {
       }
     } catch (error) {
       if (error.code === 'email_not_verified') setAuthMode('verify-email');
-      setToast(error.message);
+      setToast(getFirebaseAuthMessage(error));
     } finally {
       setAuthBusy(false);
     }
   }
 
   async function loginWithGoogle() {
-    if (Capacitor.getPlatform() === 'android') {
-      try {
-        await Browser.open({ url: `${API_BASE_URL}/api/auth/google/start?native=1` });
-      } catch (error) {
-        setToast(`Không thể mở đăng nhập Google: ${error.message}`);
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      await loginWithGoogleProvider();
+    } catch (error) {
+      if (error?.code !== 'auth/popup-closed-by-user' && error?.code !== 'auth/cancelled-popup-request') {
+        setToast(getFirebaseAuthMessage(error));
       }
-      return;
+    } finally {
+      setAuthBusy(false);
     }
-    window.location.assign(`${API_BASE_URL}/api/auth/google/start`);
   }
 
-  async function logout() {
+  function clearLocalAccountState() {
     cloudUserIdRef.current = null;
     window.clearTimeout(cloudSyncTimerRef.current);
-    try {
-      await apiRequest('/auth/logout', { method: 'POST' });
-    } catch (error) {
-      setToast(error.message);
+    for (const key of ['fitbody-workout', HISTORY_STORAGE_KEY, ACTIVE_SESSION_STORAGE_KEY, WEEK_PLAN_STORAGE_KEY]) {
+      try { localStorage.removeItem(key); } catch { /* Ignore unavailable browser storage. */ }
     }
     setCurrentUser(null);
     setSaved([]);
     setHistory([]);
     setActiveSession(null);
+    setWeekPlan(normalizeWeekPlan(null));
+    setActiveMembership(null);
     setSessions([]);
+    setTotpSetup(null);
+    setTotpCode('');
+    setRecoveryCodes([]);
+    setAuthChallenge(null);
+    setAuthModal(false);
+    setAuthEmail('');
+    setShowPassword(false);
     setActiveNav('Tổng quan');
+  }
+
+  async function logout() {
+    try {
+      await apiRequest('/auth/logout', { method: 'POST' });
+    } catch { /* Firebase sign-out below still clears the primary session. */ }
+    try {
+      await signOutFirebase();
+    } catch (error) {
+      setToast(getFirebaseAuthMessage(error));
+    }
+    clearLocalAccountState();
     setToast('Đã đăng xuất.');
   }
 
   async function saveProfile() {
     try {
+      await saveFirebaseProfile(auth.currentUser, { name: currentUser.name, phone: currentUser.phone || '' });
       const { user } = await apiRequest('/auth/profile', {
         method: 'PUT',
         body: { name: currentUser.name, phone: currentUser.phone || '' },
       });
-      setCurrentUser(user);
+      setCurrentUser((previous) => ({ ...previous, ...user, id: previous.id, providers: previous.providers }));
       setToast('Đã lưu thông tin cá nhân.');
     } catch (error) {
       setToast(error.message);
@@ -947,13 +944,10 @@ function App({ membershipDocument = null }) {
     } catch (error) {
       setToast(error.message);
     }
-    cloudUserIdRef.current = null;
-    setCurrentUser(null);
-    setSaved([]);
-    setHistory([]);
-    setActiveSession(null);
-    setSessions([]);
-    setActiveNav('Tổng quan');
+    try {
+      await signOutFirebase();
+    } catch { /* Revocation remains active even if local sign-out needs a retry. */ }
+    clearLocalAccountState();
     setToast('Đã đăng xuất khỏi tất cả thiết bị.');
   }
 
@@ -977,7 +971,7 @@ function App({ membershipDocument = null }) {
 
   return <>
     <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
-    <div className="app-shell" data-theme={uiTheme} data-membership={getMembershipThemeId(membershipDocument)} style={getMembershipTokens(getMembershipThemeId(membershipDocument))}>
+    <div className="app-shell" data-theme={uiTheme} data-membership={getMembershipThemeId(activeMembership)} style={getMembershipTokens(getMembershipThemeId(activeMembership))}>
     {authReady && !currentUser && <main className="prelogin-screen">
       <div className="prelogin-glow prelogin-glow-one" />
       <div className="prelogin-glow prelogin-glow-two" />
@@ -1075,7 +1069,7 @@ function App({ membershipDocument = null }) {
               <section className="settings-card">
                 <div className="settings-card-heading"><div><span className="settings-card-icon"><Shield size={18} /></span><div><h2>Bảo mật đăng nhập</h2><p>Mật khẩu, xác thực và thiết bị truy cập</p></div></div></div>
                 <div className="security-list">
-                  {currentUser.providers.includes('Email') && <button className="security-row" onClick={() => openAuth('change-password')}><span className="security-row-icon"><Lock size={17} /></span><span><strong>Đổi mật khẩu</strong><small>Mật khẩu được băm Argon2id trên máy chủ</small></span><ChevronRight size={16} /></button>}
+                  {currentUser.providers.includes('Email') && <button className="security-row" onClick={() => openAuth('change-password')}><span className="security-row-icon"><Lock size={17} /></span><span><strong>Đổi mật khẩu</strong><small>Mật khẩu được quản lý an toàn bởi Firebase Authentication</small></span><ChevronRight size={16} /></button>}
                   <div className="security-row">
                     <span className="security-row-icon"><Shield size={17} /></span>
                     <span><strong>Xác thực 2 yếu tố (2FA)</strong><small>{currentUser.twoFactorEnabled ? 'Đang bật bằng ứng dụng Authenticator' : 'Bảo vệ bằng mã TOTP và mã khôi phục'}</small></span>
@@ -1128,7 +1122,7 @@ function App({ membershipDocument = null }) {
               </section>
 
               <section className="settings-card" id="membership-section">
-                <MembershipCards membership={membershipDocument} onOpenNative={Capacitor.getPlatform() === "android" ? () => FitBodyMobileUI.openMembership({ displayTier: membershipDocument?.tier }).catch(() => setToast("Không thể mở màn hình thành viên.")) : null} />
+                <MembershipCards membership={activeMembership} onOpenNative={Capacitor.getPlatform() === "android" ? () => FitBodyMobileUI.openMembership({ displayTier: activeMembership?.tier }).catch(() => setToast("Không thể mở màn hình thành viên.")) : null} />
               </section>
 
               <button className="logout-button" onClick={logout}><LogOut size={16} /> Đăng xuất khỏi tài khoản</button>
@@ -1185,7 +1179,7 @@ function App({ membershipDocument = null }) {
           <ErrorBoundary>
           {plannerMode === 'library' && Capacitor.getPlatform() === "android" && <button className="membership-open" onClick={async () => {
             try {
-              const result = await FitBodyMobileUI.openExerciseCatalog({ exercises: GROUPS.flatMap(group => group.exercises.map(exercise => ({ name: exercise.name, group: group.label, level: exercise.level }))), displayTier: membershipDocument?.tier });
+              const result = await FitBodyMobileUI.openExerciseCatalog({ exercises: GROUPS.flatMap(group => group.exercises.map(exercise => ({ name: exercise.name, group: group.label, level: exercise.level }))), displayTier: activeMembership?.tier });
               if (result.exerciseName) setSelectedExercise(findBaseExercise(result.exerciseName));
             } catch {
               setToast("Không thể mở thư viện Android.");
@@ -1258,29 +1252,27 @@ function App({ membershipDocument = null }) {
             register: 'Tạo tài khoản mới',
             'change-password': 'Đổi mật khẩu',
             'forgot-password': 'Quên mật khẩu?',
-            'reset-password': 'Đặt mật khẩu mới',
             'verify-email': 'Xác minh email',
             'two-factor': 'Xác thực hai bước',
           })[authMode]}</h2>
           <p>{({
             login: 'Tiếp tục hành trình rèn luyện của bạn.',
-            register: 'Mật khẩu được bảo vệ bằng Argon2id. Xác minh email để kích hoạt tài khoản.',
+            register: 'Tạo mật khẩu Firebase an toàn và xác minh email để kích hoạt tài khoản.',
             'change-password': 'Nhập mật khẩu hiện tại và mật khẩu mới (tối thiểu 12 ký tự).',
             'forgot-password': 'Nhập email của bạn. Nếu tài khoản tồn tại, chúng tôi sẽ gửi liên kết đặt lại.',
-            'reset-password': 'Liên kết đặt lại chỉ dùng một lần và có thời hạn.',
             'verify-email': 'Nhập email đã đăng ký để gửi lại hướng dẫn xác minh.',
             'two-factor': 'Nhập mã 6 số từ ứng dụng Authenticator hoặc một mã khôi phục.',
           })[authMode]}</p>
         </div>
-        {authMode === 'login' && <button className="google-button" type="button" onClick={loginWithGoogle}><span className="google-g">G</span> Tiếp tục với Google</button>}
+        {authMode === 'login' && <button className="google-button" type="button" onClick={loginWithGoogle} disabled={authBusy}><span className="google-g">G</span> Tiếp tục với Google</button>}
         {authMode === 'login' && <div className="auth-divider"><span />HOẶC<span /></div>}
         <form className="auth-form" onSubmit={submitAuth}>
           {authMode === 'register' && <label><span>Họ và tên</span><div className="auth-input"><User size={16} /><input name="name" type="text" autoComplete="name" minLength={1} maxLength={100} required /></div></label>}
-          {['login', 'register', 'forgot-password', 'verify-email'].includes(authMode) && <label><span>Email</span><div className="auth-input"><Mail size={16} /><input name="email" type="email" autoComplete="email" placeholder="ban@example.com" required /></div></label>}
+          {['login', 'register', 'forgot-password', 'verify-email'].includes(authMode) && <label><span>Email</span><div className="auth-input"><Mail size={16} /><input name="email" type="email" autoComplete="email" defaultValue={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="ban@example.com" required /></div></label>}
           {authMode === 'register' && <label><span>Số điện thoại <small>(không bắt buộc)</small></span><div className="auth-input"><Phone size={16} /><input name="phone" type="tel" autoComplete="tel" maxLength={32} placeholder="0901 234 567" /></div></label>}
           {authMode === 'change-password' && <label><span>Mật khẩu hiện tại</span><div className="auth-input"><Lock size={16} /><input name="currentPassword" type="password" autoComplete="current-password" required /></div></label>}
-          {['login', 'register', 'reset-password', 'change-password'].includes(authMode) && <label><span>{authMode === 'change-password' || authMode === 'reset-password' ? 'Mật khẩu mới' : 'Mật khẩu'}</span><div className="auth-input"><Lock size={16} /><input name="password" type={showPassword ? 'text' : 'password'} autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} minLength={authMode === 'login' ? 1 : 12} maxLength={128} placeholder={authMode === 'login' ? 'Nhập mật khẩu' : 'Tối thiểu 12 ký tự'} required /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>}
-          {['reset-password', 'change-password'].includes(authMode) && <label><span>Xác nhận mật khẩu mới</span><div className="auth-input"><Lock size={16} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={12} maxLength={128} required /></div></label>}
+          {['login', 'register', 'change-password'].includes(authMode) && <label><span>{authMode === 'change-password' ? 'Mật khẩu mới' : 'Mật khẩu'}</span><div className="auth-input"><Lock size={16} /><input name="password" type={showPassword ? 'text' : 'password'} autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} minLength={authMode === 'login' ? 1 : 12} maxLength={128} placeholder={authMode === 'login' ? 'Nhập mật khẩu' : 'Tối thiểu 12 ký tự'} required /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>}
+          {authMode === 'change-password' && <label><span>Xác nhận mật khẩu mới</span><div className="auth-input"><Lock size={16} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={12} maxLength={128} required /></div></label>}
           {authMode === 'two-factor' && <label><span>Mã xác thực</span><div className="auth-input"><Shield size={16} /><input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={32} required /></div></label>}
           {authMode === 'login' && <div className="auth-options"><span>Phiên đăng nhập được bảo vệ</span><button type="button" onClick={() => setAuthMode('forgot-password')}>Quên mật khẩu?</button></div>}
           <button className="auth-submit" type="submit" disabled={authBusy}>
@@ -1289,7 +1281,6 @@ function App({ membershipDocument = null }) {
               register: 'Gửi email xác minh',
               'change-password': 'Cập nhật mật khẩu',
               'forgot-password': 'Gửi liên kết đặt lại',
-              'reset-password': 'Lưu mật khẩu mới',
               'verify-email': 'Gửi lại email xác minh',
               'two-factor': 'Xác nhận mã',
             })[authMode]} <ArrowRight size={16} />

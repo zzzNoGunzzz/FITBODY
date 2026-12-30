@@ -1,32 +1,27 @@
-# FITBODY Android — trạng thái triển khai
+# FITBODY Android migration status
 
-## Kiến trúc hiện tại
+The Android app uses Capacitor with application ID `com.fitbody.app`. React runs inside the Capacitor WebView and the native shell remains Java.
 
-Ứng dụng Android dùng Capacitor, MainActivity viết bằng Java, application ID com.fitbody.app.
-Giao diện React được đóng gói trong APK từ thư mục public. Cấu hình hiện không khai báo server URL cho màn hình chính. Đây vẫn là giao diện React chạy trong WebView của Capacitor.
+## Authentication implementation
 
-## Phần đã thực hiện
+- Firebase Email/Password registration and login are implemented in the shared client.
+- Email verification and password reset use Firebase Auth email actions.
+- Android Google sign-in uses the Capacitor Firebase Authentication plugin and then signs the WebView SDK into the same Firebase account.
+- Firebase Auth persistence uses IndexedDB in the Capacitor WebView.
+- API requests carry Firebase ID tokens. A backend Firebase Admin SDK verifier links verified Firebase UIDs with existing PostgreSQL records.
+- Existing PostgreSQL workout, FitWorld and TOTP records remain in place.
+- Firestore Security Rules protect `users/{uid}` and keep membership fields read-only to clients.
 
-- Điều chỉnh giao diện đăng nhập và bố cục điện thoại.
-- Thêm lời chào và lối tắt Workout, FitWorld trên Dashboard.
-- Thêm thẻ Regular, Pro, Ultra và bảng màu tập trung.
-- Bỏ bộ chọn màu thủ công trên giao diện.
-- Thêm điểm nhận dữ liệu membershipDocument cho phần trình bày. Hiện chưa có nguồn Firestore kết nối vào điểm này.
+## Build and runtime configuration still required
 
-## Giới hạn
+The repository has the Android app registration for Firebase project `fitbody-3fdc6`. The local Google services file reports no OAuth clients. Firebase Console setup is still needed for the Web app configuration, enabled providers, Android SHA-1/SHA-256 fingerprints and a refreshed `google-services.json`.
 
-Bản này chưa chuyển sang Jetpack Compose, chưa tích hợp Firebase và chưa hoàn thành việc chuyển dữ liệu. Các luồng phụ thuộc API hiện có vẫn giữ nguyên. Chưa xác minh camera, FitWorld hoặc đăng nhập trên thiết bị Android. APK là bản debug phục vụ kiểm tra giao diện.
+The API host must supply Firebase Admin Application Default Credentials and a PostgreSQL database. Android release builds must set `VITE_API_BASE_URL` to that HTTPS backend before bundling. These external cloud settings are not available in this checkout, so live authentication and production backend access have not been verified here.
 
-## Build
+## Data safety
 
-Tại thư mục dự án, chạy
+Database migration `004_firebase_identity_and_realtime.sql` adds the Firebase UID mapping and one-time WebSocket tickets. It does not delete or rewrite existing account data. A Firebase account with the same verified email can be linked to its legacy PostgreSQL profile. Existing Argon2 hashes are kept but are not imported into Firebase, so legacy users must create a Firebase password.
 
-    npm run mobile:sync:android
-    cd android
-    .\gradlew.bat assembleDebug
+## Validation
 
-APK nằm tại app/build/outputs/apk/debug/app-debug.apk trong thư mục android.
-
-## Kết quả
-
-Build Vite, đồng bộ Capacitor, Gradle assembleDebug và kiểm thử bảng màu đã thành công.
+Node tests verify Firebase UID linking, duplicate rejection, token-based API request construction, membership expiry behavior, and rejection of API calls without Firebase credentials. A cloud sign-in, Firestore Rules emulator run, Android device test, and production database migration require the Firebase project and signing configuration described above.

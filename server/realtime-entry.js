@@ -1,17 +1,11 @@
-// FitWorld realtime server — dedicated deployment entrypoint.
-//
-// This is the process you run on a long-lived host (Railway / Render / Fly.io /
-// a VPS) to enable true WebSocket multiplayer in production. The Vercel
-// frontend then connects to it by setting the environment variable:
-//   VITE_FITWORLD_WS_URL=wss://<your-realtime-host>/ws
-// at build time.
+// FitWorld realtime server for a long-lived host.
+// Set VITE_FITWORLD_WS_URL to this server's /ws endpoint during the web build.
 //
 // It boots the FitBody Express API (REST + presence fallback still work) and
 // attaches the authoritative FitWorld WebSocket realtime server at /ws.
 //
 // Horizontal scaling: rooms are persisted to Postgres with atomic JSONB merge
-// (see server/fitworld/router.js saveRestRoom), and presence is DB-backed, so
-// multiple REST instances stay consistent. The WebSocket realtime server is
+// and presence is DB-backed, so multiple REST instances stay consistent. The WebSocket server is
 // stateful by design — run ONE realtime instance per deployment (sticky), or
 // add a Redis pub/sub layer before scaling it horizontally.
 

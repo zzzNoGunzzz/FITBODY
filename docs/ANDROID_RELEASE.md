@@ -6,12 +6,13 @@ Confirm the owner has:
 
 - The final Google Play application package ID.
 - A verified privacy policy URL.
-- Verified Google OAuth production credentials.
-- Production API/SMTP/database configuration.
+- Firebase Authentication providers and production Web app config.
+- Android release and Play App Signing SHA fingerprints in Firebase.
+- Production API, Firebase Admin and PostgreSQL configuration.
 - A release keystore owned and backed up by the release team.
 - Data safety and account deletion declarations matching actual app behavior.
 
-Do not create a privacy policy or signing credential on behalf of the owner. Never enter keystore passwords or OAuth secrets into source files or chat.
+Do not create a privacy policy or signing credential on behalf of the owner. Never enter keystore passwords or Firebase service-account credentials into source files or chat.
 
 ## Keystore
 
@@ -37,7 +38,7 @@ A release build must use:
 - `com.fitbody.app` only after owner confirmation.
 - `targetSdk 37` or the API level required by Google Play at submission time.
 - Production HTTPS API endpoint.
-- OAuth callback configured for the production server.
+- Firebase Google sign-in verified with the Play App Signing certificate.
 - No debug endpoint or debug-only secret.
 
 Google Play upload verification can then be completed by the owner from Play Console.

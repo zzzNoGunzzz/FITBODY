@@ -5,7 +5,7 @@ const { Pool } = pg;
 
 const databaseUrl = process.env.DATABASE_URL;
 const sslDisabled = process.env.PGSSLMODE === 'disable';
-const allowLocalFallback = !databaseUrl && !process.env.VERCEL && process.env.NODE_ENV !== 'production';
+const allowLocalFallback = !databaseUrl && process.env.NODE_ENV !== 'production';
 
 export const isLocalDb = allowLocalFallback;
 
@@ -13,7 +13,7 @@ export const pool = databaseUrl
   ? new Pool({
     connectionString: databaseUrl,
     ssl: sslDisabled ? false : { rejectUnauthorized: true },
-    max: Number(process.env.PGPOOL_MAX) || (process.env.VERCEL ? 2 : 10),
+    max: Number(process.env.PGPOOL_MAX) || 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
   })

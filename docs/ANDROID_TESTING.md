@@ -24,9 +24,12 @@ adb devices -l
 | Area | Expected result |
 |---|---|
 | Startup | App opens without crash |
-| Login | Email/password flow creates the real server session |
-| Google OAuth | Custom Tab opens and callback returns to `com.fitbody.app://auth/callback` |
-| 2FA | Challenge is required and cannot be bypassed |
+| Login | Firebase email/password sign-in succeeds and the ID token authorizes the API |
+| Email verification | Unverified email is blocked and the verification link updates the account state |
+| Google sign-in | Native Google account picker signs the Android WebView into Firebase |
+| Password reset | Firebase sends a password reset email without exposing account existence |
+| 2FA | Existing TOTP challenge is required after Firebase sign-in |
+| Session | Firebase session restores after relaunch and sign-out clears local auth state |
 | Dashboard | Real account data loads |
 | Camera | Permission is requested only when camera is opened |
 | Pose AI | Pose model loads; no fake rep result |

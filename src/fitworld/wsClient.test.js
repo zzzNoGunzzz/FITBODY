@@ -3,11 +3,8 @@ import assert from 'node:assert/strict';
 import { FitWorldRestClient } from './wsClient.js';
 
 test('FitWorld REST polling suspends in the background and resumes on foreground', async () => {
-  const originalFetch = globalThis.fetch;
-  const originalDocument = globalThis.document;
   let requestCount = 0;
-  globalThis.document = { cookie: `fitbody.csrf=${'x'.repeat(64)}` };
-  globalThis.fetch = async (input) => {
+  const requestApi = async (input) => {
     requestCount += 1;
     const url = String(input);
     const payload = url.includes('/presence/heartbeat')
@@ -17,13 +14,10 @@ test('FitWorld REST polling suspends in the background and resumes on foreground
         : url.includes('/presence/state')
           ? { players: [], events: [], totalOnline: 1 }
           : { rooms: [] };
-    return new Response(JSON.stringify(payload), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
+    return payload;
   };
 
-  const client = new FitWorldRestClient({ id: 'test-user', name: 'Player' });
+  const client = new FitWorldRestClient({ id: 'test-user', name: 'Player' }, requestApi);
   const waitForStatus = (expected) => new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       unsubscribe();
@@ -55,8 +49,5 @@ test('FitWorld REST polling suspends in the background and resumes on foreground
     assert.ok(requestCount > requestsAtPause);
   } finally {
     client.disconnect();
-    globalThis.fetch = originalFetch;
-    if (originalDocument === undefined) delete globalThis.document;
-    else globalThis.document = originalDocument;
   }
 });

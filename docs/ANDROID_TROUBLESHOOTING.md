@@ -52,14 +52,15 @@ Only use `-read-only` when another instance of the same AVD is not active.
 
 The app declares camera as optional hardware. Emulator/device camera settings must allow camera access for the app. Revoked permissions are handled at the camera entry point rather than by requesting permission at startup.
 
-## OAuth callback not received
+## Firebase Google sign-in fails
 
 Verify all of the following:
 
-- Android manifest contains `com.fitbody.app://auth/callback`.
-- `GOOGLE_CALLBACK_URL` points to the production backend callback.
-- Database migration `003_native_auth_handoffs.sql` is applied.
-- The one-time ticket has not expired or been consumed.
-- Custom Tab and app deep link are not blocked by an emulator/system browser.
+- Email/Password and Google providers are enabled in Firebase Authentication.
+- `com.fitbody.app` and the current Firebase project match the Android registration.
+- Debug, release, and Play App Signing SHA-1 and SHA-256 fingerprints are registered.
+- `android/app/google-services.json` was downloaded after the fingerprint changes.
+- The Web app config values are present in `.env.local` before building.
+- `FirebaseAuthentication` is configured with the Google provider in Capacitor.
 
-Do not run database migrations against production until backup and environment approval are confirmed.
+If the error says the OAuth client is missing, refresh the Android Firebase configuration after registering the signing fingerprints.

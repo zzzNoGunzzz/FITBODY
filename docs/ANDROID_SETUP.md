@@ -1,51 +1,40 @@
-# Android setup on Windows
+# Android setup
 
-## Required software
+FITBODY uses Capacitor 9 and the application ID `com.fitbody.app`. Firebase Authentication handles email/password and native Google sign-in. Firestore stores user profiles and membership. The Android package must be registered in the same Firebase project as the Web app.
 
-1. Install Android Studio with Android SDK, Android SDK Platform 37 and Android Emulator.
-2. Install JDK 21. A compatible JDK is Eclipse Temurin 21 or Android Studio's compatible JBR.
-3. Install Node.js 22 or newer and npm.
-4. Use Git only for source control; it is not required to build the app.
+## Firebase Console setup
 
-Set `JAVA_HOME` for the current PowerShell session:
+1. Register or confirm the Android app with package `com.fitbody.app` in project `fitbody-3fdc6`.
+2. Add SHA-1 and SHA-256 fingerprints for debug and release signing keys. Add the Play App Signing fingerprints before Play Store release.
+3. Download the updated `google-services.json` and place it at `android/app/google-services.json`. This file is local configuration and is ignored by Git.
+4. Enable Email/Password and Google in Firebase Authentication.
+5. Register a Web app in the same project. Copy its public values into `.env.local` as `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_APP_ID`.
+6. Create Cloud Firestore and deploy `firestore.rules` after reviewing the currently deployed rules.
 
-```powershell
-$env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
-java -version
-```
+Google Sign-In uses the native Firebase Authentication plugin. No Google Client Secret is stored in Android or in Vite variables. Missing SHA fingerprints or an outdated Google services file causes Google sign-in to fail at runtime.
 
-The Android SDK is normally at:
+## Backend setup
 
-```text
-C:\Users\<WindowsUser>\AppData\Local\Android\Sdk
-```
+Android API requests use Firebase ID tokens. Set `VITE_API_BASE_URL` to the HTTPS origin of the running Express API before building. On the server configure `FIREBASE_PROJECT_ID`, `DATABASE_URL`, `AUTH_ENCRYPTION_KEY`, and `APP_ORIGIN`.
 
-`android/local.properties` is local machine configuration and must not be committed.
+Firebase Admin credentials must be provided with Application Default Credentials or Workload Identity. For a server outside Google Cloud, set `GOOGLE_APPLICATION_CREDENTIALS` to a service-account file stored outside this repository. Never put service-account keys in Android assets, `local.properties`, or source control.
 
-## Open the project
+The application keeps workout and FitWorld records in PostgreSQL. Firebase UID is linked to an existing user record only after Firebase confirms the email. Existing database rows are preserved by migration `004_firebase_identity_and_realtime.sql`.
+
+## Build
 
 ```powershell
-cd C:\Users\<WindowsUser>\Documents\GitHub\FITBODY
 npm install
+npm run mobile:sync:android
 npm run mobile:open:android
 ```
 
-In Android Studio, open the `android/` folder and allow Gradle sync. The project uses JDK 21 for compilation and Lint.
+Use Android Studio with Android SDK Platform 37 and JDK 21. A local debug build can be produced with `android\gradlew.bat assembleDebug`.
 
-## Emulator
+## Emulator and device checks
 
-1. Android Studio -> Device Manager -> Create Device.
-2. Choose a phone profile and API 37 system image.
-3. Start the emulator.
-4. Verify:
-
-```powershell
-C:\Users\<WindowsUser>\AppData\Local\Android\Sdk\platform-tools\adb.exe devices -l
-```
-
-The state must be `device`, not `offline`.
-
-## Backend
-
-Set `VITE_API_BASE_URL` to your deployed backend URL before building. Android has no default backend URL. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `DATABASE_URL` and `AUTH_ENCRYPTION_KEY` on the server. Never place secrets in Android source or `local.properties`.
+- Register the debug signing fingerprints before testing Google sign-in.
+- Confirm email verification, password reset, sign-out and app relaunch persistence.
+- Confirm a Firebase bearer token reaches the API and a missing token is rejected.
+- Test Firestore Rules with the emulator or Rules Playground before deployment.
+- A release build also needs release-key and Play App Signing fingerprints.

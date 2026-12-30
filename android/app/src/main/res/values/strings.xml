@@ -3,5 +3,4 @@
     <string name="app_name">FITBODY</string>
     <string name="title_activity_main">FITBODY</string>
     <string name="package_name">com.fitbody.app</string>
-    <string name="custom_url_scheme">com.fitbody.app</string>
 </resources>

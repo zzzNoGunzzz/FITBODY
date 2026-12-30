@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID, createCipheriv, createDecipheriv } from 'node:crypto';
 import { pool } from './db.js';
 import { appOrigin } from './config.js';
+import { verifyFirebaseRequest } from './firebase-admin.js';
+import { FirebaseAccountLinkError, syncFirebaseUser } from './firebase-users.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const cookieOptions = {
@@ -38,28 +40,17 @@ export function readCookie(request, name) {
   return '';
 }
 
-export function setCsrfCookie(response, token = randomToken()) {
-  response.cookie('fitbody.csrf', token, { ...cookieOptions, httpOnly: false, maxAge: 24 * 60 * 60 * 1000 });
-  return token;
-}
-
 export function clearAuthCookies(response) {
-  response.clearCookie('fitbody.sid', cookieOptions);
+  response.clearCookie('fitbody.sid', { ...cookieOptions, httpOnly: true });
   response.clearCookie('fitbody.csrf', { ...cookieOptions, httpOnly: false });
-  response.clearCookie('fitbody.oauth-state', { ...cookieOptions, httpOnly: true });
-  response.clearCookie('fitbody.oauth-verifier', { ...cookieOptions, httpOnly: true });
-  response.clearCookie('fitbody.oauth-challenge', { ...cookieOptions, httpOnly: true });
 }
 
+// Firebase ID tokens are sent explicitly in the Authorization header, so they
+// are not exposed to cross-site form requests and do not need double-submit CSRF.
 export function csrfProtection(request, response, next) {
   const origin = request.get('origin');
   if (origin && !allowedOrigins.has(origin)) {
-    return response.status(403).json({ error: 'Request origin is not allowed.' });
-  }
-  const cookieToken = readCookie(request, 'fitbody.csrf');
-  const headerToken = request.get('x-csrf-token') || '';
-  if (!cookieToken || cookieToken.length < 32 || cookieToken !== headerToken) {
-    return response.status(403).json({ error: 'Security token expired. Refresh and try again.' });
+    return response.status(403).json({ error: 'Nguồn yêu cầu không được phép.' });
   }
   return next();
 }
@@ -84,33 +75,57 @@ export async function createSession(request, response, userId) {
     httpOnly: true,
     maxAge: sessionDays * 24 * 60 * 60 * 1000,
   });
-  setCsrfCookie(response);
+}
+
+function sendIdentityError(response, error) {
+  const status = error.status || (error instanceof FirebaseAccountLinkError ? 409 : 500);
+  const code = error.code || 'authentication_failed';
+  const message = error.publicMessage || (status === 500
+    ? 'Không thể xác thực tài khoản lúc này. Hãy thử lại sau.'
+    : error.message);
+  response.status(status).json({ code, error: message });
+}
+
+export async function requireFirebaseIdentity(request, response, next) {
+  try {
+    const identity = await verifyFirebaseRequest(request);
+    const user = await syncFirebaseUser(identity);
+    request.firebaseIdentity = identity;
+    request.user = user;
+    return next();
+  } catch (error) {
+    if (error.status || error instanceof FirebaseAccountLinkError) return sendIdentityError(response, error);
+    return next(error);
+  }
 }
 
 export async function requireUser(request, response, next) {
-  try {
-    const sessionToken = readCookie(request, 'fitbody.sid');
-    if (!sessionToken) return response.status(401).json({ error: 'Sign in required.' });
-    const result = await pool.query(
-      `SELECT u.id, u.email, u.name, u.phone, u.email_verified_at, u.totp_enabled,
-              u.google_sub, u.password_hash, s.token_hash AS session_hash
-       FROM user_sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = $1 AND s.expires_at > now()`,
-      [tokenHash(sessionToken)],
-    );
-    if (!result.rowCount) {
-      clearAuthCookies(response);
-      return response.status(401).json({ error: 'Session expired. Sign in again.' });
+  return requireFirebaseIdentity(request, response, async (error) => {
+    if (error) return next(error);
+    try {
+      if (request.user.totp_enabled) {
+        const sessionToken = readCookie(request, 'fitbody.sid');
+        if (!sessionToken) {
+          return response.status(403).json({ code: 'two_factor_required', error: 'Nhập mã xác thực hai bước để tiếp tục.' });
+        }
+        const result = await pool.query(
+          `SELECT token_hash FROM user_sessions
+           WHERE token_hash = $1 AND user_id = $2 AND expires_at > now()`,
+          [tokenHash(sessionToken), request.user.id],
+        );
+        if (!result.rowCount) {
+          clearAuthCookies(response);
+          return response.status(403).json({ code: 'two_factor_required', error: 'Phiên xác thực hai bước đã hết hạn.' });
+        }
+        request.sessionHash = result.rows[0].token_hash;
+        void pool.query('UPDATE user_sessions SET last_seen_at = now() WHERE token_hash = $1', [request.sessionHash])
+          .catch((updateError) => console.error('Unable to update two-factor verification activity.', updateError));
+      }
+      return next();
+    } catch (internalError) {
+      return next(internalError);
     }
-    request.user = result.rows[0];
-    request.sessionHash = result.rows[0].session_hash;
-    void pool.query('UPDATE user_sessions SET last_seen_at = now() WHERE token_hash = $1', [request.sessionHash])
-      .catch((error) => console.error('Unable to update session activity.', error));
-    return next();
-  } catch (error) {
-    return next(error);
-  }
+  });
 }
 
 export function getEncryptionKey() {
@@ -130,7 +145,7 @@ export function encryptSecret(plainText) {
 }
 
 export function decryptSecret(value) {
-  const [encodedIv, encodedTag, encodedData] = value.split('.');
+  const [encodedIv, encodedTag, encodedData] = String(value || '').split('.');
   if (!encodedIv || !encodedTag || !encodedData) throw new Error('Stored authenticator secret is malformed.');
   const decipher = createDecipheriv('aes-256-gcm', getEncryptionKey(), Buffer.from(encodedIv, 'base64url'));
   decipher.setAuthTag(Buffer.from(encodedTag, 'base64url'));

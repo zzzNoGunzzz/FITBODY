@@ -10,10 +10,9 @@ test('production app starts without SMTP configuration', () => {
   const env = {
     ...process.env,
     NODE_ENV: 'production',
-    VERCEL_ENV: 'production',
     DATABASE_URL: 'postgresql://test:test@127.0.0.1:5432/fitbody',
     AUTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
-    APP_ORIGIN: 'https://fitbodyapp.vercel.app',
+    APP_ORIGIN: 'https://app.fitbody.test',
   };
   for (const name of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM']) {
     delete env[name];
@@ -33,7 +32,7 @@ test('production app starts without SMTP configuration', () => {
 });
 
 test('app starts without optional API environment variables', () => {
-  const env = { ...process.env, NODE_ENV: 'production', VERCEL_ENV: 'production' };
+  const env = { ...process.env, NODE_ENV: 'production' };
   delete env.DATABASE_URL;
   delete env.AUTH_ENCRYPTION_KEY;
   delete env.APP_ORIGIN;
@@ -73,19 +72,19 @@ test('native app CORS allows credentialed requests only from registered WebView 
   }));
 
   const { port } = server.address();
-  const nativeResponse = await fetch(`http://127.0.0.1:${port}/api/auth/csrf`, {
+  const nativeResponse = await fetch(`http://127.0.0.1:${port}/api/health`, {
     method: 'OPTIONS',
     headers: {
       Origin: 'https://localhost',
       'Access-Control-Request-Method': 'POST',
-      'Access-Control-Request-Headers': 'content-type,x-csrf-token',
+      'Access-Control-Request-Headers': 'content-type,authorization',
     },
   });
   assert.equal(nativeResponse.status, 204);
   assert.equal(nativeResponse.headers.get('access-control-allow-origin'), 'https://localhost');
   assert.equal(nativeResponse.headers.get('access-control-allow-credentials'), 'true');
 
-  const untrustedResponse = await fetch(`http://127.0.0.1:${port}/api/auth/csrf`, {
+  const untrustedResponse = await fetch(`http://127.0.0.1:${port}/api/health`, {
     method: 'OPTIONS',
     headers: { Origin: 'https://attacker.example' },
   });

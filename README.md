@@ -1,104 +1,78 @@
 # FITBODY
 
-Ứng dụng React/Vite có API Node.js/Express và PostgreSQL. Vercel phục vụ frontend tĩnh và Express API; phiên đăng nhập dùng cookie `HttpOnly`, CSRF token, giới hạn tốc độ, mật khẩu Argon2id, xác minh email, OAuth Google và TOTP 2FA. Hồ sơ, danh sách bài tập, lịch sử, buổi đang tập và trang phục được lưu theo tài khoản trong PostgreSQL.
+FITBODY là ứng dụng React và Vite với API Node.js, Express và PostgreSQL. Capacitor đóng gói ứng dụng Android. Firebase Authentication quản lý đăng nhập, xác minh email, đặt lại mật khẩu và Google Sign-In. Cloud Firestore lưu hồ sơ người dùng và trạng thái membership. Dữ liệu tập luyện và FitWorld vẫn nằm trong PostgreSQL để giữ nguyên các liên kết và dữ liệu hiện có.
 
 ## Chạy local
 
-Yêu cầu Node.js 22+, PostgreSQL và một máy chủ SMTP để thử luồng đăng ký/xác minh email.
+Yêu cầu Node.js 22 trở lên, PostgreSQL và quyền cấu hình dự án Firebase.
 
-1. Cài dependencies: `npm install`.
-2. Tạo database PostgreSQL `fitbody`.
-3. Sao chép `.env.example` thành `.env`; đặt `DATABASE_URL`, `PGSSLMODE=disable` cho PostgreSQL local và cấu hình SMTP.
-4. Chạy schema: `npm run db:migrate`.
-5. Chạy frontend và API: `npm run dev`. Vite dùng `http://localhost:5173`, API dùng cổng `3000`.
+1. Chạy `npm install`.
+2. Sao chép `.env.example` thành `.env`. Đặt `DATABASE_URL`, `FIREBASE_PROJECT_ID` và `AUTH_ENCRYPTION_KEY`.
+3. Đăng ký một Web app trong Firebase Console. Điền `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` và `VITE_FIREBASE_APP_ID` trong `.env.local`.
+4. Bật Email/Password và Google trong Firebase Authentication. Tạo Cloud Firestore và triển khai `firestore.rules`.
+5. Chạy `npm run db:migrate` để thêm liên kết Firebase UID và vé WebSocket một lần dùng.
+6. Chạy `npm run dev`. Vite dùng cổng 5173 và Express dùng cổng 3000.
 
-Để thử Google OAuth, tạo OAuth client dạng Web và đặt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`. Callback local mặc định là `http://localhost:3000/api/auth/google/callback`; đăng ký URL này trong Google Cloud Console.
+Web app Firebase dùng cùng dự án `fitbody-3fdc6` với ứng dụng Android. Các giá trị `VITE_FIREBASE_*` là cấu hình ứng dụng công khai. Không đặt Firebase service account, private key hoặc thông tin quản trị trong biến Vite.
 
-## Ứng dụng Android/iOS
+## Thiết lập Firebase
 
-FITBODY dùng Capacitor để đóng gói giao diện React thành app native. App ID hiện tại là `com.fitbody.app` (cần xác nhận/đổi trước khi phát hành). Bản Android cần `VITE_API_BASE_URL` trỏ đến backend do bạn triển khai khi build. Không có tên miền mặc định.
+### Authentication
 
-1. Cài dependencies rồi tạo Android project một lần: `npm install`, `npm run mobile:add:android`. Capacitor App và Browser plugins xử lý vòng đời, nút Back và Google Sign-In qua Custom Tab.
-2. Đồng bộ giao diện Android trên Windows: `npm run mobile:sync:android`. Trên macOS, đồng bộ cả hai nền tảng bằng `npm run mobile:sync`; có thể đồng bộ riêng iOS bằng `npm run mobile:sync:ios`.
-3. Mở Android Studio: `npm run mobile:open:android`. Build và ký Android App Bundle (`.aab`) trong Android Studio.
-4. Trên macOS có Xcode, đồng bộ project iOS bằng `npm run mobile:sync:ios` rồi mở bằng `npm run mobile:open:ios`. Nếu tạo project ở checkout mới chưa có thư mục `ios/`, chạy `npm run mobile:add:ios` trước.
+- Bật Email/Password và Google trong trang Authentication của Firebase Console.
+- Thêm tên miền web production vào danh sách Authorized domains.
+- Đặt ngôn ngữ và mẫu email xác minh/đặt lại mật khẩu trong Firebase Console.
+- Trên Android, giữ package `com.fitbody.app`, thêm SHA-1 và SHA-256 của debug, release và Play App Signing vào Firebase, sau đó tải lại `google-services.json`.
+- Đăng ký cấu hình ứng dụng Android và Web trong cùng Firebase project. App không chứa Google Client Secret.
 
-Backend chỉ chấp nhận credentialed CORS từ origin production và Capacitor WebView. Google Sign-In trên Android mở Google OAuth trong Custom Tab rồi trả về `com.fitbody.app://auth/callback`; backend đổi vé dùng một lần thành phiên cookie hoặc thử thách 2FA. Chạy `npm run db:migrate` ở backend trước khi phát hành để tạo bảng handoff native. Google OAuth vẫn cần cấu hình OAuth client và callback server trong Google Cloud Console. iOS build/sign cần macOS + Xcode; Google OAuth native hiện chỉ được cấu hình cho Android. Khi app Android xuống nền, phân tích camera dừng và giải phóng camera/model, FitWorld dừng render/polling, nhạc tạm dừng và chỉ phát lại nếu trước đó đang bật. Unity hiện mới có build WebGL; nhúng Unity runtime vào app native là giai đoạn tiếp theo, chưa có trong bản app shell này.
+### Firestore và membership
 
-Build Android cần Android SDK, Android Studio/Gradle và JDK 21. Không commit keystore hoặc signing secret; cấu hình ký release riêng trong môi trường phát hành. Debug APK và kiểm thử emulator đã được xác minh trong môi trường hiện tại; release AAB và nghiệm thu thiết bị thật vẫn cần signing và thông tin chủ sở hữu.
+Hồ sơ nằm tại `users/{uid}`. Hồ sơ mới nhận membership `REGULAR` miễn phí. Firestore Rules chỉ cho chủ tài khoản đọc/sửa thông tin hồ sơ được phép và từ chối thay đổi membership. Quyền cập nhật membership chỉ nên chạy từ máy chủ tin cậy qua Firebase Admin SDK hoặc công cụ quản trị có xác thực riêng.
 
-Tài liệu Android Windows:
+Chạy `firebase deploy --only firestore:rules` sau khi đã đăng nhập Firebase CLI bằng tài khoản có quyền trên đúng project. Lệnh này cập nhật rules đang hoạt động, vì vậy hãy so sánh với rules hiện có trước khi triển khai.
 
-- [Thiết lập Android](docs/ANDROID_SETUP.md)
-- [Build APK/AAB](docs/ANDROID_BUILD.md)
-- [Cài đặt APK](docs/ANDROID_INSTALL.md)
-- [Signing và phát hành](docs/ANDROID_RELEASE.md)
-- [Kiểm thử Android](docs/ANDROID_TESTING.md)
-- [Khắc phục sự cố](docs/ANDROID_TROUBLESHOOTING.md)
+### Firebase Admin trên API
 
-## Bộ chọn bài tập, Combo và Lịch tập tuần
+API kiểm tra Firebase ID token bằng Firebase Admin SDK rồi liên kết Firebase UID với hồ sơ PostgreSQL. Trên môi trường Google Cloud, dùng Application Default Credentials hoặc Workload Identity. Nếu máy chủ ngoài Google Cloud cần `GOOGLE_APPLICATION_CREDENTIALS` trỏ đến service-account file được giữ ngoài repository. Không commit file đó.
 
-Trang **Chọn bài tập** gồm 3 chế độ:
+## Chuyển tài khoản cũ
 
-- **Bài tập**: thư viện bài tập theo nhóm cơ kèm tìm kiếm, lọc độ khó, xem chi tiết và chỉnh số hiệp/số lần.
-- **Combo**: các gói bài tập dựng sẵn theo mục tiêu (khởi động, ngực & tay, chân & mông, core, lưng, toàn thân, vai & tay). Mỗi combo có thể bắt đầu tập ngay, thêm toàn bộ vào danh sách hoặc gán vào một ngày trong lịch tuần.
-- **Lịch tuần**: tự thiết kế lịch 7 ngày (T2 → CN), thêm bài lẻ hoặc cả combo, chọn ngày đích, sao chép ngày, xóa ngày, tạo nhanh lịch gợi ý theo số ngày tập và mục tiêu, rồi bắt đầu buổi tập của từng ngày.
+Firebase UID là danh tính đăng nhập mới. Sau khi Firebase xác nhận email, API liên kết UID với hồ sơ PostgreSQL cùng email đã xác minh. Hồ sơ tập luyện, FitWorld, TOTP và dữ liệu tài khoản cũ được giữ nguyên. Không có dữ liệu nào bị xóa trong migration.
 
-Lịch tập tuần được lưu tự động trên thiết bị (`fitbody-week-plan`) và đồng bộ vào tài khoản (`/api/account-data`) cùng với danh sách bài tập đã lưu. Dashboard hiển thị lịch của hôm nay và liên kết thẳng sang Combo/Lịch tuần.
+Mật khẩu Argon2 cũ không được nhập sang Firebase vì Firebase không thể dùng trực tiếp hash hiện tại. Người dùng cũ cần đăng ký Firebase bằng cùng email đã xác minh rồi xác nhận email. Nếu email chưa xác minh trong hệ thống cũ, cần xác minh quyền sở hữu trước khi liên kết dữ liệu.
 
-FitWorld hiện có thế giới 3D dựng bằng Three.js. Dự án UnityAvatar độc lập hiện build WebGL; Unity as a Library chưa được nhúng vào Android/iOS.
+Thông tin hồ sơ và membership nằm trong Firestore. Dữ liệu tập luyện và FitWorld vẫn dùng PostgreSQL để tránh phá vỡ các bảng liên kết hiện có. Migration `004_firebase_identity_and_realtime.sql` chỉ thêm cột UID và bảng vé WebSocket, không chuyển hoặc xóa dữ liệu tài khoản.
 
-## Theo dõi bài tập bằng camera
+## API và phiên đăng nhập
 
-FitBody dùng MediaPipe Pose Landmarker chạy trên thiết bị để nhận diện pose. Các bài được hỗ trợ dùng analyzer riêng, làm mượt keypoints và state machine theo chu trình bắt đầu → chuyển động → đạt pha đích → trở về; rep chỉ được tính sau chu trình đầy đủ. Thiếu độ tin cậy hoặc phát hiện lỗi form mức nghiêm trọng thì rep không được ghi nhận. Bài chưa có analyzer tiếp tục dùng theo dõi thủ công và không giả lập số rep AI.
+Ứng dụng gửi Firebase ID token qua header `Authorization: Bearer`. Firebase SDK duy trì và làm mới phiên đăng nhập. Với tài khoản đã bật TOTP, API yêu cầu thêm bước TOTP trước khi truy cập dữ liệu. Khi cần kết nối WebSocket, API cấp vé ngắn hạn dùng một lần.
 
-Trong màn hình tập, **AI Movement Analysis** hiển thị các khớp đang theo dõi, số đo thực tế, ngưỡng biên độ của state machine và lý do chuyển động chưa hoàn tất. Skeleton xanh/vàng phản ánh độ tin cậy nhận diện, không phải đánh giá form. Hướng dẫn vị trí camera được cung cấp ở bước chuẩn bị camera cho các bài có hướng dẫn.
+Trên Android, đặt `VITE_API_BASE_URL` trong cấu hình build để trỏ đến API HTTPS đang vận hành. Web có thể dùng cùng origin. API production cần `APP_ORIGIN`, `DATABASE_URL`, Firebase Admin credentials và `AUTH_ENCRYPTION_KEY` để hỗ trợ TOTP đã bật.
 
-Ngưỡng được cấu hình riêng theo analyzer và có thể thích nghi trong buổi tập; calibration tùy chỉnh lưu bền vững theo bài tập chưa được hỗ trợ. Các con số mục tiêu trong giao diện được quy đổi từ ngưỡng hiện hành, không phải khuyến nghị y khoa.
+## Android
 
-Tạo khóa mã hóa TOTP 32 byte bằng Node.js:
-
-```bash
-node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```powershell
+npm run mobile:sync:android
+npm run mobile:open:android
 ```
 
-Đặt kết quả vào `AUTH_ENCRYPTION_KEY`. Không dùng lại khóa này ở môi trường khác và không commit `.env`.
+Build debug bằng Gradle trong Android Studio hoặc chạy `android\gradlew.bat assembleDebug`. Build Android cần Android SDK và JDK 21. Không commit signing key hoặc cấu hình máy cá nhân.
 
-## Triển khai Vercel
+Google Sign-In native cần SHA-1/SHA-256 được thêm trong Firebase Console và `google-services.json` mới. File cấu hình Android hiện có trong checkout là ignored bởi Git và không được thay thế trong repository.
 
-Vercel dùng `index.js` ở thư mục gốc làm Express Function; `server/index.js` chỉ khởi chạy server local. Vite build frontend vào `public/`, nơi Express phục vụ file tĩnh. Không đặt `outputDirectory` hoặc rewrite tùy chỉnh trong `vercel.json`: để preset Express tự tìm entrypoint gốc và chuyển request API tới app.
+## Kiểm tra
 
-1. Liên kết repo/project với Vercel, sau đó cấu hình biến môi trường cho **Preview** và **Production**.
-2. Cần `DATABASE_URL` (PostgreSQL hỗ trợ TLS) và `AUTH_ENCRYPTION_KEY` trong cả hai môi trường. Giữ khóa ổn định để giải mã TOTP; nếu Preview và Production dùng chung database thì phải dùng cùng khóa. Mặc định API dùng tối đa 2 kết nối PostgreSQL mỗi function; dùng connection string có pooling nếu nhà cung cấp hỗ trợ.
-3. Với Production, đặt thêm `APP_ORIGIN=https://<domain>` và SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) để bật đăng ký/xác minh email và đặt lại mật khẩu. Preview tự dùng host deployment hiện tại; email không hoạt động nếu chưa cấu hình SMTP.
-4. Google OAuth là tùy chọn: đặt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và `GOOGLE_CALLBACK_URL=https://<domain>/api/auth/google/callback`; đăng ký callback này trong Google Cloud Console.
-5. Chạy `npm run db:migrate` một lần với `DATABASE_URL` của database đích trước khi dùng API. PostgreSQL phải cho phép kết nối TLS từ Vercel.
-6. Deploy Preview để xác minh, rồi kiểm tra `/api/health`, đăng ký/xác minh email, đăng nhập, 2FA và lưu dữ liệu. Chỉ đưa Production lên khi đã cấu hình đủ biến môi trường.
+```powershell
+npm test
+npm run build
+```
 
-Không commit secret hoặc đặt `PGSSLMODE=disable` trên Vercel. Vercel và PostgreSQL phải có kết nối mạng tới nhau; ưu tiên database có endpoint pooling và truy cập TLS.
+Kiểm tra Firebase Auth, Google OAuth, Firestore Security Rules trên dự án thật cần Firebase Web app config, cấu hình OAuth Android và Firebase Admin credentials. Chưa thể tuyên bố các luồng cloud này đã được kiểm thử thực tế khi thiếu những cấu hình đó.
 
-Preview và Production hiện dùng chung `DATABASE_URL`; không dùng dữ liệu production trong Preview. Tách database/branch trước khi đưa Production vào sử dụng. Preview branching tự động của Neon cần deployment gắn với Git branch; deploy trực tiếp bằng CLI không tạo branch riêng.
+## Tính năng ứng dụng
 
-### Cấu hình SMTP bằng Resend
+- Thư viện bài tập, bộ lập kế hoạch tuần, lịch sử tập và theo dõi chuyển động bằng MediaPipe.
+- FitWorld 3D, REST presence và máy chủ WebSocket tùy chọn.
+- Membership Regular, Pro và Ultra hiển thị theo hồ sơ Firestore.
 
-1. Tạo tài khoản Resend, xác minh domain gửi email và tạo API key. Không dùng sender/domain chưa được xác minh cho tài khoản người dùng thật.
-2. Trong Vercel Project → Settings → Environment Variables, thêm các biến sau cho Preview và Production; đặt `SMTP_PASS` là API key và chọn loại Sensitive/Encrypted nếu có:
-
-   - `SMTP_HOST=smtp.resend.com`
-   - `SMTP_PORT=465`
-   - `SMTP_SECURE=true`
-   - `SMTP_USER=resend`
-   - `SMTP_PASS=<Resend API key>`
-   - `SMTP_FROM=FITBODY <no-reply@your-verified-domain>`
-
-3. Redeploy Preview sau khi lưu biến môi trường. Không gửi API key qua chat hoặc commit vào repository.
-
-## Lưu ý bảo mật và chuyển đổi dữ liệu
-
-- Session ID là token ngẫu nhiên trong cookie `HttpOnly`; database chỉ lưu hash token. Cookie `Secure` được bật production; POST/PUT/DELETE cần CSRF double-submit token và origin hợp lệ.
-- Bộ đếm giới hạn đăng nhập/khôi phục được lưu bằng hash trong PostgreSQL để dùng chung giữa các Vercel Function instances.
-- Mật khẩu phải dài 12–128 ký tự, được băm Argon2id. Email xác minh hết hạn sau 24 giờ, đặt lại mật khẩu sau 1 giờ; token dùng một lần.
-- Khóa TOTP được mã hóa AES-256-GCM; mã khôi phục chỉ hiện lúc tạo và được lưu dưới dạng hash. Lưu chúng an toàn trước khi đóng màn hình.
-- Profile Google, xác minh email, đặt lại mật khẩu và đăng ký cần cấu hình OAuth/SMTP thực. Server trả lỗi cấu hình rõ ràng thay vì giả lập thành công.
-- Tài khoản mẫu và mật khẩu cũ lưu trong `localStorage` không được nhập vào database. Dữ liệu tập local hiện có được dùng làm dữ liệu ban đầu khi tài khoản online mới chưa có dữ liệu; sau đó dữ liệu được tải/lưu theo user đăng nhập.
-- Migration hiện chỉ tạo schema, không seed tài khoản/dữ liệu.
+UnityAvatar hiện là bản WebGL độc lập và chưa được nhúng vào app shell Android/iOS.

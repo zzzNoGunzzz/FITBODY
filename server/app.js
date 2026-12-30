@@ -29,10 +29,10 @@ if (isLocalDb && !process.env.AUTH_ENCRYPTION_KEY) {
   }
 }
 
-const apiConfigured = Boolean((process.env.DATABASE_URL || isLocalDb) && process.env.AUTH_ENCRYPTION_KEY);
+const apiConfigured = Boolean(process.env.DATABASE_URL || isLocalDb);
 
 app.disable('x-powered-by');
-app.set('trust proxy', process.env.TRUST_PROXY === 'true' || process.env.VERCEL ? 1 : false);
+app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -56,7 +56,7 @@ app.use((request, response, next) => {
   if (!origin || !allowedOrigins.has(origin)) return next();
   response.setHeader('Access-Control-Allow-Origin', origin);
   response.setHeader('Access-Control-Allow-Credentials', 'true');
-  response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token');
+  response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   response.vary('Origin');
   if (request.method === 'OPTIONS') return response.sendStatus(204);

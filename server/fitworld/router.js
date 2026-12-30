@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db.js';
-import { csrfProtection, requireUser } from '../security.js';
+import { csrfProtection, randomToken, requireUser, tokenHash } from '../security.js';
 import {
   DEFAULT_AVATAR,
   CHAT_RATE_LIMIT_MS,
@@ -26,6 +26,21 @@ const router = Router();
 let schemaPromise = null;
 const presenceLastChatAt = new Map();
 const restRoomManager = new RoomManager();
+
+router.post('/ws-ticket', csrfProtection, requireUser, async (request, response, next) => {
+  try {
+    const ticket = randomToken(24);
+    await pool.query('DELETE FROM fitworld_ws_tickets WHERE expires_at <= now()');
+    await pool.query(
+      `INSERT INTO fitworld_ws_tickets (token_hash, user_id, expires_at)
+       VALUES ($1, $2, now() + interval '1 minute')`,
+      [tokenHash(ticket), request.user.id],
+    );
+    response.json({ ticket });
+  } catch (error) {
+    next(error);
+  }
+});
 
 function roomBucket(roomId) {
   return `fw-room:${String(roomId || '').toUpperCase()}`;
@@ -262,7 +277,7 @@ router.get('/meta', (_req, res) => {
   });
 });
 
-// ---- Serverless-compatible FitWorld rooms for REST/Vercel deployment ----
+// ---- PostgreSQL-backed FitWorld rooms for the authenticated REST API ----
 async function persistRestRoomsForUser(room) {
   if (!room) return;
   try {

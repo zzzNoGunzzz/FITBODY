@@ -17,7 +17,6 @@ export function getFitWorldWsUrl() {
 export function shouldUseFitWorldRestFallback() {
   if (typeof window === 'undefined') return false;
   const override = import.meta?.env?.VITE_FITWORLD_WS_URL;
-  // Vercel Functions cannot keep the in-memory WebSocket server alive between requests.
   // Without a dedicated realtime origin use authenticated REST presence instead.
   if (override) return false;
   if (Capacitor.isNativePlatform()) return true;
@@ -32,7 +31,8 @@ export function getFitWorldRealtimeLabel() {
 }
 
 export class FitWorldClient {
-  constructor() {
+  constructor(requestApi = apiRequest) {
+    this.requestApi = requestApi;
     this.ws = null;
     this.listeners = new Map();
     this.reconnectTimer = null;
@@ -40,6 +40,8 @@ export class FitWorldClient {
     this.attempts = 0;
     this.manualClose = false;
     this.status = 'disconnected';
+    this.connectGeneration = 0;
+    this.authPending = false;
   }
 
   #emitBatch = null;
@@ -78,19 +80,30 @@ export class FitWorldClient {
     this.#emit('status', status);
   }
 
-  connect() {
+  async connect() {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
+    if (this.authPending) return;
     this.manualClose = false;
     clearTimeout(this.reconnectTimer);
     this.#setStatus('connecting');
+    this.authPending = true;
+    const generation = ++this.connectGeneration;
 
     let socket;
     try {
-      socket = new WebSocket(getFitWorldWsUrl());
-    } catch {
-      this.#setStatus('error');
-      this.#scheduleReconnect();
+      const { ticket } = await this.requestApi('/fitworld/ws-ticket', { method: 'POST', body: {} });
+      if (this.manualClose || generation !== this.connectGeneration) return;
+      const socketUrl = new URL(getFitWorldWsUrl());
+      socketUrl.searchParams.set('ticket', ticket);
+      socket = new WebSocket(socketUrl.toString());
+    } catch (error) {
+      if (generation !== this.connectGeneration || this.manualClose) return;
+      this.#setStatus(error?.status === 401 || error?.status === 403 ? 'unauthorized' : 'error');
+      this.#emit('error', { error: error?.message || 'Không thể xác thực kết nối FitWorld.' });
+      if (error?.status !== 401 && error?.status !== 403) this.#scheduleReconnect();
       return;
+    } finally {
+      if (generation === this.connectGeneration) this.authPending = false;
     }
     this.ws = socket;
 
@@ -146,6 +159,8 @@ export class FitWorldClient {
 
   disconnect() {
     this.manualClose = true;
+    this.connectGeneration += 1;
+    this.authPending = false;
     clearTimeout(this.reconnectTimer);
     clearInterval(this.heartbeatTimer);
     if (this.ws) {
@@ -157,8 +172,9 @@ export class FitWorldClient {
 }
 
 export class FitWorldRestClient {
-  constructor(currentUser) {
+  constructor(currentUser, requestApi = apiRequest) {
     this.currentUser = currentUser;
+    this.requestApi = requestApi;
     this.listeners = new Map();
     this.status = 'disconnected';
     this.zoneId = 'plaza';
@@ -197,7 +213,7 @@ export class FitWorldRestClient {
   }
 
   async #heartbeat(state = {}) {
-    return apiRequest('/fitworld/presence/heartbeat', {
+    return this.requestApi('/fitworld/presence/heartbeat', {
       method: 'POST',
       body: { zoneId: this.zoneId, state },
     });
@@ -216,7 +232,7 @@ export class FitWorldRestClient {
       }
       if (this.currentRestRoom?.id && now - this.lastRoomSyncAt >= 900) {
         try {
-          const currentRoom = await apiRequest('/fitworld/room/current');
+          const currentRoom = await this.requestApi('/fitworld/room/current');
           if (this.manualClose || this.suspended) return;
           this.lastRoomSyncAt = now;
           if (currentRoom?.room) {
@@ -228,7 +244,7 @@ export class FitWorldRestClient {
           }
         } catch { /* room polling is best effort */ }
       }
-      const state = await apiRequest(`/fitworld/presence/state?zoneId=${encodeURIComponent(this.zoneId)}`);
+      const state = await this.requestApi(`/fitworld/presence/state?zoneId=${encodeURIComponent(this.zoneId)}`);
       if (this.manualClose || this.suspended) return;
       this.lastPresencePollAt = Date.now();
       this.instanceId = state.instanceId || this.instanceId;
@@ -280,7 +296,7 @@ export class FitWorldRestClient {
     this.#heartbeat().then(async (result) => {
       if (this.manualClose || this.suspended || generation !== this.connectionGeneration) return;
       this.instanceId = result.instanceId || this.instanceId;
-      const profileResult = await apiRequest('/fitworld/profile').catch(() => null);
+      const profileResult = await this.requestApi('/fitworld/profile').catch(() => null);
       if (this.manualClose || this.suspended || generation !== this.connectionGeneration) return;
       const profile = profileResult?.profile;
       this.#setStatus('connected');
@@ -296,7 +312,7 @@ export class FitWorldRestClient {
       this.#poll({ forcePresence: true });
       // Normal entry intentionally starts in Central Plaza.
       // Existing matches are never restored automatically; rejoin must be explicit.
-      apiRequest('/fitworld/rooms').then((result) => this.#emit('rooms_list', { rooms: result.rooms || [] })).catch(() => {});
+      this.requestApi('/fitworld/rooms').then((result) => this.#emit('rooms_list', { rooms: result.rooms || [] })).catch(() => {});
       this.pollTimer = setInterval(() => this.#poll(), 2500);
     }).catch((error) => {
       if (this.manualClose || this.suspended || generation !== this.connectionGeneration) return;
@@ -323,11 +339,11 @@ export class FitWorldRestClient {
       return true;
     }
     if (payload.type === 'list_rooms') {
-      apiRequest('/fitworld/rooms').then((result) => this.#emit('rooms_list', { rooms: result.rooms || [] })).catch(() => {});
+      this.requestApi('/fitworld/rooms').then((result) => this.#emit('rooms_list', { rooms: result.rooms || [] })).catch(() => {});
       return true;
     }
     if (payload.type === 'create_room') {
-      apiRequest('/fitworld/rooms', { method: 'POST', body: {
+      this.requestApi('/fitworld/rooms', { method: 'POST', body: {
         gameType: payload.gameType,
         name: payload.name,
         isPrivate: payload.isPrivate,
@@ -336,52 +352,52 @@ export class FitWorldRestClient {
       } }).then((result) => {
         this.#emit('room_state', { room: result.room || null });
         this.#emit('notice', { message: 'Đã tạo phòng. Chia sẻ mã phòng để mời bạn bè!' });
-        return apiRequest('/fitworld/rooms').then((r) => this.#emit('rooms_list', { rooms: r.rooms || [] })).catch(() => {});
+        return this.requestApi('/fitworld/rooms').then((r) => this.#emit('rooms_list', { rooms: r.rooms || [] })).catch(() => {});
       }).catch((error) => this.#emit('error', { error: error?.message || 'Không thể tạo phòng.' }));
       return true;
     }
     if (payload.type === 'join_room') {
-      apiRequest(`/fitworld/rooms/${encodeURIComponent(payload.roomId)}/join`, { method: 'POST', body: { password: payload.password || '' } }).then((result) => {
+      this.requestApi(`/fitworld/rooms/${encodeURIComponent(payload.roomId)}/join`, { method: 'POST', body: { password: payload.password || '' } }).then((result) => {
         this.#emit('room_state', { room: result.room || null });
-        return apiRequest('/fitworld/rooms').then((r) => this.#emit('rooms_list', { rooms: r.rooms || [] })).catch(() => {});
+        return this.requestApi('/fitworld/rooms').then((r) => this.#emit('rooms_list', { rooms: r.rooms || [] })).catch(() => {});
       }).catch((error) => this.#emit('error', { error: error?.message || 'Không thể vào phòng.' }));
       return true;
     }
     if (payload.type === 'leave_room') {
-      apiRequest('/fitworld/rooms/leave', { method: 'POST', body: {} }).then((result) => {
+      this.requestApi('/fitworld/rooms/leave', { method: 'POST', body: {} }).then((result) => {
         this.#emit('room_state', { room: result.room || null });
-        return apiRequest('/fitworld/rooms').then((r) => this.#emit('rooms_list', { rooms: r.rooms || [] })).catch(() => {});
+        return this.requestApi('/fitworld/rooms').then((r) => this.#emit('rooms_list', { rooms: r.rooms || [] })).catch(() => {});
       }).catch((error) => this.#emit('error', { error: error?.message || 'Không thể rời phòng.' }));
       return true;
     }
     if (payload.type === 'set_ready') {
       const room = this.currentRestRoom;
       if (!room) return false;
-      apiRequest(`/fitworld/rooms/${encodeURIComponent(room.id)}/ready`, { method: 'POST', body: { ready: Boolean(payload.ready) } }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Không thể cập nhật trạng thái sẵn sàng.' }));
+      this.requestApi(`/fitworld/rooms/${encodeURIComponent(room.id)}/ready`, { method: 'POST', body: { ready: Boolean(payload.ready) } }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Không thể cập nhật trạng thái sẵn sàng.' }));
       return true;
     }
     if (payload.type === 'start_match') {
       const room = this.currentRestRoom;
       if (!room) return false;
-      apiRequest(`/fitworld/rooms/${encodeURIComponent(room.id)}/start`, { method: 'POST', body: {} }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Không thể bắt đầu trận.' }));
+      this.requestApi(`/fitworld/rooms/${encodeURIComponent(room.id)}/start`, { method: 'POST', body: {} }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Không thể bắt đầu trận.' }));
       return true;
     }
     if (payload.type === 'game_action') {
       const room = this.currentRestRoom;
       if (!room) return false;
-      apiRequest(`/fitworld/rooms/${encodeURIComponent(room.id)}/action`, { method: 'POST', body: { action: payload.action || {} } }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Nước đi không hợp lệ.' }));
+      this.requestApi(`/fitworld/rooms/${encodeURIComponent(room.id)}/action`, { method: 'POST', body: { action: payload.action || {} } }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Nước đi không hợp lệ.' }));
       return true;
     }
     if (payload.type === 'vote_rematch') {
       const room = this.currentRestRoom;
       if (!room) return false;
-      apiRequest(`/fitworld/rooms/${encodeURIComponent(room.id)}/rematch`, { method: 'POST', body: {} }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Không thể bình chọn chơi lại.' }));
+      this.requestApi(`/fitworld/rooms/${encodeURIComponent(room.id)}/rematch`, { method: 'POST', body: {} }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Không thể bình chọn chơi lại.' }));
       return true;
     }
     if (payload.type === 'update_room_config') {
       const room = this.currentRestRoom;
       if (!room) return false;
-      apiRequest(`/fitworld/rooms/${encodeURIComponent(room.id)}/config`, { method: 'POST', body: { config: payload.config || payload.settings || {} } }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Không thể cập nhật cấu hình phòng.' }));
+      this.requestApi(`/fitworld/rooms/${encodeURIComponent(room.id)}/config`, { method: 'POST', body: { config: payload.config || payload.settings || {} } }).then((result) => this.#emit('room_state', { room: result.room })).catch((error) => this.#emit('error', { error: error?.message || 'Không thể cập nhật cấu hình phòng.' }));
       return true;
     }
     if (payload.type === 'move') {
@@ -406,14 +422,14 @@ export class FitWorldRestClient {
       return true;
     }
     if (payload.type === 'chat') {
-      apiRequest('/fitworld/presence/event', {
+      this.requestApi('/fitworld/presence/event', {
         method: 'POST',
         body: { eventType: 'chat', zoneId: this.zoneId, text: payload.text },
       }).then(() => this.#poll({ forcePresence: true })).catch(() => {});
       return true;
     }
     if (payload.type === 'emote') {
-      apiRequest('/fitworld/presence/event', {
+      this.requestApi('/fitworld/presence/event', {
         method: 'POST',
         body: { eventType: 'emote', zoneId: this.zoneId, text: payload.emote },
       }).then(() => this.#poll({ forcePresence: true })).catch(() => {});

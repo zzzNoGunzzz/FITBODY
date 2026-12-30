@@ -1,7 +1,7 @@
 // Authoritative WebSocket Realtime Server for FitWorld.
 // Attaches cleanly to the existing Node HTTP server on path `/ws`.
-// Authenticates via FitBody's existing `fitbody.sid` HttpOnly session cookie
-// (SHA-256 hashed in `user_sessions`). Supports an optional `authResolver`
+// Authenticates through one-time tickets minted after a verified Firebase token
+// has been checked by the REST API. Supports an optional `authResolver`
 // override for isolated automated multi-client tests.
 
 import { WebSocketServer } from 'ws';
@@ -24,22 +24,6 @@ import {
 import { InstanceManager } from './instanceManager.js';
 import { RoomManager } from './roomManager.js';
 
-function parseCookies(header = '') {
-  const map = {};
-  for (const part of String(header || '').split(';')) {
-    const idx = part.indexOf('=');
-    if (idx < 0) continue;
-    const k = part.slice(0, idx).trim();
-    const v = part.slice(idx + 1).trim();
-    try {
-      map[k] = decodeURIComponent(v);
-    } catch {
-      map[k] = v;
-    }
-  }
-  return map;
-}
-
 function sendJson(ws, payload) {
   if (ws && ws.readyState === 1 /* OPEN */) {
     ws.send(JSON.stringify(payload));
@@ -52,16 +36,26 @@ function clamp(n, min, max) {
 
 async function defaultAuthResolver(request) {
   if (!pool) return null;
-  const cookies = parseCookies(request.headers?.cookie || '');
-  const sid = cookies['fitbody.sid'];
-  if (!sid) return null;
+  let ticket = '';
+  try {
+    ticket = new URL(request.url || '/', `http://${request.headers?.host || 'localhost'}`).searchParams.get('ticket') || '';
+  } catch {
+    return null;
+  }
+  if (!/^[\w-]{24,128}$/.test(ticket)) return null;
+  const claimed = await pool.query(
+    `DELETE FROM fitworld_ws_tickets
+     WHERE token_hash = $1 AND expires_at > now()
+     RETURNING user_id`,
+    [tokenHash(ticket)],
+  );
+  if (!claimed.rowCount) return null;
   const res = await pool.query(
     `SELECT u.id AS user_id, u.name, p.display_name, p.avatar, p.xp, p.level
-     FROM user_sessions s
-     JOIN users u ON u.id = s.user_id
+     FROM users u
      LEFT JOIN fw_profiles p ON p.user_id = u.id
-     WHERE s.token_hash = $1 AND s.expires_at > now()`,
-    [tokenHash(sid)],
+     WHERE u.id = $1`,
+    [claimed.rows[0].user_id],
   );
   if (!res.rowCount) return null;
   const row = res.rows[0];

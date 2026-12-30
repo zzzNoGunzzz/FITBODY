@@ -6,6 +6,11 @@ const config = {
   android: {
     allowMixedContent: false,
   },
+  plugins: {
+    FirebaseAuthentication: {
+      providers: ['google.com'],
+    },
+  },
 };
 
 export default config;

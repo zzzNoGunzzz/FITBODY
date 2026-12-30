@@ -3,48 +3,29 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { appOrigin } from './config.js';
 
-process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:5432/fitbody';
 process.env.AUTH_ENCRYPTION_KEY = randomBytes(32).toString('base64');
-
 const security = await import('./security.js');
 
-test('preview deployments use their deployment-specific origin', () => {
-  const previous = {
-    appOrigin: process.env.APP_ORIGIN,
-    vercelEnv: process.env.VERCEL_ENV,
-    vercelUrl: process.env.VERCEL_URL,
-  };
-  process.env.APP_ORIGIN = 'https://fitbody.example.com';
-  process.env.VERCEL_ENV = 'preview';
-  process.env.VERCEL_URL = 'fitbody-preview.vercel.app';
-  try {
-    assert.equal(appOrigin(), 'https://fitbody-preview.vercel.app');
-  } finally {
-    if (previous.appOrigin === undefined) delete process.env.APP_ORIGIN;
-    else process.env.APP_ORIGIN = previous.appOrigin;
-    if (previous.vercelEnv === undefined) delete process.env.VERCEL_ENV;
-    else process.env.VERCEL_ENV = previous.vercelEnv;
-    if (previous.vercelUrl === undefined) delete process.env.VERCEL_URL;
-    else process.env.VERCEL_URL = previous.vercelUrl;
-  }
+test('app origin is configured explicitly and has a local development default', () => {
+  const previous = process.env.APP_ORIGIN;
+  delete process.env.APP_ORIGIN;
+  assert.equal(appOrigin(), 'http://localhost:5173');
+  process.env.APP_ORIGIN = 'https://fitbody.example.com/some/path';
+  assert.equal(appOrigin(), 'https://fitbody.example.com');
+  if (previous === undefined) delete process.env.APP_ORIGIN;
+  else process.env.APP_ORIGIN = previous;
 });
 
 function responseStub() {
   return {
     statusCode: 200,
     body: null,
-    status(code) {
-      this.statusCode = code;
-      return this;
-    },
-    json(body) {
-      this.body = body;
-      return this;
-    },
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
   };
 }
 
-test('session tokens are stored as deterministic one-way hashes', () => {
+test('Firebase bearer token hashes are deterministic and one way', () => {
   const token = security.randomToken();
   const hash = security.tokenHash(token);
   assert.notEqual(hash, token);
@@ -52,66 +33,29 @@ test('session tokens are stored as deterministic one-way hashes', () => {
   assert.equal(hash.length, 64);
 });
 
-test('double-submit CSRF requires matching cookie and header', () => {
-  const token = security.randomToken();
-  const response = responseStub();
-  let continued = false;
-  security.csrfProtection(
-    { headers: { cookie: `fitbody.csrf=${token}` }, get: (name) => name === 'x-csrf-token' ? token : undefined },
-    response,
-    () => { continued = true; },
-  );
-  assert.equal(continued, true);
-
-  const rejectedResponse = responseStub();
-  security.csrfProtection(
-    { headers: { cookie: `fitbody.csrf=${token}` }, get: () => 'different-token' },
-    rejectedResponse,
-    () => assert.fail('Mismatched CSRF token must be rejected'),
-  );
-  assert.equal(rejectedResponse.statusCode, 403);
-});
-
-test('malformed cookies are treated as absent', () => {
-  assert.equal(
-    security.readCookie({ headers: { cookie: 'fitbody.csrf=%' } }, 'fitbody.csrf'),
-    '',
-  );
-});
-
-test('CSRF rejects untrusted request origins', () => {
-  const token = security.randomToken();
+test('origin guard rejects untrusted browser writes', () => {
   const response = responseStub();
   security.csrfProtection(
-    {
-      headers: { cookie: `fitbody.csrf=${token}` },
-      get(name) {
-        return name === 'origin' ? 'https://attacker.example' : token;
-      },
-    },
+    { get: (name) => name === 'origin' ? 'https://attacker.example' : undefined },
     response,
     () => assert.fail('Untrusted origin must be rejected'),
   );
   assert.equal(response.statusCode, 403);
 });
 
-test('CSRF accepts the registered Capacitor iOS origin', () => {
-  const token = security.randomToken();
+test('origin guard allows registered Capacitor requests without a CSRF cookie', () => {
   const response = responseStub();
   let continued = false;
   security.csrfProtection(
-    {
-      headers: { cookie: `fitbody.csrf=${token}` },
-      get(name) {
-        if (name === 'origin') return 'capacitor://localhost';
-        if (name === 'x-csrf-token') return token;
-        return undefined;
-      },
-    },
+    { get: (name) => name === 'origin' ? 'capacitor://localhost' : undefined },
     response,
     () => { continued = true; },
   );
   assert.equal(continued, true);
+});
+
+test('malformed cookies are treated as absent', () => {
+  assert.equal(security.readCookie({ headers: { cookie: 'fitbody.sid=%' } }, 'fitbody.sid'), '');
 });
 
 test('TOTP secrets encrypt and decrypt, and ciphertext tampering is detected', () => {
