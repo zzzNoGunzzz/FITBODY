@@ -3922,3 +3922,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
     flex-basis: 100%;
   }
 }
+/* Keep the brand mark art transparent; the supplied PNG already carries the complete mark. */
+.brand-mark.brand-logo{background:transparent;color:inherit;border-radius:0}
+.brand-mark.brand-logo img{display:block;width:100%;height:100%;object-fit:contain}

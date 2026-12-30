@@ -3,6 +3,7 @@ import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDa
 import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
+import fitBodyBrandMark from './assets/images/fitbody_logo_transparent.png';
 const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
 import { API_BASE_URL, apiRequest } from './api.js';
 import { parseNativeAuthCallback } from './nativeAuth.js';
@@ -963,7 +964,7 @@ function App() {
     <div className="startup-orbit startup-orbit-one" />
     <div className="startup-orbit startup-orbit-two" />
     <div className="startup-content">
-      <div className="startup-brand"><div className="brand-mark"><Dumbbell size={28} strokeWidth={2.8} /></div><span>FITBODY</span></div>
+      <div className="startup-brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span></div>
       <div className="startup-loader"><span /></div>
       <p>Đang chuẩn bị không gian tập luyện...</p>
     </div>
@@ -976,7 +977,7 @@ function App() {
       <div className="prelogin-glow prelogin-glow-one" />
       <div className="prelogin-glow prelogin-glow-two" />
       <header className="prelogin-header">
-        <div className="prelogin-brand"><div className="brand-mark"><Dumbbell size={22} strokeWidth={2.8} /></div><span>FITBODY</span></div>
+        <div className="prelogin-brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span></div>
         <div className="prelogin-header-actions">
           <div className="theme-picker-wrap">
             <button
@@ -1029,7 +1030,7 @@ function App() {
       </div>
     </main>}
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Dumbbell size={21} strokeWidth={2.8} /></div><span>FITBODY</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
+      <div className="brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
       <div className="side-caption">KHÔNG GIAN TẬP LUYỆN</div>
       <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => setActiveNav(label)} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
       <div className="sidebar-spacer" />
@@ -1291,7 +1292,7 @@ function App() {
     {authModal && <div className="exercise-modal-backdrop auth-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthModal(false); }}>
       <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
         <button className="exercise-modal-close" onClick={() => setAuthModal(false)} aria-label="Đóng cửa sổ"><X size={19} /></button>
-        <div className="auth-brand"><div className="brand-mark"><Dumbbell size={19} strokeWidth={2.8} /></div><span>FITBODY</span></div>
+        <div className="auth-brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span></div>
         <div className="auth-heading">
           <div className="section-kicker">{authMode === 'change-password' ? 'BẢO MẬT TÀI KHOẢN' : authMode === 'register' ? 'TẠO TÀI KHOẢN AN TOÀN' : 'ĐĂNG NHẬP AN TOÀN'}</div>
           <h2 id="auth-modal-title">{({
