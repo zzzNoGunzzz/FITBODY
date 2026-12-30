@@ -144,3 +144,20 @@ test('getTodayDayIndex maps Monday to 0 and Sunday to 6', () => {
   assert.equal(getTodayDayIndex(new Date(2026, 0, 11)), 6); // Chủ Nhật
   assert.equal(DAY_LABELS.length, 7);
 });
+
+test('suggested schedule respects requested training days', () => {
+  const groups = ['chest', 'arms', 'legs', 'core', 'back', 'shoulders'].map(id => ({
+    id, label: id, exercises: [{ name: id }],
+  }));
+  for (let daysPerWeek = 1; daysPerWeek <= 7; daysPerWeek += 1) {
+    const plan = buildSuggestedWeekPlan(groups, { daysPerWeek });
+    assert.equal(plan.days.filter(day => day.length).length, daysPerWeek);
+  }
+});
+
+test('invalid plan positions leave exercises intact', () => {
+  const plan = { days: [[{ name: 'Squat' }]] };
+  assert.equal(addToWeekPlan(plan, 9, 'Press').days[0].length, 1);
+  assert.equal(moveWeekPlanExercise(plan, 0, -1, 1).days[0][0].name, 'Squat');
+  assert.equal(moveWeekPlanExercise(plan, 0, 0, 0).days[0][0].name, 'Squat');
+});

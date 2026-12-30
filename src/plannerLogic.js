@@ -196,6 +196,7 @@ export function getWeekDay(plan, dayIndex) {
 
 export function addToWeekPlan(plan, dayIndex, exercises) {
   const next = cloneWeekPlan(plan);
+  if (!Number.isInteger(dayIndex) || !next.days[dayIndex]) return next;
   const list = Array.isArray(exercises) ? exercises : [exercises];
   const existing = new Set(next.days[dayIndex]?.map((item) => item.name) || []);
   list.map(normalizeItem).filter(Boolean).forEach((item) => {
@@ -218,7 +219,9 @@ export function removeFromWeekPlan(plan, dayIndex, exerciseName) {
 
 export function moveWeekPlanExercise(plan, fromDay, index, toDay) {
   const next = cloneWeekPlan(plan);
-  if (!next.days[fromDay] || !next.days[toDay]) return next;
+  if (!Number.isInteger(fromDay) || !Number.isInteger(toDay) || !Number.isInteger(index)
+    || index < 0 || !next.days[fromDay] || !next.days[toDay] || index >= next.days[fromDay].length) return next;
+  if (fromDay === toDay) return next;
   const [item] = next.days[fromDay].splice(index, 1);
   if (!item) return next;
   const exists = next.days[toDay].some((entry) => entry.name === item.name);
@@ -293,18 +296,14 @@ export function buildSuggestedWeekPlan(groups, { daysPerWeek = 4, goal = 'balanc
   const available = (groups || []).filter((group) => group?.exercises?.length);
   const groupById = new Map(available.map((group) => [group.id, group]));
   const templates = TEMPLATE_BY_GOAL[goal] || TEMPLATE_BY_GOAL.balanced;
-  const trainingDays = Math.max(1, Math.min(7, Number(daysPerWeek) || 4));
+  const trainingDays = Math.max(1, Math.min(7, Math.floor(Number(daysPerWeek) || 4)));
 
-  // Chọn các ngày tập rải đều trong tuần (ưu tiên các ngày quen thuộc)
-  const dayOrder = trainingDays >= 7
-    ? [0, 1, 2, 3, 4, 5, 6]
-    : trainingDays === 6
-      ? [0, 1, 2, 3, 4, 5]
-      : trainingDays === 5
-        ? [0, 1, 2, 4, 5]
-        : trainingDays === 3
-          ? [0, 2, 4]
-          : [0, 1, 3, 5];
+  // Keep the established schedules for four, five and seven days.
+  const schedules = {
+    1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 5],
+    5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5], 7: [0, 1, 2, 3, 4, 5, 6],
+  };
+  const dayOrder = schedules[trainingDays];
 
   const days = Array.from({ length: 7 }, () => []);
   const usage = new Map();
