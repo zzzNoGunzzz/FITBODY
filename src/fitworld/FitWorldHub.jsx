@@ -78,6 +78,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
   const [wsError, setWsError] = useState('');
   const [panel, setPanel] = useState('world'); // world | games | friends | shop | leaderboard | fitness | profile | settings
   const [quality, setQuality] = useState('medium');
+  const [worldMode, setWorldMode] = useState('glb');
 
   const [profile, setProfile] = useState(null);
   const [avatarDraft, setAvatarDraft] = useState(DEFAULT_AVATAR);
@@ -593,6 +594,7 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
               emoteEvent={emoteEvent}
               chatEvent={lastChatEvent}
               quality={quality}
+              worldMode={worldMode}
               onMove={sendMove}
               onInteract={handleInteract}
             />
@@ -1351,6 +1353,16 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
             <div className="fw-settings-grid">
               <section className="fw-card fw-settings-card">
                 <h3><Monitor size={15} className="fw-h3-icon" /> Đồ họa</h3>
+                <div className="fw-setting-row">
+                  <div>
+                    <strong>Bản đồ 3D</strong>
+                    <small>Chọn giữa bản đồ thành phố GLB 3D chi tiết hoặc Plaza nhẹ.</small>
+                  </div>
+                  <div className="fw-chip-row">
+                    <button type="button" className={worldMode === 'glb' ? 'active' : ''} onClick={() => setWorldMode('glb')}>GLB 3D City</button>
+                    <button type="button" className={worldMode === 'procedural' ? 'active' : ''} onClick={() => setWorldMode('procedural')}>Plaza Nhẹ</button>
+                  </div>
+                </div>
                 <div className="fw-setting-row">
                   <div>
                     <strong>Chất lượng 3D</strong>

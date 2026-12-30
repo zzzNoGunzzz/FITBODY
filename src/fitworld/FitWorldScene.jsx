@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import * as THREE from 'three';
 import { LANDMARK_INTERACTIONS } from './constants.js';
 import { animateCuteAvatar, createCuteAvatar, disposeAvatar, makeBubbleSprite } from './createCuteAvatar.js';
+import { FITWORLD_WORLD_GLB_URL, loadFitWorldGlb } from './glbLoader.js';
 
 // ---------- Shared world helpers ----------
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
@@ -746,12 +747,15 @@ function FitWorldScene({
   emoteEvent,
   chatEvent,
   quality = 'medium',
+  worldMode = 'glb',
   onMove,
   onInteract,
 }) {
   const mountRef = useRef(null);
   const [webglOk, setWebglOk] = useState(true);
   const [nearby, setNearby] = useState(null);
+  const [glbStatus, setGlbStatus] = useState({ state: worldMode === 'glb' ? 'loading' : 'off', progress: 0, error: '' });
+  const glbWorldRef = useRef(null);
   const joystickRef = useRef({ x: 0, y: 0 });
   const jumpRequestRef = useRef(false);
   const keysRef = useRef(new Set());
@@ -844,8 +848,58 @@ function FitWorldScene({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(58, (container.clientWidth || 800) / Math.max(1, container.clientHeight || 500), 0.1, 160);
+    const camera = new THREE.PerspectiveCamera(58, (container.clientWidth || 800) / Math.max(1, container.clientHeight || 500), 0.1, 220);
     const { gem, clouds, fountainDrops, fountainRipples, flowerInstances, updateDayNight, starMat, npcs } = buildCuteWorld(scene, quality);
+
+    // Lightweight glowing interactive zone beacons (visible in both GLB and procedural modes)
+    const beaconGroup = new THREE.Group();
+    const beaconMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+    for (const spot of LANDMARK_INTERACTIONS) {
+      if (spot.action === 'npc' || spot.action === 'checkin') continue;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.75, 24), beaconMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(spot.x, 0.08, spot.z);
+      beaconGroup.add(ring);
+    }
+    scene.add(beaconGroup);
+
+    // Load FitWorld_World.glb asynchronously when worldMode === 'glb'
+    const abortController = new AbortController();
+    glbWorldRef.current = null;
+    if (worldMode === 'glb') {
+      setGlbStatus({ state: 'loading', progress: 0, error: '' });
+      // Snapshot non-sky/non-light/non-cloud children as procedural fallback group
+      const proceduralObjects = scene.children.filter(
+        (obj) => !obj.isLight && !obj.isPoints && obj !== beaconGroup && !clouds.includes(obj),
+      );
+      loadFitWorldGlb({
+        url: FITWORLD_WORLD_GLB_URL,
+        targetSpan: 112,
+        shadows: quality === 'high',
+        signal: abortController.signal,
+        onProgress: (pct) => setGlbStatus({ state: 'loading', progress: pct, error: '' }),
+      })
+        .then((loaded) => {
+          if (abortController.signal.aborted) {
+            loaded.dispose();
+            return;
+          }
+          proceduralObjects.forEach((obj) => { obj.visible = false; });
+          scene.add(loaded.group);
+          glbWorldRef.current = loaded;
+          // Snap local player onto GLB ground height at spawn
+          const lp = localPosRef.current;
+          lp.y = loaded.sampleGroundY(lp.x, lp.z, 0);
+          setGlbStatus({ state: 'ready', progress: 100, error: '' });
+        })
+        .catch((err) => {
+          if (err?.name === 'AbortError') return;
+          console.warn('[FitWorldScene] GLB fallback to procedural world:', err);
+          setGlbStatus({ state: 'fallback', progress: 0, error: err?.message || 'Không thể tải GLB' });
+        });
+    } else {
+      setGlbStatus({ state: 'off', progress: 0, error: '' });
+    }
 
     const selfMesh = createCuteAvatar(selfProfileRef.current?.avatar, {
       name: selfProfileRef.current?.displayName || 'Bạn',
@@ -975,39 +1029,44 @@ function FitWorldScene({
       }
 
       // Simple circular collision against the central fountain and zone
-      // buildings so players cannot walk through world objects.
-      const fountainRadius = 4.0;
-      const distFromFountain = Math.hypot(lp.x, lp.z);
-      if (distFromFountain < fountainRadius && distFromFountain > 0.001) {
-        const push = fountainRadius / distFromFountain;
-        lp.x *= push;
-        lp.z *= push;
-      }
-      const solidSpots = WORLD_COLLIDERS;
-      for (const [cx, cz, cr] of solidSpots) {
-        const dx = lp.x - cx;
-        const dz = lp.z - cz;
-        const d = Math.hypot(dx, dz);
-        if (d < cr && d > 0.001) {
-          const push = cr / d;
-          lp.x = cx + dx * push;
-          lp.z = cz + dz * push;
+      // buildings in procedural mode (GLB mode walks freely over city terrain).
+      if (!glbWorldRef.current) {
+        const fountainRadius = 4.0;
+        const distFromFountain = Math.hypot(lp.x, lp.z);
+        if (distFromFountain < fountainRadius && distFromFountain > 0.001) {
+          const push = fountainRadius / distFromFountain;
+          lp.x *= push;
+          lp.z *= push;
+        }
+        const solidSpots = WORLD_COLLIDERS;
+        for (const [cx, cz, cr] of solidSpots) {
+          const dx = lp.x - cx;
+          const dz = lp.z - cz;
+          const d = Math.hypot(dx, dz);
+          if (d < cr && d > 0.001) {
+            const push = cr / d;
+            lp.x = cx + dx * push;
+            lp.z = cz + dz * push;
+          }
         }
       }
 
-      // Gravity & jump
-      if (jumpRequestRef.current && lp.y <= 0.01) {
+      // Gravity & jump (with GLB ground height sampling when active)
+      const groundY = glbWorldRef.current
+        ? glbWorldRef.current.sampleGroundY(lp.x, lp.z, lp.y)
+        : 0;
+      if (jumpRequestRef.current && lp.y <= groundY + 0.05) {
         lp.vy = 8.4;
       }
       jumpRequestRef.current = false;
       lp.vy -= 22 * dt;
       lp.y += lp.vy * dt;
-      if (lp.y < 0) {
-        lp.y = 0;
+      if (lp.y < groundY) {
+        lp.y = groundY;
         lp.vy = 0;
       }
 
-      const anim = lp.y > 0.12 ? 'jump' : running ? 'run' : moving ? 'walk' : 'idle';
+      const anim = lp.y > groundY + 0.15 ? 'jump' : running ? 'run' : moving ? 'walk' : 'idle';
       lp.anim = anim;
 
       const curSelf = selfAvatarRef.current?.mesh;
@@ -1168,6 +1227,11 @@ function FitWorldScene({
 
     return () => {
       active = false;
+      abortController.abort();
+      if (glbWorldRef.current) {
+        glbWorldRef.current.dispose();
+        glbWorldRef.current = null;
+      }
       void appStateListener?.remove();
       window.cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
@@ -1190,7 +1254,7 @@ function FitWorldScene({
       }
       renderer.dispose();
     };
-  }, [quality]);
+  }, [quality, worldMode]);
 
   // Mobile virtual joystick handlers
   const handleJoyMove = (e) => {
@@ -1221,6 +1285,12 @@ function FitWorldScene({
   return (
     <div className="fw-scene-wrap">
       <div ref={mountRef} className="fw-canvas-mount" />
+
+      {glbStatus.state === 'loading' && (
+        <div className="fw-glb-loading" role="status" aria-live="polite">
+          <span>Đang tải bản đồ 3D (.glb)… {glbStatus.progress}%</span>
+        </div>
+      )}
 
       {nearby && (
         <button
