@@ -1,4 +1,4 @@
-{
+﻿{
   "project_info": {
     "project_number": "481235389633",
     "project_id": "fitbody-3fdc6",
@@ -12,7 +12,20 @@
           "package_name": "com.fitbody.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "481235389633-vqgq7l6f4jj8njk4fsdadmq2jhifvebl.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.fitbody.app",
+            "certificate_hash": "4c46fb8ac44c712393f966dc9b4b6b3017390cdf"
+          }
+        },
+        {
+          "client_id": "481235389633-u17dntblcjqrsc8251bv8525sjo4ba7j.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDz0oxOUUhKD15PT6dhusDhtiw_Ao_LNos"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "481235389633-u17dntblcjqrsc8251bv8525sjo4ba7j.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

@@ -9,6 +9,7 @@
 // stateful by design — run ONE realtime instance per deployment (sticky), or
 // add a Redis pub/sub layer before scaling it horizontally.
 
+import 'dotenv/config';
 import app from './app.js';
 import { pool } from './db.js';
 import { attachFitWorldRealtime } from './fitworld/realtimeServer.js';

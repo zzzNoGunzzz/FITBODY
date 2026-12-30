@@ -1,16 +1,31 @@
-{
-  "firestore": {
-    "rules": "firestore.rules"
-  },
-  "emulators": {
-    "auth": {
-      "port": 9099
-    },
-    "firestore": {
-      "port": 8080
-    },
-    "ui": {
-      "enabled": false
-    }
-  }
+﻿{
+    "firestore":  {
+                      "rules":  "firestore.rules"
+                  },
+    "emulators":  {
+                      "auth":  {
+                                   "port":  9099
+                               },
+                      "firestore":  {
+                                        "port":  8080
+                                    },
+                      "ui":  {
+                                 "enabled":  false
+                             }
+                  },
+    "auth":  {
+                 "providers":  {
+                                   "emailPassword":  true,
+                                   "googleSignIn":  {
+                                                        "oAuthBrandDisplayName":  "FITBODY",
+                                                        "supportEmail":  "phamthienan.mxb1@gmail.com",
+                                                        "authorizedRedirectUris":  [
+                                                                                       "https://fitbody-3fdc6.web.app",
+                                                                                       "https://fitbody-3fdc6.firebaseapp.com",
+                                                                                       "http://localhost:5173",
+                                                                                       "http://localhost:4173"
+                                                                                   ]
+                                                    }
+                               }
+             }
 }

@@ -10,3 +10,4 @@ dist
 /UnityAvatar/UserSettings/
 
 .fitbody-data/
+android/app/google-services.json
