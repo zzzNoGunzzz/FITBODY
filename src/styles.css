@@ -3925,3 +3925,114 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
 /* Keep the brand mark art transparent; the supplied PNG already carries the complete mark. */
 .brand-mark.brand-logo{background:transparent;color:inherit;border-radius:0}
 .brand-mark.brand-logo img{display:block;width:100%;height:100%;object-fit:contain}
+
+/* Membership palette and shared application surfaces */
+.app-shell[data-membership]{
+  --bg:var(--theme-background);--panel:var(--theme-surface);
+  --panel2:var(--theme-card);--line:var(--theme-border);
+  --yellow:var(--theme-primary);--orange:var(--theme-secondary);
+  --accent:var(--theme-primary);--accent-alt:var(--theme-secondary);
+  color:var(--theme-text);background:var(--theme-background);
+}
+.app-shell[data-membership] .sidebar,
+.app-shell[data-membership] .topbar,
+.app-shell[data-membership] .panel{
+  background:var(--theme-surface);border-color:var(--theme-border);
+}
+.app-shell[data-membership] .brand,
+.app-shell[data-membership] .breadcrumbs span,
+.app-shell[data-membership] .profile strong,
+.app-shell[data-membership] .welcome-row h1{color:var(--theme-text)}
+.app-shell[data-membership] .nav-item{color:var(--theme-text)}
+.app-shell[data-membership] .nav-item.selected{
+  color:var(--theme-primary);background:color-mix(in srgb,var(--theme-primary) 10%,var(--theme-surface));
+  border-color:var(--theme-primary);box-shadow:inset 3px 0 var(--theme-primary);
+}
+.app-shell[data-membership] .auth-modal{
+  background:var(--theme-surface);color:var(--theme-text);border-color:var(--theme-border);
+}
+.app-shell[data-membership] .auth-form label,
+.app-shell[data-membership] .auth-heading p,
+.app-shell[data-membership] .auth-options,
+.app-shell[data-membership] .auth-switch{color:var(--theme-text)}
+.app-shell[data-membership] .auth-input,
+.app-shell[data-membership] .google-button{
+  background:var(--theme-card);border-color:var(--theme-border);color:var(--theme-text);
+}
+.app-shell[data-membership] .auth-input input{color:var(--theme-text);font-size:15px}
+.app-shell[data-membership] .auth-input:focus-within{border-color:var(--theme-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--theme-primary) 18%,transparent)}
+.app-shell[data-membership] .auth-submit{background:var(--theme-gradient);color:#101827;box-shadow:none}
+.app-shell[data-membership][data-membership="pro"] .auth-submit{color:white}
+.app-shell[data-membership] .auth-switch button,
+.app-shell[data-membership] .auth-options button{color:var(--theme-primary)}
+.auth-modal{max-height:calc(100dvh - 24px);overflow-y:auto}
+.auth-modal-login{width:min(100%,780px);padding:34px 34px 30px 310px;min-height:490px}
+.auth-intro{
+  position:absolute;left:0;top:0;bottom:0;width:275px;padding:28px 24px;
+  display:flex;flex-direction:column;justify-content:space-between;
+  background:linear-gradient(155deg,#102d50,#135d95 55%,#16a9bd);
+  color:white;border-radius:15px 0 0 15px;overflow:hidden;
+}
+.auth-intro:before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(135deg,transparent 0 34px,#ffffff10 35px 36px);
+}
+.auth-intro>*{position:relative}
+.auth-intro-icon{display:grid;place-items:center;width:48px;height:48px;border:1px solid #ffffff55;border-radius:14px;background:#ffffff18}
+.auth-intro-kicker{font-size:11px;letter-spacing:2px;font-weight:800}
+.auth-intro h3{font:800 28px/1.15 Manrope,sans-serif;letter-spacing:-1px;margin:10px 0}
+.auth-intro p{font-size:14px;line-height:1.55;color:#e1f4ff}
+.auth-modal-login .auth-heading h2{font-size:29px}
+.auth-modal-login .auth-heading p,.auth-modal-login .auth-form label{font-size:14px}
+.auth-modal-login .auth-input,.auth-modal-login .google-button,.auth-modal-login .auth-submit{min-height:46px}
+.auth-modal-login .auth-options,.auth-modal-login .auth-switch{font-size:12px}
+@media(max-width:680px){
+  .auth-modal-login{padding:24px 20px;min-height:0;width:min(100%,430px)}
+  .auth-intro{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .auth-modal,.app-shell *{scroll-behavior:auto}
+}
+
+.app-shell[data-membership="regular"] :is(.profile,.today-pill,.icon-button,.top-avatar,.weekly-card,.muscle-item,.exercise-card,.search-box,.suggestion-controls select,.side-switch,.settings-card,.settings-input,.subscription-row){
+  background:var(--theme-surface);border-color:var(--theme-border);color:var(--theme-text);
+}
+.app-shell[data-membership="regular"] :is(.profile strong,.exercise-title-row h3,.muscle-copy strong,.panel-heading h2,.suggestion-head h2,.saved-title h3,.breadcrumbs span,.today-pill strong){
+  color:var(--theme-text);
+}
+.app-shell[data-membership="regular"] :is(.welcome-row p,.suggestion-subtitle,.exercise-body>p,.profile small,.section-kicker,.weekly-top,.auth-heading p){
+  color:#52657b;
+}
+.app-shell[data-membership="regular"] :is(.search-box input,.suggestion-controls select){color:var(--theme-text)}
+.app-shell[data-membership="regular"] :is(.prelogin-screen){color:#f4f3ef}
+
+.membership-heading h2{margin:6px 0;font:800 24px/1.2 Manrope,sans-serif}
+.membership-heading p,.membership-card p,.membership-note{font-size:14px;line-height:1.5}
+.membership-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.membership-card{padding:16px;border:1px solid var(--theme-border);border-top:3px solid var(--plan-color);border-radius:14px;background:var(--theme-card);color:var(--theme-text)}
+.membership-card-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.membership-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:var(--plan-color);background:color-mix(in srgb,var(--plan-color) 13%,transparent)}
+.membership-card h3{font:800 20px Manrope,sans-serif;margin:12px 0 4px}
+.membership-card p{margin:0}
+.membership-current{font-size:11px;font-weight:700;color:var(--theme-text);border:1px solid var(--theme-border);border-radius:20px;padding:4px 8px}
+.membership-dates{display:grid;gap:4px;font-size:12px;margin-top:10px}
+.membership-note{margin:16px 0 0}
+@media(max-width:700px){
+  .membership-cards{grid-template-columns:1fr;gap:10px}
+  .membership-card{padding:14px}
+}
+
+.dashboard-quick-links{display:flex;gap:10px;margin:14px 0}
+.dashboard-quick-links button{display:flex;align-items:center;gap:9px;flex:1;min-height:48px;padding:10px 14px;border:1px solid var(--theme-border);border-radius:12px;background:var(--theme-surface);color:var(--theme-text);font-size:14px;font-weight:700;text-align:left}
+.dashboard-quick-links button svg:first-child{color:var(--theme-primary);flex-shrink:0}
+.dashboard-quick-links button svg:last-child{margin-left:auto;flex-shrink:0}
+@media(max-width:700px){
+  .dashboard-quick-links{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .dashboard-quick-links button{font-size:12px;padding:10px;gap:6px}
+  .dashboard-quick-links button svg:last-child{display:none}
+  .app-shell[data-membership] .sidebar{background:var(--theme-surface);border-top:1px solid var(--theme-border)}
+  .app-shell[data-membership] .nav-item.selected{box-shadow:inset 0 -2px var(--theme-primary)}
+  .app-shell[data-membership] .auth-modal-login{width:100%;padding:24px 20px}
+  .auth-modal-login .auth-input{min-height:50px}
+  .auth-modal-login .auth-submit{min-height:50px;font-size:15px}
+}

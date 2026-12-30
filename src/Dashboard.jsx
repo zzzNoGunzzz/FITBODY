@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Clock3, Dumbbell, Flame, Play, RotateCcw, Target } from 'lucide-react';
+import { ArrowRight, Clock3, Dumbbell, Flame, Globe, Play, RotateCcw, Target } from 'lucide-react';
 import { DAY_LABELS } from './plannerLogic.js';
 
 function formatDuration(minutes = 0) {
@@ -14,6 +14,8 @@ function formatSessionDate(value) {
 }
 
 function Dashboard({
+  userName,
+  onOpenFitWorld,
   saved,
   stats,
   activeSession,
@@ -74,7 +76,7 @@ function Dashboard({
   return <>
     <section className="dashboard-intro">
       <div className="eyebrow"><Target size={14} /> TỔNG QUAN HOẠT ĐỘNG</div>
-      <h1>Hôm nay tập gì, <span>tuần này ra sao?</span></h1>
+      <h1>{userName ? <>Chào, <span>{userName}</span></> : <>Hôm nay tập gì, <span>tuần này ra sao?</span></>}</h1>
       <p>Theo dõi tiến độ và tiếp tục buổi tập của bạn ngay tại đây.</p>
     </section>
 
@@ -118,6 +120,7 @@ function Dashboard({
       </div>
     </section>
 
+    <div className="dashboard-quick-links"><button onClick={onChooseExercises}><Dumbbell size={18} /> Thư viện bài tập <ArrowRight size={15} /></button><button onClick={onOpenFitWorld}><Globe size={18} /> Khám phá FitWorld <ArrowRight size={15} /></button></div>
     <section className="dashboard-kpis" aria-label="Thống kê tuần này">
       <article className="dashboard-kpi">
         <div className="dashboard-kpi-icon"><Dumbbell size={17} /></div>

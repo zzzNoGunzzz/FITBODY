@@ -8,6 +8,8 @@ const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
 import { API_BASE_URL, apiRequest } from './api.js';
 import { parseNativeAuthCallback } from './nativeAuth.js';
 import Dashboard from './Dashboard.jsx';
+import { getMembershipThemeId, getMembershipTokens } from './membershipTheme.js';
+import MembershipCards from './MembershipCards.jsx';
 import { ExerciseLibraryPanel } from './ExerciseLibrary.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import WorkoutHistory from './WorkoutHistory.jsx';
@@ -168,6 +170,7 @@ const NAV = [
   { label: 'Chọn bài tập', icon: Dumbbell },
   { label: 'Lịch sử tập', icon: BarChart3 },
   { label: 'FitWorld', icon: Globe },
+  { label: 'Cài đặt', icon: User },
 ];
 
 const EXERCISE_DESCRIPTIONS = {
@@ -241,7 +244,7 @@ function getWorkoutStats(history) {
   };
 }
 
-function App() {
+function App({ membershipDocument = null }) {
   const [selectedId, setSelectedId] = useState('chest');
   const [currentUser, setCurrentUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -972,41 +975,14 @@ function App() {
 
   return <>
     <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
-    <div className="app-shell" data-theme={uiTheme}>
+    <div className="app-shell" data-theme={uiTheme} data-membership={getMembershipThemeId(membershipDocument)} style={getMembershipTokens(getMembershipThemeId(membershipDocument))}>
     {authReady && !currentUser && <main className="prelogin-screen">
       <div className="prelogin-glow prelogin-glow-one" />
       <div className="prelogin-glow prelogin-glow-two" />
       <header className="prelogin-header">
         <div className="prelogin-brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span></div>
         <div className="prelogin-header-actions">
-          <div className="theme-picker-wrap">
-            <button
-              type="button"
-              className={`theme-picker-trigger ${showThemePicker ? 'active' : ''}`}
-              aria-label="Đổi màu giao diện"
-              aria-expanded={showThemePicker}
-              onClick={() => setShowThemePicker((open) => !open)}
-            >
-              <Palette size={17} /><span>Màu giao diện</span>
-            </button>
-            {showThemePicker && <div className="theme-picker-menu" role="group" aria-label="Chọn bảng màu">
-              <strong>CHỌN BẢNG MÀU</strong>
-              {UI_THEMES.map((theme) => (
-                <button
-                  type="button"
-                  key={theme.id}
-                  className={uiTheme === theme.id ? 'selected' : ''}
-                  onClick={() => { setUiTheme(theme.id); setShowThemePicker(false); }}
-                  aria-pressed={uiTheme === theme.id}
-                >
-                  <span className="theme-swatch" style={{ background: `linear-gradient(135deg, ${theme.colors[0]}, ${theme.colors[1]})` }} />
-                  <span>{theme.label}</span>
-                  {uiTheme === theme.id && <Check size={15} />}
-                </button>
-              ))}
-            </div>}
-          </div>
-          <button type="button" className="prelogin-login-small" onClick={() => openAuth('login')}>Đăng nhập</button>
+                    <button type="button" className="prelogin-login-small" onClick={() => openAuth('login')}>Đăng nhập</button>
         </div>
       </header>
       <div className="prelogin-content">
@@ -1023,9 +999,8 @@ function App() {
         <div className="prelogin-preview" aria-hidden="true">
           <div className="preview-ring preview-ring-one" />
           <div className="preview-ring preview-ring-two" />
-          <div className="preview-card preview-card-top"><span><Flame size={17} /></span><div><small>Chuỗi tập luyện</small><strong>7 ngày liên tiếp</strong></div></div>
           <div className="preview-model"><Dumbbell size={74} strokeWidth={1.25} /></div>
-          <div className="preview-card preview-card-bottom"><span><Activity size={17} /></span><div><small>Tiến độ hôm nay</small><strong>Hoàn thành 80%</strong></div></div>
+
         </div>
       </div>
     </main>}
@@ -1045,39 +1020,14 @@ function App() {
         <div className="top-actions">
           <TopbarMusicWidget music={musicController} />
           <div className="today-pill"><span className="live-dot" /> HÔM NAY <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date())}</strong></div>
-          <div className="theme-picker-wrap">
-            <button
-              type="button"
-              className={`theme-picker-trigger ${showThemePicker ? 'active' : ''}`}
-              aria-label="Đổi màu giao diện"
-              aria-expanded={showThemePicker}
-              onClick={() => setShowThemePicker((open) => !open)}
-            >
-              <Palette size={17} /><span>Màu giao diện</span>
-            </button>
-            {showThemePicker && <div className="theme-picker-menu" role="group" aria-label="Chọn bảng màu">
-              <strong>CHỌN BẢNG MÀU</strong>
-              {UI_THEMES.map((theme) => (
-                <button
-                  type="button"
-                  key={theme.id}
-                  className={uiTheme === theme.id ? 'selected' : ''}
-                  onClick={() => { setUiTheme(theme.id); setShowThemePicker(false); }}
-                  aria-pressed={uiTheme === theme.id}
-                >
-                  <span className="theme-swatch" style={{ background: `linear-gradient(135deg, ${theme.colors[0]}, ${theme.colors[1]})` }} />
-                  <span>{theme.label}</span>
-                  {uiTheme === theme.id && <Check size={15} />}
-                </button>
-              ))}
-            </div>}
-          </div>
-          <button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button>
+                    <button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button>
           <button className="top-avatar" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()} aria-label={currentUser ? 'Mở cài đặt tài khoản' : 'Đăng nhập'}>{currentUser ? currentUser.avatar : 'B'}</button>
         </div>
       </header>
       <div className="page-content">
         {activeNav === 'Tổng quan' ? <Dashboard
+          userName={currentUser?.name}
+          onOpenFitWorld={() => setActiveNav("FitWorld")}
           saved={saved}
           stats={weeklyStats}
           activeSession={activeSession}
@@ -1104,7 +1054,7 @@ function App() {
             <aside className="settings-nav">
               <button className="active"><User size={16} /> Thông tin cá nhân</button>
               <button><Shield size={16} /> Bảo mật đăng nhập</button>
-              <button><Dumbbell size={16} /> Gói dịch vụ</button>
+              <button onClick={() => document.getElementById("membership-section")?.scrollIntoView({ behavior: "smooth", block: "start" })}><Dumbbell size={16} /> Gói dịch vụ</button>
             </aside>
             <div className="settings-content">
               <section className="settings-card">
@@ -1175,10 +1125,8 @@ function App() {
                 </div>
               </section>
 
-              <section className="settings-card">
-                <div className="settings-card-heading"><div><span className="settings-card-icon subscription-icon"><Smartphone size={18} /></span><div><h2>Gói dịch vụ &amp; Thanh toán</h2><p>Quản lý đăng ký và giao dịch</p></div></div><span className="plan-badge">Miễn phí</span></div>
-                <div className="subscription-row"><div><strong>FITBODY Basic</strong><p>Truy cập đầy đủ bài tập và theo dõi tiến độ</p></div><button className="upgrade-button" onClick={() => setToast('Tính năng nâng cấp gói đang được chuẩn bị')}>Nâng cấp gói</button></div>
-                <div className="payment-grid"><button onClick={() => setToast('Chưa có phương thức thanh toán')}><CreditCard size={17} /><span><strong>Phương thức thanh toán</strong><small>Chưa thêm thẻ</small></span><ChevronRight size={15} /></button><button onClick={() => setToast('Chưa có giao dịch')}><Clock3 size={17} /><span><strong>Lịch sử giao dịch</strong><small>0 giao dịch</small></span><ChevronRight size={15} /></button></div>
+              <section className="settings-card" id="membership-section">
+                <MembershipCards membership={membershipDocument} />
               </section>
 
               <button className="logout-button" onClick={logout}><LogOut size={16} /> Đăng xuất khỏi tài khoản</button>
@@ -1290,9 +1238,9 @@ function App() {
       </div>
     </main>
     {authModal && <div className="exercise-modal-backdrop auth-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthModal(false); }}>
-      <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <section className={`auth-modal ${authMode === 'login' ? 'auth-modal-login' : ''}`} role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
         <button className="exercise-modal-close" onClick={() => setAuthModal(false)} aria-label="Đóng cửa sổ"><X size={19} /></button>
-        <div className="auth-brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span></div>
+        {authMode === 'login' && <aside className="auth-intro"><span className="auth-intro-icon"><Dumbbell size={26} /></span><div><p className="auth-intro-kicker">FITBODY TRAINING</p><h3>Chào mừng trở lại</h3><p>Tiếp tục theo dõi buổi tập và mục tiêu của bạn.</p></div></aside>}<div className="auth-brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span></div>
         <div className="auth-heading">
           <div className="section-kicker">{authMode === 'change-password' ? 'BẢO MẬT TÀI KHOẢN' : authMode === 'register' ? 'TẠO TÀI KHOẢN AN TOÀN' : 'ĐĂNG NHẬP AN TOÀN'}</div>
           <h2 id="auth-modal-title">{({
