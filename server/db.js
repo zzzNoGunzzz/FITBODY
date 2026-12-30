@@ -1,9 +1,13 @@
 import pg from 'pg';
+import { createLocalDbPool } from './local-db.js';
 
 const { Pool } = pg;
 
 const databaseUrl = process.env.DATABASE_URL;
 const sslDisabled = process.env.PGSSLMODE === 'disable';
+const allowLocalFallback = !databaseUrl && !process.env.VERCEL && process.env.NODE_ENV !== 'production';
+
+export const isLocalDb = allowLocalFallback;
 
 export const pool = databaseUrl
   ? new Pool({
@@ -13,11 +17,12 @@ export const pool = databaseUrl
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
   })
-  : null;
+  : allowLocalFallback
+    ? createLocalDbPool()
+    : null;
 
-if (pool) {
+if (pool && !isLocalDb) {
   pool.on('error', (error) => {
     console.error('Unexpected PostgreSQL pool error.', error);
   });
 }
-

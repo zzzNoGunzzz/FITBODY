@@ -15,7 +15,7 @@ function formatDate(value) {
 }
 
 // Render a supplied membership document. No membership is inferred when it is unavailable.
-export default function MembershipCards({ membership }) {
+export default function MembershipCards({ membership, onOpenNative }) {
   const known = membership && ['REGULAR', 'PRO', 'ULTRA'].includes(membership.tier);
   const current = known ? getMembershipThemeId(membership.tier) : null;
   const start = formatDate(membership?.startedAt);
@@ -26,7 +26,7 @@ export default function MembershipCards({ membership }) {
       <h2>Gói thành viên</h2>
       <p>{current ? 'Thông tin gói được cung cấp cho tài khoản của bạn.' : 'Chưa có thông tin gói thành viên được đồng bộ.'}</p>
     </div>
-    <div className="membership-cards">
+    {onOpenNative ? <button className="membership-open" onClick={onOpenNative}>Mở trang thành viên <span aria-hidden="true">›</span></button> : <><div className="membership-cards">
       {plans.map(({ id, name, icon: Icon, description, color }) => <article key={id} className="membership-card" style={{ '--plan-color': color }}>
         <div className="membership-card-top"><span className="membership-icon"><Icon size={21} /></span>
           {current === id && <span className="membership-current">Gói hiện tại</span>}
@@ -39,6 +39,6 @@ export default function MembershipCards({ membership }) {
         </div>}
       </article>)}
     </div>
-    <p className="membership-note">Nâng cấp trong ứng dụng · Sắp ra mắt</p>
+    <p className="membership-note">Nâng cấp trong ứng dụng · Sắp ra mắt</p></>}
   </div>;
 }

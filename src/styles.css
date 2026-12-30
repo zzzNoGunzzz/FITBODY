@@ -4036,3 +4036,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
   .auth-modal-login .auth-input{min-height:50px}
   .auth-modal-login .auth-submit{min-height:50px;font-size:15px}
 }
+
+.membership-open{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;margin-top:16px;padding:10px 14px;border:1px solid var(--theme-border);border-radius:12px;background:var(--theme-surface);color:var(--theme-text);font-weight:700}

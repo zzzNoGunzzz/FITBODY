@@ -9,3 +9,5 @@ dist
 /UnityAvatar/Temp/
 /UnityAvatar/Logs/
 /UnityAvatar/UserSettings/
+
+.fitbody-data/

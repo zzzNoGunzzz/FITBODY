@@ -191,7 +191,8 @@ router.post('/register', csrfProtection, loginLimiter, async (request, response,
   if (name.length < 1 || name.length > 100 || email.length > 254 || !emailPattern.test(email) || phone.length > 32 || !validPassword(password)) {
     return response.status(400).json({ error: 'Kiểm tra tên, email và mật khẩu (tối thiểu 12 ký tự).' });
   }
-  if (!emailEnabled()) {
+  const devAutoVerify = !emailEnabled() && !process.env.VERCEL && process.env.NODE_ENV !== 'production';
+  if (!emailEnabled() && !devAutoVerify) {
     return response.status(503).json({ error: 'Email xác minh chưa được cấu hình trên máy chủ.' });
   }
   try {
@@ -204,14 +205,20 @@ router.post('/register', csrfProtection, loginLimiter, async (request, response,
       password_hash: passwordHash,
     };
     const inserted = await pool.query(
-      `INSERT INTO users (id, name, email, phone, password_hash)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO users (id, name, email, phone, password_hash, email_verified_at)
+       VALUES ($1, $2, $3, $4, $5, ${devAutoVerify ? 'now()' : 'NULL'})
        ON CONFLICT (email) DO NOTHING
        RETURNING id, name, email, phone`,
       [user.id, name, email, phone, passwordHash],
     );
     if (!inserted.rowCount) {
       return response.status(202).json({ message: 'Nếu email chưa được đăng ký, hướng dẫn xác minh sẽ được gửi đến hộp thư.' });
+    }
+    if (devAutoVerify) {
+      return response.status(201).json({
+        message: 'Đăng ký thành công (chế độ local dev). Bạn có thể đăng nhập ngay!',
+        autoVerified: true,
+      });
     }
     try {
       await issueEmailToken(inserted.rows[0], 'verify-email', (token) => (

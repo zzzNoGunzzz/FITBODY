@@ -3,7 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
-import { pool } from './db.js';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { pool, isLocalDb } from './db.js';
 import accountDataRouter from './account-data.js';
 import authRouter from './auth.js';
 import fitworldRouter from './fitworld/router.js';
@@ -14,7 +16,20 @@ const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const projectDirectory = path.resolve(currentDirectory, '..');
 const buildDirectory = path.join(projectDirectory, 'public');
 
-const apiConfigured = Boolean(process.env.DATABASE_URL && process.env.AUTH_ENCRYPTION_KEY);
+if (isLocalDb && !process.env.AUTH_ENCRYPTION_KEY) {
+  const keyDir = path.join(projectDirectory, '.fitbody-data');
+  const keyFile = path.join(keyDir, 'dev-auth.key');
+  mkdirSync(keyDir, { recursive: true });
+  if (existsSync(keyFile)) {
+    process.env.AUTH_ENCRYPTION_KEY = readFileSync(keyFile, 'utf8').trim();
+  } else {
+    const generated = randomBytes(32).toString('base64');
+    writeFileSync(keyFile, generated, 'utf8');
+    process.env.AUTH_ENCRYPTION_KEY = generated;
+  }
+}
+
+const apiConfigured = Boolean((process.env.DATABASE_URL || isLocalDb) && process.env.AUTH_ENCRYPTION_KEY);
 
 app.disable('x-powered-by');
 app.set('trust proxy', process.env.TRUST_PROXY === 'true' || process.env.VERCEL ? 1 : false);

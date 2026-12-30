@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import fitBodyBrandMark from './assets/images/fitbody_logo_transparent.png';
 const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
 import { API_BASE_URL, apiRequest } from './api.js';
@@ -19,6 +19,8 @@ import { useGlobalMusic } from './MusicProvider.jsx';
 import { getExerciseAiSupport } from './exerciseSessions.js';
 import { formatExerciseSets, getExercisePlan, getRepPresets, normalizeWorkoutProgress } from './workoutLogic.js';
 import { DAY_LABELS, DAY_FULL_LABELS, WORKOUT_COMBOS, addToWeekPlan, buildComboExercises, buildSuggestedWeekPlan, clearWeekPlan, clearWeekPlanDay, cloneWeekPlan, getTodayDayIndex, normalizeWeekPlan, removeFromWeekPlan } from './plannerLogic.js';
+
+const FitBodyMobileUI = registerPlugin("FitBodyMobileUI");
 
 const UI_THEMES = [
   { id: 'vice', label: 'Neon hồng', colors: ['#ff6eaa', '#56d9d2'] },
@@ -1126,7 +1128,7 @@ function App({ membershipDocument = null }) {
               </section>
 
               <section className="settings-card" id="membership-section">
-                <MembershipCards membership={membershipDocument} />
+                <MembershipCards membership={membershipDocument} onOpenNative={Capacitor.getPlatform() === "android" ? () => FitBodyMobileUI.openMembership({ displayTier: membershipDocument?.tier }).catch(() => setToast("Không thể mở màn hình thành viên.")) : null} />
               </section>
 
               <button className="logout-button" onClick={logout}><LogOut size={16} /> Đăng xuất khỏi tài khoản</button>
