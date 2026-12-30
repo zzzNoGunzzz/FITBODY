@@ -1,0 +1,33 @@
+{
+  "blender": "5.3.1",
+  "scene_objects": 1665,
+  "mesh_objects": 1569,
+  "unique_meshes": 83,
+  "unique_mesh_polygons": 190434,
+  "materials": 31,
+  "cameras": [
+    "01 | Map overview",
+    "02 | Street view",
+    "03 | Interior view",
+    "04 | Coastal view",
+    "05 | Park and falls",
+    "06 | Third person"
+  ],
+  "collections": [
+    "Buildings",
+    "Roads",
+    "Vehicles",
+    "Vegetation",
+    "Water",
+    "Interiors",
+    "Props",
+    "Lighting",
+    "Landmarks",
+    "Gameplay Areas",
+    "Terrain",
+    "Cameras"
+  ],
+  "missing_collections": [],
+  "empty_meshes": [],
+  "active_camera": "01 | Map overview"
+}

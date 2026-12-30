@@ -1,0 +1,249 @@
+{
+  "units": "metres",
+  "extent": [
+    -800,
+    -800,
+    800,
+    800
+  ],
+  "land_east": 465,
+  "roads_x": [
+    -735,
+    -420,
+    -110,
+    200,
+    465
+  ],
+  "roads_y": [
+    -730,
+    -410,
+    -90,
+    230,
+    550,
+    730
+  ],
+  "blocks": [
+    {
+      "id": "11",
+      "district": "Residential",
+      "bounds": [
+        -723,
+        -718,
+        -432,
+        -422
+      ]
+    },
+    {
+      "id": "12",
+      "district": "Sports",
+      "bounds": [
+        -408,
+        -718,
+        -122,
+        -422
+      ]
+    },
+    {
+      "id": "13",
+      "district": "Commercial",
+      "bounds": [
+        -98,
+        -718,
+        188,
+        -422
+      ]
+    },
+    {
+      "id": "14",
+      "district": "Coastal",
+      "bounds": [
+        212,
+        -718,
+        453,
+        -422
+      ]
+    },
+    {
+      "id": "21",
+      "district": "Residential",
+      "bounds": [
+        -723,
+        -398,
+        -432,
+        -102
+      ]
+    },
+    {
+      "id": "22",
+      "district": "Downtown",
+      "bounds": [
+        -408,
+        -398,
+        -122,
+        -102
+      ]
+    },
+    {
+      "id": "23",
+      "district": "Social",
+      "bounds": [
+        -98,
+        -398,
+        188,
+        -102
+      ]
+    },
+    {
+      "id": "24",
+      "district": "Coastal",
+      "bounds": [
+        212,
+        -398,
+        453,
+        -102
+      ]
+    },
+    {
+      "id": "31",
+      "district": "Residential",
+      "bounds": [
+        -723,
+        -78,
+        -432,
+        218
+      ]
+    },
+    {
+      "id": "32",
+      "district": "Downtown",
+      "bounds": [
+        -408,
+        -78,
+        -122,
+        218
+      ]
+    },
+    {
+      "id": "33",
+      "district": "Commercial",
+      "bounds": [
+        -98,
+        -78,
+        188,
+        218
+      ]
+    },
+    {
+      "id": "34",
+      "district": "Coastal",
+      "bounds": [
+        212,
+        -78,
+        453,
+        218
+      ]
+    },
+    {
+      "id": "41",
+      "district": "Social",
+      "bounds": [
+        -723,
+        242,
+        -432,
+        538
+      ]
+    },
+    {
+      "id": "42",
+      "district": "Nature",
+      "bounds": [
+        -408,
+        242,
+        -122,
+        538
+      ]
+    },
+    {
+      "id": "43",
+      "district": "Sports",
+      "bounds": [
+        -98,
+        242,
+        188,
+        538
+      ]
+    },
+    {
+      "id": "44",
+      "district": "Coastal",
+      "bounds": [
+        212,
+        242,
+        453,
+        538
+      ]
+    },
+    {
+      "id": "51",
+      "district": "Nature",
+      "bounds": [
+        -723,
+        562,
+        -432,
+        718
+      ]
+    },
+    {
+      "id": "52",
+      "district": "Nature",
+      "bounds": [
+        -408,
+        562,
+        -122,
+        718
+      ]
+    },
+    {
+      "id": "53",
+      "district": "Nature",
+      "bounds": [
+        -98,
+        562,
+        188,
+        718
+      ]
+    },
+    {
+      "id": "54",
+      "district": "Coastal",
+      "bounds": [
+        212,
+        562,
+        453,
+        718
+      ]
+    }
+  ],
+  "landmarks": {
+    "Observation Tower": [
+      -265,
+      70
+    ],
+    "Stadium": [
+      45,
+      390
+    ],
+    "Falls": [
+      -265,
+      495
+    ],
+    "Lighthouse": [
+      475,
+      455
+    ],
+    "Marina": [
+      485,
+      -260
+    ]
+  }
+}
