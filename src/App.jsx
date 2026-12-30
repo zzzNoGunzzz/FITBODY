@@ -1183,6 +1183,14 @@ function App({ membershipDocument = null }) {
 
         <div className={`planner-stage mode-${plannerMode}`}>
           <ErrorBoundary>
+          {plannerMode === 'library' && Capacitor.getPlatform() === "android" && <button className="membership-open" onClick={async () => {
+            try {
+              const result = await FitBodyMobileUI.openExerciseCatalog({ exercises: GROUPS.flatMap(group => group.exercises.map(exercise => ({ name: exercise.name, group: group.label, level: exercise.level }))), displayTier: membershipDocument?.tier });
+              if (result.exerciseName) setSelectedExercise(findBaseExercise(result.exerciseName));
+            } catch {
+              setToast("Không thể mở thư viện Android.");
+            }
+          }}>Mở thư viện Android <span aria-hidden="true">›</span></button>}
           {plannerMode === 'library' && (
             <ExerciseLibraryPanel
               groups={GROUPS}

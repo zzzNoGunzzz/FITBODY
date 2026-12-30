@@ -1,9 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 
-export const API_BASE_URL = (
-  import.meta.env?.VITE_API_BASE_URL
-  || (Capacitor.isNativePlatform() ? 'https://fitbodyapp.vercel.app' : '')
-).replace(/\/$/, '');
+export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
 
 function readCookie(name) {
   const prefix = `${name}=`;
@@ -26,6 +23,9 @@ async function getCsrfToken() {
 }
 
 export async function apiRequest(path, { method = 'GET', body, ...options } = {}) {
+  if (Capacitor.isNativePlatform() && !API_BASE_URL) {
+    throw new Error("Chưa cấu hình địa chỉ backend FITBODY cho ứng dụng.");
+  }
   const requestMethod = method.toUpperCase();
   const headers = new Headers(options.headers || {});
   if (body !== undefined) headers.set('Content-Type', 'application/json');

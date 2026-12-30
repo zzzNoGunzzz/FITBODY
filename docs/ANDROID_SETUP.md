@@ -48,4 +48,4 @@ The state must be `device`, not `offline`.
 
 ## Backend
 
-The app uses `https://fitbodyapp.vercel.app` unless `VITE_API_BASE_URL` is set. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `DATABASE_URL` and `AUTH_ENCRYPTION_KEY` on the server. Never place secrets in Android source or `local.properties`.
+Set `VITE_API_BASE_URL` to your deployed backend URL before building. Android has no default backend URL. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `DATABASE_URL` and `AUTH_ENCRYPTION_KEY` on the server. Never place secrets in Android source or `local.properties`.

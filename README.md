@@ -16,7 +16,7 @@ Yêu cầu Node.js 22+, PostgreSQL và một máy chủ SMTP để thử luồng
 
 ## Ứng dụng Android/iOS
 
-FITBODY dùng Capacitor để đóng gói giao diện React thành app native. App ID hiện tại là `com.fitbody.app` (cần xác nhận/đổi trước khi phát hành). Bản native gọi API tại `https://fitbodyapp.vercel.app`; có thể đổi bằng `VITE_API_BASE_URL` khi build.
+FITBODY dùng Capacitor để đóng gói giao diện React thành app native. App ID hiện tại là `com.fitbody.app` (cần xác nhận/đổi trước khi phát hành). Bản Android cần `VITE_API_BASE_URL` trỏ đến backend do bạn triển khai khi build. Không có tên miền mặc định.
 
 1. Cài dependencies rồi tạo Android project một lần: `npm install`, `npm run mobile:add:android`. Capacitor App và Browser plugins xử lý vòng đời, nút Back và Google Sign-In qua Custom Tab.
 2. Đồng bộ giao diện Android trên Windows: `npm run mobile:sync:android`. Trên macOS, đồng bộ cả hai nền tảng bằng `npm run mobile:sync`; có thể đồng bộ riêng iOS bằng `npm run mobile:sync:ios`.

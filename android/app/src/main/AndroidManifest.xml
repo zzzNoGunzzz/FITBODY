@@ -13,6 +13,7 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <activity android:name=".ExerciseCatalogActivity" android:theme="@style/AppTheme.NoActionBar" android:exported="false" />
         <activity android:name=".MembershipActivity" android:theme="@style/AppTheme.NoActionBar" android:exported="false" />
 
         <activity
