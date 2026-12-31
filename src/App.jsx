@@ -1,10 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import fitBodyBrandMark from './assets/images/fitbody_logo_transparent.png';
 const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
-import { apiRequest } from './api.js';
+import { API_BASE_URL, apiRequest } from './api.js';
 import { loadFirebaseUserProfile } from './firebaseAccount.js';
 import { changeFirebasePassword, getFirebaseUserProviders, loginWithEmail, loginWithGoogleProvider, auth, refreshFirebaseUser, registerWithEmail, resendVerificationEmail, saveFirebaseProfile, sendPasswordReset, signOutFirebase, subscribeToFirebaseAuth } from './firebaseAuth.js';
 import { firebaseConfigured } from './firebase.js';
@@ -349,7 +349,22 @@ function App({ membershipDocument = null }) {
   useEffect(() => { try { localStorage.removeItem('fitbody-outfit-style-v2'); localStorage.removeItem('fitbody-avatar-gender'); } catch { /* ignore */ } }, []);
   useEffect(() => { localStorage.setItem('fitbody-ui-theme', uiTheme); }, [uiTheme]);
   useEffect(() => { localStorage.setItem(EXERCISE_CONFIGS_STORAGE_KEY, JSON.stringify(exerciseConfigs)); }, [exerciseConfigs]);
-  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer); }, [toast]);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const duration = import.meta.env?.VITE_AUTH_FLOW_DIAGNOSTICS === 'true' ? 30000 : 2400;
+    const timer = setTimeout(() => setToast(''), duration);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  useEffect(() => {
+    if (import.meta.env?.VITE_AUTH_FLOW_DIAGNOSTICS !== 'true' || !API_BASE_URL) return;
+    setToast('Äang kiá»ƒm tra káº¿t ná»‘i API native...');
+    void CapacitorHttp.get({ url: `${API_BASE_URL}/api/health`, connectTimeout: 5000, readTimeout: 5000, responseType: 'json' })
+      .then(({ status }) => setToast(`Kiá»ƒm tra API: HTTP ${status}.`))
+      .catch((error) => {
+        const code = /^[A-Za-z0-9_-]{1,40}$/.test(String(error?.code || '')) ? error.code : 'network';
+        setToast(`Kiá»ƒm tra API tháº¥t báº¡i (${code}).`);
+      });
+  }, []);
   useEffect(() => {
     let active = true;
     let authSyncGeneration = 0;

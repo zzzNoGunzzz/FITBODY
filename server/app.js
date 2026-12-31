@@ -69,6 +69,11 @@ app.use((request, response, next) => {
 });
 
 app.get('/api/health', async (request, response, next) => {
+  if (process.env.FITBODY_AUTH_DIAGNOSTICS === 'true') {
+    response.once('finish', () => {
+      console.info('[auth-diagnostic]', JSON.stringify({ method: request.method, route: '/api/health', status: response.statusCode }));
+    });
+  }
   if (!apiConfigured) {
     return response.status(503).json({ status: 'unavailable', error: 'API chưa được cấu hình.' });
   }
@@ -85,6 +90,14 @@ app.use('/api', (request, response, next) => {
   }
   next();
 });
+if (process.env.FITBODY_AUTH_DIAGNOSTICS === 'true') {
+  app.use('/api/auth/me', (request, response, next) => {
+    response.once('finish', () => {
+      console.info('[auth-diagnostic]', JSON.stringify({ method: request.method, route: '/api/auth/me', status: response.statusCode }));
+    });
+    next();
+  });
+}
 app.use('/api/auth', authRouter);
 app.use('/api/account-data', accountDataRouter);
 app.use('/api/fitworld', fitworldRouter);

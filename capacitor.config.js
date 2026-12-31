@@ -5,8 +5,12 @@ const config = {
   webDir: 'public',
   android: {
     allowMixedContent: false,
+    loggingBehavior: 'none',
   },
   plugins: {
+    CapacitorHttp: {
+      enabled: true,
+    },
     FirebaseAuthentication: {
       providers: ['google.com'],
     },

@@ -94,6 +94,9 @@ export async function requireFirebaseIdentity(request, response, next) {
     request.user = user;
     return next();
   } catch (error) {
+    if (process.env.FITBODY_AUTH_DIAGNOSTICS === 'true') {
+      console.warn('[auth-diagnostic]', JSON.stringify({ stage: 'identity', code: error.code || 'unknown', status: error.status || 500 }));
+    }
     if (error.status || error instanceof FirebaseAccountLinkError) return sendIdentityError(response, error);
     return next(error);
   }
