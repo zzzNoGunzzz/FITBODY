@@ -1,11 +1,12 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
-import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import fitBodyBrandMark from './assets/images/fitbody_logo_transparent.png';
 const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
-import { API_BASE_URL, apiRequest, requestNativeLocalNetworkPermission } from './api.js';
+import { apiRequest } from './api.js';
 import { loadFirebaseUserProfile } from './firebaseAccount.js';
+import { loadFirebaseAccountData, saveFirebaseAccountData } from './firebaseAccountData.js';
 import { changeFirebasePassword, getFirebaseUserProviders, loginWithEmail, loginWithGoogleProvider, auth, refreshFirebaseUser, registerWithEmail, resendVerificationEmail, saveFirebaseProfile, sendPasswordReset, signOutFirebase, subscribeToFirebaseAuth } from './firebaseAuth.js';
 import { firebaseConfigured } from './firebase.js';
 import { getFirebaseAuthMessage } from './firebaseErrors.js';
@@ -23,6 +24,7 @@ import { formatExerciseSets, getExercisePlan, getRepPresets, normalizeWorkoutPro
 import { DAY_LABELS, DAY_FULL_LABELS, WORKOUT_COMBOS, addToWeekPlan, buildComboExercises, buildSuggestedWeekPlan, clearWeekPlan, clearWeekPlanDay, cloneWeekPlan, getTodayDayIndex, normalizeWeekPlan, removeFromWeekPlan } from './plannerLogic.js';
 
 const FitBodyMobileUI = registerPlugin("FitBodyMobileUI");
+const IS_STANDALONE_FIREBASE_APP = Capacitor.isNativePlatform();
 
 const UI_THEMES = [
   { id: 'vice', label: 'Neon hồng', colors: ['#ff6eaa', '#56d9d2'] },
@@ -173,7 +175,7 @@ const NAV = [
   { label: 'Tổng quan', icon: Home },
   { label: 'Chọn bài tập', icon: Dumbbell },
   { label: 'Lịch sử tập', icon: BarChart3 },
-  { label: 'FitWorld', icon: Globe },
+  ...(!IS_STANDALONE_FIREBASE_APP ? [{ label: 'FitWorld', icon: Globe }] : []),
   { label: 'Cài đặt', icon: User },
 ];
 
@@ -321,10 +323,29 @@ function App({ membershipDocument = null }) {
   };
 
   async function hydrateAccount(user) {
-    // /auth/me has already accepted the Firebase session and 2FA result.
-    // Account storage failure should not hide the authenticated app.
-    cloudUserIdRef.current = user.id;
     setCurrentUser(user);
+    if (IS_STANDALONE_FIREBASE_APP) {
+      cloudUserIdRef.current = null;
+      try {
+        const remote = await loadFirebaseAccountData(user.id);
+        if (remote.hasData) {
+          setSaved(remote.data.saved);
+          setHistory(remote.data.history);
+          setActiveSession(remote.data.activeSession);
+          setWeekPlan(normalizeWeekPlan(remote.data.weekPlan));
+        } else {
+          await saveFirebaseAccountData(user.id, { saved, history, activeSession, weekPlan });
+        }
+      } catch (error) {
+        setToast(`Đã đăng nhập. Dữ liệu đang lưu trên máy; đồng bộ Firestore sẽ thử lại khi bạn thay đổi dữ liệu. ${error.message}`);
+      } finally {
+        cloudUserIdRef.current = user.id;
+      }
+      return;
+    }
+
+    // Web login still uses the Express session and account-data API.
+    cloudUserIdRef.current = user.id;
     try {
       const remote = await apiRequest('/account-data');
       if (remote.hasData) {
@@ -358,21 +379,10 @@ function App({ membershipDocument = null }) {
   useEffect(() => { localStorage.setItem(EXERCISE_CONFIGS_STORAGE_KEY, JSON.stringify(exerciseConfigs)); }, [exerciseConfigs]);
   useEffect(() => {
     if (!toast) return undefined;
-    const duration = import.meta.env?.VITE_AUTH_FLOW_DIAGNOSTICS === 'true' ? 30000 : 2400;
+    const duration = 2400;
     const timer = setTimeout(() => setToast(''), duration);
     return () => clearTimeout(timer);
   }, [toast]);
-  useEffect(() => {
-    if (import.meta.env?.VITE_AUTH_FLOW_DIAGNOSTICS !== 'true' || !API_BASE_URL) return;
-    setToast('Äang kiá»ƒm tra káº¿t ná»‘i API native...');
-    void requestNativeLocalNetworkPermission(API_BASE_URL)
-      .then(() => CapacitorHttp.get({ url: `${API_BASE_URL}/api/health`, connectTimeout: 5000, readTimeout: 5000, responseType: 'json' }))
-      .then(({ status }) => setToast(`Kiá»ƒm tra API: HTTP ${status}.`))
-      .catch((error) => {
-        const code = /^[A-Za-z0-9_-]{1,40}$/.test(String(error?.code || '')) ? error.code : 'network';
-        setToast(`Kiá»ƒm tra API tháº¥t báº¡i (${code}).`);
-      });
-  }, []);
   useEffect(() => {
     let active = true;
     let authSyncGeneration = 0;
@@ -406,32 +416,57 @@ function App({ membershipDocument = null }) {
           return;
         }
 
-        const result = await apiRequest('/auth/me');
-        if (!isCurrent()) return;
-        if (result.requiresTwoFactor) {
-          setCurrentUser(null);
-          setAuthChallenge(result.challengeToken);
-          setAuthMode('two-factor');
-          setAuthModal(true);
-          setAuthReady(true);
-          return;
-        }
-
         let firebaseProfile = null;
-        try {
-          firebaseProfile = await loadFirebaseUserProfile(firebaseUser, result.user);
-          if (!isCurrent()) return;
-          setActiveMembership(firebaseProfile.membership);
-        } catch (error) {
+        let legacyUser = null;
+        if (IS_STANDALONE_FIREBASE_APP) {
+          const fallbackName = firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'FITBODY';
+          setCurrentUser({
+            id: firebaseUser.uid,
+            name: fallbackName,
+            avatar: fallbackName.trim().charAt(0).toUpperCase() || 'U',
+            email: firebaseUser.email || '',
+            emailVerified: Boolean(firebaseUser.emailVerified),
+            phone: '',
+            providers: getFirebaseUserProviders(firebaseUser),
+          });
           setActiveMembership(null);
-          setToast(`Đăng nhập thành công nhưng chưa tải được membership từ Firestore: ${error.message}`);
+          setAuthModal(false);
+          setAuthChallenge(null);
+          try {
+            firebaseProfile = await loadFirebaseUserProfile(firebaseUser);
+            if (!isCurrent()) return;
+          } catch (error) {
+            setToast(`Đã đăng nhập Firebase. Chưa tải được hồ sơ Firestore: ${error.message}`);
+          }
+        } else {
+          const result = await apiRequest('/auth/me');
+          if (!isCurrent()) return;
+          if (result.requiresTwoFactor) {
+            setCurrentUser(null);
+            setAuthChallenge(result.challengeToken);
+            setAuthMode('two-factor');
+            setAuthModal(true);
+            setAuthReady(true);
+            return;
+          }
+          legacyUser = result.user;
+          try {
+            firebaseProfile = await loadFirebaseUserProfile(firebaseUser, result.user);
+            if (!isCurrent()) return;
+          } catch (error) {
+            setToast(`Đăng nhập thành công nhưng chưa tải được membership từ Firestore: ${error.message}`);
+          }
         }
+        setActiveMembership(firebaseProfile?.membership || legacyUser?.membership || null);
+        const displayName = firebaseProfile?.displayName || legacyUser?.name || firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'FITBODY';
         const user = {
-          ...result.user,
+          ...(legacyUser || {}),
           id: firebaseUser.uid,
-          name: firebaseProfile?.displayName || result.user.name || firebaseUser.displayName,
-          email: firebaseUser.email || result.user.email,
-          phone: firebaseProfile?.phone || result.user.phone || '',
+          name: displayName,
+          avatar: displayName.trim().charAt(0).toUpperCase() || 'U',
+          email: firebaseUser.email || legacyUser?.email || '',
+          emailVerified: Boolean(firebaseUser.emailVerified),
+          phone: firebaseProfile?.phone || legacyUser?.phone || '',
           providers: getFirebaseUserProviders(firebaseUser),
         };
         await hydrateAccountRef.current(user);
@@ -522,16 +557,17 @@ function App({ membershipDocument = null }) {
     if (!currentUser?.id || cloudUserIdRef.current !== currentUser.id) return undefined;
     window.clearTimeout(cloudSyncTimerRef.current);
     cloudSyncTimerRef.current = window.setTimeout(() => {
-      apiRequest('/account-data', {
-        method: 'PUT',
-        body: { saved, history, activeSession, weekPlan },
-      }).catch((error) => setToast(error.message));
+      const data = { saved, history, activeSession, weekPlan };
+      const save = IS_STANDALONE_FIREBASE_APP
+        ? saveFirebaseAccountData(currentUser.id, data)
+        : apiRequest('/account-data', { method: 'PUT', body: data });
+      save.catch((error) => setToast(`Không thể đồng bộ dữ liệu: ${error.message}`));
     }, 900);
     return () => window.clearTimeout(cloudSyncTimerRef.current);
   }, [activeSession, currentUser?.id, history, saved, weekPlan]);
 
   useEffect(() => {
-    if (activeNav !== 'Cài đặt' || !currentUser) return;
+    if (IS_STANDALONE_FIREBASE_APP || activeNav !== 'Cài đặt' || !currentUser) return;
     apiRequest('/auth/sessions')
       .then(({ sessions: activeSessions }) => setSessions(activeSessions))
       .catch((error) => setToast(error.message));
@@ -891,8 +927,16 @@ function App({ membershipDocument = null }) {
   }
 
   async function logout() {
+    let syncError = null;
+    if (IS_STANDALONE_FIREBASE_APP && auth.currentUser && currentUser?.id) {
+      try {
+        await saveFirebaseAccountData(currentUser.id, { saved, history, activeSession, weekPlan });
+      } catch (error) {
+        syncError = error;
+      }
+    }
     try {
-      await apiRequest('/auth/logout', { method: 'POST' });
+      if (!IS_STANDALONE_FIREBASE_APP) await apiRequest('/auth/logout', { method: 'POST' });
     } catch { /* Firebase sign-out below still clears the primary session. */ }
     try {
       await signOutFirebase();
@@ -900,17 +944,21 @@ function App({ membershipDocument = null }) {
       setToast(getFirebaseAuthMessage(error));
     }
     clearLocalAccountState();
-    setToast('Đã đăng xuất.');
+    setToast(syncError ? `Đã đăng xuất; lần đồng bộ cuối chưa thành công: ${syncError.message}` : 'Đã đăng xuất.');
   }
 
   async function saveProfile() {
     try {
       await saveFirebaseProfile(auth.currentUser, { name: currentUser.name, phone: currentUser.phone || '' });
-      const { user } = await apiRequest('/auth/profile', {
-        method: 'PUT',
-        body: { name: currentUser.name, phone: currentUser.phone || '' },
-      });
-      setCurrentUser((previous) => ({ ...previous, ...user, id: previous.id, providers: previous.providers }));
+      if (IS_STANDALONE_FIREBASE_APP) {
+        setCurrentUser((previous) => ({ ...previous, avatar: previous.name.trim().charAt(0).toUpperCase() || 'U' }));
+      } else {
+        const { user } = await apiRequest('/auth/profile', {
+          method: 'PUT',
+          body: { name: currentUser.name, phone: currentUser.phone || '' },
+        });
+        setCurrentUser((previous) => ({ ...previous, ...user, id: previous.id, providers: previous.providers }));
+      }
       setToast('Đã lưu thông tin cá nhân.');
     } catch (error) {
       setToast(error.message);
@@ -1048,6 +1096,7 @@ function App({ membershipDocument = null }) {
       <div className="page-content">
         {activeNav === 'Tổng quan' ? <Dashboard
           userName={currentUser?.name}
+          showFitWorld={!IS_STANDALONE_FIREBASE_APP}
           onOpenFitWorld={() => setActiveNav("FitWorld")}
           saved={saved}
           stats={weeklyStats}
@@ -1095,34 +1144,36 @@ function App({ membershipDocument = null }) {
                 <div className="settings-card-heading"><div><span className="settings-card-icon"><Shield size={18} /></span><div><h2>Bảo mật đăng nhập</h2><p>Mật khẩu, xác thực và thiết bị truy cập</p></div></div></div>
                 <div className="security-list">
                   {currentUser.providers.includes('Email') && <button className="security-row" onClick={() => openAuth('change-password')}><span className="security-row-icon"><Lock size={17} /></span><span><strong>Đổi mật khẩu</strong><small>Mật khẩu được quản lý an toàn bởi Firebase Authentication</small></span><ChevronRight size={16} /></button>}
-                  <div className="security-row">
-                    <span className="security-row-icon"><Shield size={17} /></span>
-                    <span><strong>Xác thực 2 yếu tố (2FA)</strong><small>{currentUser.twoFactorEnabled ? 'Đang bật bằng ứng dụng Authenticator' : 'Bảo vệ bằng mã TOTP và mã khôi phục'}</small></span>
-                    {!currentUser.twoFactorEnabled && <button className="security-action-button" onClick={startTotpSetup}>Thiết lập</button>}
-                  </div>
-                  {totpSetup && <div className="totp-setup">
-                    <img src={totpSetup.qrCode} alt="QR code thiết lập ứng dụng Authenticator" />
-                    <p>Quét mã bằng ứng dụng Authenticator. Nếu không quét được, nhập khóa: <code>{totpSetup.secret}</code></p>
-                    <form onSubmit={confirmTotpSetup}>
-                      <label><span>Mã 6 số trong ứng dụng</span><input value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required /></label>
-                      <button className="primary-settings-button" type="submit">Xác nhận và bật 2FA</button>
-                    </form>
-                  </div>}
-                  {currentUser.twoFactorEnabled && <div className="totp-disable">
-                    <label><span>Mã Authenticator để tắt 2FA</span><input value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} /></label>
-                    <button className="security-action-button" onClick={disableTotp}>Tắt 2FA</button>
-                  </div>}
-                  {recoveryCodes.length > 0 && <div className="recovery-codes">
-                    <strong>Mã khôi phục một lần — hãy lưu tại nơi an toàn</strong>
-                    <div>{recoveryCodes.map((code) => <code key={code}>{code}</code>)}</div>
-                    <button className="security-action-button" onClick={() => setRecoveryCodes([])}>Đã lưu mã khôi phục</button>
-                  </div>}
+                  {IS_STANDALONE_FIREBASE_APP ? <p className="session-empty">Bản Android dùng Firebase trực tiếp. TOTP đang lưu trên Express/PostgreSQL và chưa được chuyển sang Firebase MFA, nên không thể quản lý trong ứng dụng này.</p> : <>
+                    <div className="security-row">
+                      <span className="security-row-icon"><Shield size={17} /></span>
+                      <span><strong>Xác thực 2 yếu tố (2FA)</strong><small>{currentUser.twoFactorEnabled ? 'Đang bật bằng ứng dụng Authenticator' : 'Bảo vệ bằng mã TOTP và mã khôi phục'}</small></span>
+                      {!currentUser.twoFactorEnabled && <button className="security-action-button" onClick={startTotpSetup}>Thiết lập</button>}
+                    </div>
+                    {totpSetup && <div className="totp-setup">
+                      <img src={totpSetup.qrCode} alt="QR code thiết lập ứng dụng Authenticator" />
+                      <p>Quét mã bằng ứng dụng Authenticator. Nếu không quét được, nhập khóa: <code>{totpSetup.secret}</code></p>
+                      <form onSubmit={confirmTotpSetup}>
+                        <label><span>Mã 6 số trong ứng dụng</span><input value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required /></label>
+                        <button className="primary-settings-button" type="submit">Xác nhận và bật 2FA</button>
+                      </form>
+                    </div>}
+                    {currentUser.twoFactorEnabled && <div className="totp-disable">
+                      <label><span>Mã Authenticator để tắt 2FA</span><input value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} /></label>
+                      <button className="security-action-button" onClick={disableTotp}>Tắt 2FA</button>
+                    </div>}
+                    {recoveryCodes.length > 0 && <div className="recovery-codes">
+                      <strong>Mã khôi phục một lần — hãy lưu tại nơi an toàn</strong>
+                      <div>{recoveryCodes.map((code) => <code key={code}>{code}</code>)}</div>
+                      <button className="security-action-button" onClick={() => setRecoveryCodes([])}>Đã lưu mã khôi phục</button>
+                    </div>}
+                  </>}
                 </div>
                 <div className="linked-section">
                   <h3>Đăng nhập liên kết</h3>
                   <div className="linked-grid"><div className="linked-account"><span className="social-mark google">G</span><span><strong>Google</strong><small>{currentUser.providers.includes('Google') ? 'Đã liên kết' : 'Chưa liên kết'}</small></span></div></div>
                 </div>
-                <div className="linked-section">
+                {!IS_STANDALONE_FIREBASE_APP && <div className="linked-section">
                   <h3>Phiên đăng nhập &amp; thiết bị</h3>
                   <div className="session-list">
                     {sessions.map((session) => <div className="session-item" key={session.id}>
@@ -1143,7 +1194,7 @@ function App({ membershipDocument = null }) {
                     <button className="security-action-button" onClick={revokeOtherSessions}>Đăng xuất thiết bị khác</button>
                     <button className="security-action-button danger" onClick={revokeAllSessions}>Đăng xuất tất cả thiết bị</button>
                   </div>
-                </div>
+                </div>}
               </section>
 
               <section className="settings-card" id="membership-section">
@@ -1399,7 +1450,7 @@ function App({ membershipDocument = null }) {
       onCancel={cancelWorkout}
       onMinimize={() => setShowWorkoutPlayer(false)}
     />}
-    {activeNav === 'FitWorld' && (
+    {activeNav === 'FitWorld' && !IS_STANDALONE_FIREBASE_APP && (
       <Suspense fallback={<div style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'grid', placeItems: 'center', background: '#e0f2fe', color: '#0f172a', fontWeight: 700 }}>Đang tải FitWorld 3D…</div>}>
         <FitWorldHub
           currentUser={currentUser}

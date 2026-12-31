@@ -14,10 +14,10 @@ service cloud.firestore {
 
     function freeMembership(data) {
       return data.membership == {
-        tier: 'REGULAR',
-        status: 'free',
-        startedAt: null,
-        expiresAt: null
+        'tier': 'REGULAR',
+        'status': 'free',
+        'startedAt': null,
+        'expiresAt': null
       };
     }
 
@@ -48,6 +48,10 @@ service cloud.firestore {
         && request.resource.data.phone.size() <= 32
         && request.resource.data.membership == resource.data.membership;
       allow delete: if false;
+    }
+
+    match /users/{uid}/accountData/{document=**} {
+      allow read, write: if isOwner(uid);
     }
 
     match /{document=**} {

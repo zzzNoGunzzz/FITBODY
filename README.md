@@ -47,7 +47,7 @@ Thông tin hồ sơ và membership nằm trong Firestore. Dữ liệu tập luy�
 
 Ứng dụng gửi Firebase ID token qua header `Authorization: Bearer`. Firebase SDK duy trì và làm mới phiên đăng nhập. Với tài khoản đã bật TOTP, API yêu cầu thêm bước TOTP trước khi truy cập dữ liệu. Khi cần kết nối WebSocket, API cấp vé ngắn hạn dùng một lần.
 
-Trên Android, đặt `VITE_API_BASE_URL` trong cấu hình build để trỏ đến API HTTPS đang vận hành. Web có thể dùng cùng origin. API production cần `APP_ORIGIN`, `DATABASE_URL`, Firebase Admin credentials và `AUTH_ENCRYPTION_KEY` để hỗ trợ TOTP đã bật.
+Ứng dụng Android chạy độc lập với Express: Firebase Authentication xử lý đăng nhập, còn Firestore lưu hồ sơ và dữ liệu tập luyện. Không cần `VITE_API_BASE_URL`, PostgreSQL hay Firebase Admin để build Android. FitWorld, TOTP cũ và quản lý phiên máy chủ hiện chỉ thuộc luồng web/API; chúng chưa được chuyển sang Firebase cho Android.
 
 ## Android
 

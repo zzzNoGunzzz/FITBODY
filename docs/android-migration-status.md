@@ -8,20 +8,21 @@ The Android app uses Capacitor with application ID `com.fitbody.app`. React runs
 - Email verification and password reset use Firebase Auth email actions.
 - Android Google sign-in uses the Capacitor Firebase Authentication plugin and then signs the WebView SDK into the same Firebase account.
 - Firebase Auth persistence uses IndexedDB in the Capacitor WebView.
-- API requests carry Firebase ID tokens. A backend Firebase Admin SDK verifier links verified Firebase UIDs with existing PostgreSQL records.
-- Existing PostgreSQL workout, FitWorld and TOTP records remain in place.
-- Firestore Security Rules protect `users/{uid}` and keep membership fields read-only to clients.
+- Android sign-in and profile hydration do not call Express. Firebase Authentication identifies users directly.
+- Android stores profile and membership at `users/{uid}` and workout state/history under `users/{uid}/accountData/**` in Firestore.
+- Firestore Security Rules protect each user's documents and keep membership fields read-only to clients.
+- FitWorld, legacy Express TOTP and server-side session controls are unavailable in the standalone Android app. Web/API routes remain separate.
 
 ## Build and runtime configuration still required
 
 The repository has the Android app registration for Firebase project `fitbody-3fdc6`. The local Google services file reports no OAuth clients. Firebase Console setup is still needed for the Web app configuration, enabled providers, Android SHA-1/SHA-256 fingerprints and a refreshed `google-services.json`.
 
-The API host must supply Firebase Admin Application Default Credentials and a PostgreSQL database. Android release builds must set `VITE_API_BASE_URL` to that HTTPS backend before bundling. These external cloud settings are not available in this checkout, so live authentication and production backend access have not been verified here.
+Android does not need an API host, Firebase Admin credentials, PostgreSQL, or `VITE_API_BASE_URL`. It does need Firebase Auth provider configuration and Firestore enabled with the reviewed rules from `firestore.rules`. Live Firebase sign-in, active Firestore rules, and physical-device acceptance still need to be verified in the target Firebase project.
 
 ## Data safety
 
-Database migration `004_firebase_identity_and_realtime.sql` adds the Firebase UID mapping and one-time WebSocket tickets. It does not delete or rewrite existing account data. A Firebase account with the same verified email can be linked to its legacy PostgreSQL profile. Existing Argon2 hashes are kept but are not imported into Firebase, so legacy users must create a Firebase password.
+Database migration `004_firebase_identity_and_realtime.sql` remains relevant to the separate web/API path. Android direct Firebase accounts do not link to legacy PostgreSQL records. Existing TOTP settings and records are not migrated into Firebase MFA by this client change.
 
 ## Validation
 
-Node tests verify Firebase UID linking, duplicate rejection, token-based API request construction, membership expiry behavior, and rejection of API calls without Firebase credentials. A cloud sign-in, Firestore Rules emulator run, Android device test, and production database migration require the Firebase project and signing configuration described above.
+The Android client build verifies the bundled app compiles. Firebase project rules, account migration behavior, sign-in, Firestore sync, and sign-out still require a configured Firebase project and a real Android device to validate.

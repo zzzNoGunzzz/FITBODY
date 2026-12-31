@@ -33,12 +33,16 @@ export async function registerWithEmail({ email, password, name, phone = '' }) {
   const credential = await createUserWithEmailAndPassword(firebaseAuth, email.trim().toLowerCase(), password);
   try {
     await updateProfile(credential.user, { displayName: name.trim() });
-    const userRef = await ensureFirebaseUserDocument(credential.user);
-    await updateDoc(userRef, { phone: phone.trim() });
     await sendEmailVerification(credential.user);
   } catch (error) {
     error.accountCreated = true;
     throw error;
+  }
+  try {
+    const userRef = await ensureFirebaseUserDocument(credential.user);
+    await updateDoc(userRef, { phone: phone.trim() });
+  } catch (error) {
+    console.warn('[FITBODY] Firebase Auth account created; Firestore profile will be retried after sign-in.', error);
   }
   return credential.user;
 }

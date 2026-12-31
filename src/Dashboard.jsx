@@ -16,6 +16,7 @@ function formatSessionDate(value) {
 function Dashboard({
   userName,
   onOpenFitWorld,
+  showFitWorld = true,
   saved,
   stats,
   activeSession,
@@ -120,7 +121,7 @@ function Dashboard({
       </div>
     </section>
 
-    <div className="dashboard-quick-links"><button onClick={onChooseExercises}><Dumbbell size={18} /> Thư viện bài tập <ArrowRight size={15} /></button><button onClick={onOpenFitWorld}><Globe size={18} /> Khám phá FitWorld <ArrowRight size={15} /></button></div>
+    <div className="dashboard-quick-links"><button onClick={onChooseExercises}><Dumbbell size={18} /> Thư viện bài tập <ArrowRight size={15} /></button>{showFitWorld && <button onClick={onOpenFitWorld}><Globe size={18} /> Khám phá FitWorld <ArrowRight size={15} /></button>}</div>
     <section className="dashboard-kpis" aria-label="Thống kê tuần này">
       <article className="dashboard-kpi">
         <div className="dashboard-kpi-icon"><Dumbbell size={17} /></div>
