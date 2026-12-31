@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
+import { Joystick } from 'lucide-react';
 import * as THREE from 'three';
 import { LANDMARK_INTERACTIONS } from './constants.js';
 import { animateCuteAvatar, createCuteAvatar, disposeAvatar, makeBubbleSprite } from './createCuteAvatar.js';
@@ -770,7 +771,6 @@ function FitWorldScene({
   const selfProfileRef = useRef(selfProfile);
   const avatarMeshesRef = useRef(new Map());
   const selfAvatarRef = useRef(null);
-  const joyThumbRef = useRef(null);
 
   remoteMapRef.current = remotePlayers;
   onMoveRef.current = onMove;
@@ -944,6 +944,7 @@ function FitWorldScene({
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
       keysRef.current.add(k);
       if (k === ' ') {
         e.preventDefault();
@@ -1257,20 +1258,17 @@ function FitWorldScene({
   }, [quality, worldMode]);
 
   // Mobile virtual joystick handlers
-  const handleJoyMove = (e) => {
-    const touch = e.touches?.[0];
-    if (!touch) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const dx = Math.max(-1, Math.min(1, (touch.clientX - (rect.left + rect.width / 2)) / (rect.width / 2)));
-    const dy = Math.max(-1, Math.min(1, (touch.clientY - (rect.top + rect.height / 2)) / (rect.height / 2)));
-    joystickRef.current = { x: dx, y: dy };
-    if (joyThumbRef.current) {
-      joyThumbRef.current.style.transform = `translate(${dx * 22}px, ${dy * 22}px)`;
-    }
-  };
   const handleJoyEnd = () => {
     joystickRef.current = { x: 0, y: 0 };
-    if (joyThumbRef.current) joyThumbRef.current.style.transform = 'translate(0, 0)';
+  };
+  const handlePadStart = (x, y, event) => {
+    event.preventDefault();
+    if (event.pointerId != null) event.currentTarget.setPointerCapture?.(event.pointerId);
+    joystickRef.current = { x, y };
+  };
+  const handlePadKeyStart = (x, y, event) => {
+    if (![' ', 'Enter'].includes(event.key)) return;
+    handlePadStart(x, y, event);
   };
 
   if (!webglOk) {
@@ -1303,24 +1301,24 @@ function FitWorldScene({
       )}
 
       {/* Mobile touch controls */}
-      <div className="fw-mobile-controls">
-        <div
-          className="fw-joystick"
-          onTouchStart={handleJoyMove}
-          onTouchMove={handleJoyMove}
-          onTouchEnd={handleJoyEnd}
-          aria-label="Di chuyển"
-        >
-          <span ref={joyThumbRef} className="fw-joystick-thumb" />
+      <div className="fw-mobile-controls" aria-label="Điều khiển nhân vật">
+        <div className="fw-touch-pad" role="group" aria-label="Giữ nút để di chuyển">
+          <button type="button" className="fw-pad-up" aria-label="Di chuyển lên" onPointerDown={(event) => handlePadStart(0, -1, event)} onPointerUp={handleJoyEnd} onPointerCancel={handleJoyEnd} onLostPointerCapture={handleJoyEnd} onKeyDown={(event) => handlePadKeyStart(0, -1, event)} onKeyUp={handleJoyEnd}>↑</button>
+          <button type="button" className="fw-pad-left" aria-label="Di chuyển sang trái" onPointerDown={(event) => handlePadStart(-1, 0, event)} onPointerUp={handleJoyEnd} onPointerCancel={handleJoyEnd} onLostPointerCapture={handleJoyEnd} onKeyDown={(event) => handlePadKeyStart(-1, 0, event)} onKeyUp={handleJoyEnd}>←</button>
+          <span className="fw-pad-center" aria-hidden="true"><Joystick size={17} /></span>
+          <button type="button" className="fw-pad-right" aria-label="Di chuyển sang phải" onPointerDown={(event) => handlePadStart(1, 0, event)} onPointerUp={handleJoyEnd} onPointerCancel={handleJoyEnd} onLostPointerCapture={handleJoyEnd} onKeyDown={(event) => handlePadKeyStart(1, 0, event)} onKeyUp={handleJoyEnd}>→</button>
+          <button type="button" className="fw-pad-down" aria-label="Di chuyển xuống" onPointerDown={(event) => handlePadStart(0, 1, event)} onPointerUp={handleJoyEnd} onPointerCancel={handleJoyEnd} onLostPointerCapture={handleJoyEnd} onKeyDown={(event) => handlePadKeyStart(0, 1, event)} onKeyUp={handleJoyEnd}>↓</button>
         </div>
         <div className="fw-mobile-btns">
-          <button type="button" onClick={() => { jumpRequestRef.current = true; }}>Nhảy</button>
-          {nearby && <button type="button" className="is-primary" onClick={() => onInteract?.(nearby)}>Mở</button>}
+          <button type="button" className="fw-jump-button" onClick={() => { jumpRequestRef.current = true; }}><span>⤒</span> Nhảy</button>
+          {nearby && <button type="button" className="is-primary" onClick={() => onInteract?.(nearby)}><span aria-hidden="true">✦</span> Mở</button>}
         </div>
       </div>
 
       <div className="fw-controls-hint">
-        WASD di chuyển · Shift chạy · Space nhảy · Kéo chuột xoay camera · E tương tác
+        <span className="fw-controls-hint-title"><Joystick size={14} /> Điều khiển</span>
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> di chuyển <i>·</i> <kbd>Shift</kbd> chạy <i>·</i> <kbd>Space</kbd> nhảy</span>
+        <span>Kéo để xoay camera <i>·</i> <kbd>E</kbd> tương tác</span>
       </div>
     </div>
   );

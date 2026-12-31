@@ -62,6 +62,7 @@ import { playFitWorldSfx as fxTick } from './sfx.js';
 import './fitworld.css';
 import './design-system.css';
 import './premium-fx.css';
+import './fitworld-refresh.css';
 
 const QUALITY_OPTIONS = [
   { id: 'low', label: 'Thấp (Nhẹ)' },

@@ -265,6 +265,7 @@ function App({ membershipDocument = null }) {
     }
   });
   const [showThemePicker, setShowThemePicker] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [authModal, setAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [showPassword, setShowPassword] = useState(false);
@@ -1044,7 +1045,7 @@ function App({ membershipDocument = null }) {
 
   return <>
     <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
-    <div className="app-shell" data-theme={uiTheme} data-membership={getMembershipThemeId(activeMembership)} style={getMembershipTokens(getMembershipThemeId(activeMembership))}>
+    <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`} data-theme={uiTheme} data-membership={getMembershipThemeId(activeMembership)} style={getMembershipTokens(getMembershipThemeId(activeMembership))}>
     {authReady && !currentUser && <main className="prelogin-screen">
       <div className="prelogin-glow prelogin-glow-one" />
       <div className="prelogin-glow prelogin-glow-two" />
@@ -1074,9 +1075,9 @@ function App({ membershipDocument = null }) {
       </div>
     </main>}
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span><button className="collapse-btn" aria-label="Thu gọn menu"><ArrowLeft size={16} /></button></div>
+      <div className="brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span><button type="button" className="collapse-btn" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'} title={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}><ArrowLeft size={16} /></button></div>
       <div className="side-caption">KHÔNG GIAN TẬP LUYỆN</div>
-      <nav className="main-nav">{NAV.map(({ label, icon: Icon }) => <button key={label} onClick={() => setActiveNav(label)} className={`nav-item ${activeNav === label ? 'selected' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} />}</button>)}</nav>
+      <nav className="main-nav" aria-label="Điều hướng chính">{NAV.map(({ label, icon: Icon }) => <button key={label} type="button" onClick={() => setActiveNav(label)} className={`nav-item ${activeNav === label ? 'selected' : ''}`} aria-current={activeNav === label ? 'page' : undefined} title={sidebarCollapsed ? label : undefined}><Icon size={18} aria-hidden="true" /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} aria-hidden="true" />}</button>)}</nav>
       <div className="sidebar-spacer" />
       <div className="weekly-card"><div className="weekly-top"><span>Tuần này</span><span className="week-dots"><i /><i /><i /><i /><i /><i /><i /></span></div><div className="weekly-number">{weeklyStats.sessionsThisWeek}<span> / {WEEKLY_GOAL} buổi tập</span></div><div className="weekly-track"><span style={{ width: `${Math.min((weeklyStats.sessionsThisWeek / WEEKLY_GOAL) * 100, 100)}%` }} /></div><div className="weekly-note"><Flame size={13} /> {weeklyStats.sessionsThisWeek >= WEEKLY_GOAL ? 'Đã đạt mục tiêu tuần!' : `Còn ${WEEKLY_GOAL - weeklyStats.sessionsThisWeek} buổi để đạt mục tiêu`}</div></div>
       <button className="profile" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()}><div className="avatar">{currentUser ? currentUser.avatar : 'B'}</div><div><strong>{currentUser ? currentUser.name : 'Buổi tập của bạn'}</strong><small>{currentUser ? currentUser.email : 'Chế độ cá nhân'}</small></div><ChevronDown size={16} /></button>
