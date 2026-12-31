@@ -4,7 +4,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import fitBodyBrandMark from './assets/images/fitbody_logo_transparent.png';
 const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
-import { API_BASE_URL, apiRequest } from './api.js';
+import { API_BASE_URL, apiRequest, requestNativeLocalNetworkPermission } from './api.js';
 import { loadFirebaseUserProfile } from './firebaseAccount.js';
 import { changeFirebasePassword, getFirebaseUserProviders, loginWithEmail, loginWithGoogleProvider, auth, refreshFirebaseUser, registerWithEmail, resendVerificationEmail, saveFirebaseProfile, sendPasswordReset, signOutFirebase, subscribeToFirebaseAuth } from './firebaseAuth.js';
 import { firebaseConfigured } from './firebase.js';
@@ -298,6 +298,7 @@ function App({ membershipDocument = null }) {
   const [selectedExercise, setSelectedExercise] = useState(null);
   const [activeNav, setActiveNav] = useState('Tổng quan');
   const [filter, setFilter] = useState('Tất cả');
+  const authSyncHandlerRef = useRef(null);
   const cloudUserIdRef = useRef(null);
   const cloudSyncTimerRef = useRef(null);
   const nativeBackStateRef = useRef(null);
@@ -320,20 +321,26 @@ function App({ membershipDocument = null }) {
   };
 
   async function hydrateAccount(user) {
-    const remote = await apiRequest('/account-data');
-    if (remote.hasData) {
-      setSaved(remote.data.saved || []);
-      setHistory(remote.data.history || []);
-      setActiveSession(remote.data.activeSession || null);
-      if (remote.data.weekPlan) setWeekPlan(normalizeWeekPlan(remote.data.weekPlan));
-    } else {
-      await apiRequest('/account-data', {
-        method: 'PUT',
-        body: { saved, history, activeSession, weekPlan },
-      });
-    }
+    // /auth/me has already accepted the Firebase session and 2FA result.
+    // Account storage failure should not hide the authenticated app.
     cloudUserIdRef.current = user.id;
     setCurrentUser(user);
+    try {
+      const remote = await apiRequest('/account-data');
+      if (remote.hasData) {
+        setSaved(remote.data.saved || []);
+        setHistory(remote.data.history || []);
+        setActiveSession(remote.data.activeSession || null);
+        if (remote.data.weekPlan) setWeekPlan(normalizeWeekPlan(remote.data.weekPlan));
+      } else {
+        await apiRequest('/account-data', {
+          method: 'PUT',
+          body: { saved, history, activeSession, weekPlan },
+        });
+      }
+    } catch (error) {
+      setToast('Đã đăng nhập. Tạm thời chưa đồng bộ dữ liệu: ' + error.message);
+    }
   }
 
   const hydrateAccountRef = useRef(hydrateAccount);
@@ -358,7 +365,8 @@ function App({ membershipDocument = null }) {
   useEffect(() => {
     if (import.meta.env?.VITE_AUTH_FLOW_DIAGNOSTICS !== 'true' || !API_BASE_URL) return;
     setToast('Äang kiá»ƒm tra káº¿t ná»‘i API native...');
-    void CapacitorHttp.get({ url: `${API_BASE_URL}/api/health`, connectTimeout: 5000, readTimeout: 5000, responseType: 'json' })
+    void requestNativeLocalNetworkPermission(API_BASE_URL)
+      .then(() => CapacitorHttp.get({ url: `${API_BASE_URL}/api/health`, connectTimeout: 5000, readTimeout: 5000, responseType: 'json' }))
       .then(({ status }) => setToast(`Kiá»ƒm tra API: HTTP ${status}.`))
       .catch((error) => {
         const code = /^[A-Za-z0-9_-]{1,40}$/.test(String(error?.code || '')) ? error.code : 'network';
@@ -449,6 +457,7 @@ function App({ membershipDocument = null }) {
       setToast(error.message || 'Không thể khôi phục phiên Firebase.');
       setAuthReady(true);
     });
+    authSyncHandlerRef.current = syncFirebaseUserState;
 
     const refreshOnResume = () => {
       if (auth.currentUser) void syncFirebaseUserState(auth.currentUser);
@@ -466,6 +475,7 @@ function App({ membershipDocument = null }) {
 
     return () => {
       active = false;
+      if (authSyncHandlerRef.current === syncFirebaseUserState) authSyncHandlerRef.current = null;
       unsubscribe();
       window.removeEventListener('focus', refreshOnResume);
       if (appStateListener) void appStateListener.remove();
@@ -1301,6 +1311,10 @@ function App({ membershipDocument = null }) {
             })[authMode]} <ArrowRight size={16} />
           </button>
         </form>
+        {['login', 'register'].includes(authMode)
+          && auth.currentUser && !currentUser && authMode === 'login'
+          ? <div className="auth-switch"><button type="button" onClick={() => { if (auth.currentUser) void authSyncHandlerRef.current?.(auth.currentUser); }}>Thử kết nối lại</button></div>
+          : null}
         {['login', 'register'].includes(authMode)
           ? <div className="auth-switch">{authMode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'} <button type="button" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}</button></div>
           : <div className="auth-switch"><button type="button" onClick={() => { setAuthMode('login'); setAuthChallenge(null); }}>Quay lại đăng nhập</button></div>}

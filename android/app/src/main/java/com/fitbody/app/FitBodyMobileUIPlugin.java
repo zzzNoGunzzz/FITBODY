@@ -2,17 +2,46 @@ package com.fitbody.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.os.Build;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import org.json.JSONArray;
 
-@CapacitorPlugin(name = "FitBodyMobileUI")
+@CapacitorPlugin(
+    name = "FitBodyMobileUI",
+    permissions = {
+        @Permission(alias = "localNetwork", strings = { "android.permission.ACCESS_LOCAL_NETWORK" })
+    }
+)
 public class FitBodyMobileUIPlugin extends Plugin {
+    @PluginMethod
+    public void requestLocalNetworkPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 37 || getPermissionState("localNetwork") == PermissionState.GRANTED) {
+            resolveLocalNetworkPermission(call, true);
+            return;
+        }
+        requestPermissionForAlias("localNetwork", call, "localNetworkPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void localNetworkPermissionCallback(PluginCall call) {
+        resolveLocalNetworkPermission(call, getPermissionState("localNetwork") == PermissionState.GRANTED);
+    }
+
+    private void resolveLocalNetworkPermission(PluginCall call, boolean granted) {
+        JSObject response = new JSObject();
+        response.put("granted", granted);
+        call.resolve(response);
+    }
+
     @PluginMethod
     public void openMembership(PluginCall call) {
         getActivity().runOnUiThread(() -> {

@@ -3,7 +3,9 @@ import { createLocalDbPool } from './local-db.js';
 
 const { Pool } = pg;
 
-const databaseUrl = process.env.DATABASE_URL;
+const configuredDatabaseUrl = process.env.DATABASE_URL?.trim() || '';
+const isTemplateDatabaseUrl = /(?:change-me|replace-me|your[-_ ]?(?:user|password|host)|example\.com)/i.test(configuredDatabaseUrl);
+const databaseUrl = isTemplateDatabaseUrl ? '' : configuredDatabaseUrl;
 const sslDisabled = process.env.PGSSLMODE === 'disable';
 const allowLocalFallback = !databaseUrl && process.env.NODE_ENV !== 'production';
 

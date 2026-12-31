@@ -29,7 +29,7 @@ if (isLocalDb && !process.env.AUTH_ENCRYPTION_KEY) {
   }
 }
 
-const apiConfigured = Boolean(process.env.DATABASE_URL || isLocalDb);
+const apiConfigured = Boolean(pool && (process.env.DATABASE_URL || isLocalDb));
 
 app.disable('x-powered-by');
 app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
