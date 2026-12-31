@@ -15,7 +15,7 @@ The Android app uses Capacitor with application ID `com.fitbody.app`. React runs
 
 ## Build and runtime configuration still required
 
-The repository has the Android app registration for Firebase project `fitbody-3fdc6`. The local Google services file reports no OAuth clients. Firebase Console setup is still needed for the Web app configuration, enabled providers, Android SHA-1/SHA-256 fingerprints and a refreshed `google-services.json`.
+The ignored Google services file already in this checkout targets Firebase project `fitbody-3fdc6` and Android package `com.fitbody.app`; it contains two OAuth client entries. The separate file in the user's Downloads folder targets the same project and package but contains no OAuth clients. Keep the checkout file for local builds; verify its SHA-1/SHA-256 entries and enabled providers in Firebase Console before accepting Google sign-in on a device.
 
 Android does not need an API host, Firebase Admin credentials, PostgreSQL, or `VITE_API_BASE_URL`. It does need Firebase Auth provider configuration and Firestore enabled with the reviewed rules from `firestore.rules`. Live Firebase sign-in, active Firestore rules, and physical-device acceptance still need to be verified in the target Firebase project.
 
@@ -25,4 +25,4 @@ Database migration `004_firebase_identity_and_realtime.sql` remains relevant to 
 
 ## Validation
 
-The Android client build verifies the bundled app compiles. Firebase project rules, account migration behavior, sign-in, Firestore sync, and sign-out still require a configured Firebase project and a real Android device to validate.
+The Android client build verifies the bundled app compiles. Firebase project rules, account migration behavior, sign-in, Firestore sync, and sign-out still require a configured Firebase project and a real Android device to validate. On 2026-12-31, `npm test`, `npm run build`, `npm run mobile:sync:android`, `gradlew lintDebug`, `gradlew testDebugUnitTest`, and `gradlew assembleDebug` passed. No Android device or emulator was attached for instrumentation or live sign-in checks.

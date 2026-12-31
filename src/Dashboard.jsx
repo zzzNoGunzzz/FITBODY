@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Clock3, Dumbbell, Flame, Globe, Play, RotateCcw, Target } from 'lucide-react';
+import { ArrowRight, Clock3, Dumbbell, Flame, Globe, Play, RotateCcw, Target, Trophy, Zap } from 'lucide-react';
 import { DAY_LABELS } from './plannerLogic.js';
 
 function formatDuration(minutes = 0) {
@@ -22,10 +22,12 @@ function Dashboard({
   activeSession,
   weekPlan,
   todayIndex,
+  progression,
   onStartWorkout,
   onResumeWorkout,
   onCancelWorkout,
   onChooseExercises,
+  onOpenAchievements,
   onStartPlanDay,
 }) {
   const [now, setNow] = useState(Date.now());
@@ -119,6 +121,28 @@ function Dashboard({
         <div className="dashboard-goal-track"><span style={{ width: `${Math.min((stats.sessionsThisWeek / weeklyGoal) * 100, 100)}%` }} /></div>
         <small>{stats.sessionsThisWeek >= weeklyGoal ? 'Đã đạt mục tiêu tuần!' : `Còn ${weeklyGoal - stats.sessionsThisWeek} buổi để đạt mục tiêu`}</small>
       </div>
+    </section>
+
+    <section className="dashboard-rank-card" aria-label="Cấp độ và thành tích">
+      <span className="dashboard-rank-icon"><Zap size={19} fill="currentColor" aria-hidden="true" /></span>
+      <div className="dashboard-rank-copy">
+        <span>HÀNH TRÌNH CỦA BẠN</span>
+        <strong>Cấp {progression.level} <small>· {progression.totalXp.toLocaleString('vi-VN')} XP</small></strong>
+      </div>
+      <div className="dashboard-rank-progress">
+        <div
+          className="dashboard-rank-track"
+          role="progressbar"
+          aria-label="Tiến độ lên cấp tiếp theo"
+          aria-valuemin={0}
+          aria-valuemax={progression.xpForNextLevel}
+          aria-valuenow={progression.xpIntoLevel}
+        ><span style={{ width: `${progression.levelProgress}%` }} /></div>
+        <small>Còn {progression.xpRemaining} XP lên cấp tiếp theo</small>
+      </div>
+      <button type="button" onClick={onOpenAchievements}>
+        <Trophy size={15} aria-hidden="true" /> {progression.unlockedCount} thành tích <ArrowRight size={14} aria-hidden="true" />
+      </button>
     </section>
 
     <div className="dashboard-quick-links"><button onClick={onChooseExercises}><Dumbbell size={18} /> Thư viện bài tập <ArrowRight size={15} /></button>{showFitWorld && <button onClick={onOpenFitWorld}><Globe size={18} /> Khám phá FitWorld <ArrowRight size={15} /></button>}</div>

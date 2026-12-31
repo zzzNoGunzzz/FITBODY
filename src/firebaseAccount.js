@@ -1,5 +1,4 @@
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
-import { db, requireFirebase } from './firebase.js';
+import { requireFirebaseDatabase } from './firebase.js';
 
 export const FREE_MEMBERSHIP = Object.freeze({
   tier: 'REGULAR',
@@ -25,7 +24,10 @@ export function getEffectiveMembership(membership) {
 }
 
 export async function ensureFirebaseUserDocument(user, legacyProfile = null) {
-  const { db: firestore } = requireFirebase();
+  const [{ db: firestore }, { doc, runTransaction, serverTimestamp }] = await Promise.all([
+    requireFirebaseDatabase(),
+    import('firebase/firestore'),
+  ]);
   if (!user?.uid || !user.email) throw new Error('Tài khoản Firebase thiếu UID hoặc email hợp lệ.');
 
   const userRef = doc(firestore, 'users', user.uid);
@@ -63,13 +65,15 @@ export async function loadFirebaseUserProfile(user, legacyProfile = null) {
 }
 
 export async function updateFirebaseProfile(user, { displayName, phone }) {
-  const { db: firestore } = requireFirebase();
+  const [{ db: firestore }, { doc, serverTimestamp, updateDoc }] = await Promise.all([
+    requireFirebaseDatabase(),
+    import('firebase/firestore'),
+  ]);
   const safeName = String(displayName || '').trim();
   const safePhone = String(phone || '').trim();
   if (safeName.length < 1 || safeName.length > 100 || safePhone.length > 32) {
     throw new Error('Tên (1–100 ký tự) hoặc số điện thoại không hợp lệ.');
   }
   const userRef = doc(firestore, 'users', user.uid);
-  const { updateDoc } = await import('firebase/firestore');
   await updateDoc(userRef, { displayName: safeName, phone: safePhone, updatedAt: serverTimestamp() });
 }

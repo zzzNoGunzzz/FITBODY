@@ -11,14 +11,15 @@ const MusicContext = createContext(null);
 function loadInitialPrefs() {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+    const userSetMusic = parsed.userSetMusic === true;
     return {
       trackIndex: Math.max(0, Math.min(BACKGROUND_TRACKS.length - 1, Number(parsed.trackIndex) || 0)),
       mode: MUSIC_MODES.some((item) => item.id === parsed.mode) ? parsed.mode : 'rotate-all',
       volume: typeof parsed.volume === 'number' ? Math.max(0, Math.min(1, parsed.volume)) : 0.4,
       muted: Boolean(parsed.muted),
-      // `enabled` reflects whether the user wants background music active.
-      // It is ONLY set to false when the user explicitly pauses/turns off music.
-      enabled: parsed.enabled !== false,
+      // Music stays off until the user explicitly starts it.
+      enabled: userSetMusic && parsed.enabled === true,
+      userSetMusic,
     };
   } catch {
     return {
@@ -26,7 +27,8 @@ function loadInitialPrefs() {
       mode: 'rotate-all',
       volume: 0.4,
       muted: false,
-      enabled: true,
+      enabled: false,
+      userSetMusic: false,
     };
   }
 }
@@ -182,21 +184,21 @@ export function MusicProvider({ children }) {
     const audio = audioRef.current;
     if (!audio) return;
     if (audio.paused) {
-      setPrefs((prev) => ({ ...prev, enabled: true }));
-      prefsRef.current = { ...prefsRef.current, enabled: true };
+      setPrefs((prev) => ({ ...prev, enabled: true, userSetMusic: true }));
+      prefsRef.current = { ...prefsRef.current, enabled: true, userSetMusic: true };
       attemptPlay();
     } else {
       audio.pause();
       setIsPlaying(false);
       setAutoplayBlocked(false);
-      setPrefs((prev) => ({ ...prev, enabled: false }));
-      prefsRef.current = { ...prefsRef.current, enabled: false };
+      setPrefs((prev) => ({ ...prev, enabled: false, userSetMusic: true }));
+      prefsRef.current = { ...prefsRef.current, enabled: false, userSetMusic: true };
     }
   }, [attemptPlay]);
 
   const enableMusic = useCallback(() => {
-    setPrefs((prev) => ({ ...prev, enabled: true }));
-    prefsRef.current = { ...prefsRef.current, enabled: true };
+    setPrefs((prev) => ({ ...prev, enabled: true, userSetMusic: true }));
+    prefsRef.current = { ...prefsRef.current, enabled: true, userSetMusic: true };
     attemptPlay();
   }, [attemptPlay]);
 
@@ -213,8 +215,8 @@ export function MusicProvider({ children }) {
     const targetIndex = ((index % availableTracks.length) + availableTracks.length) % availableTracks.length;
     const shouldPlay = forcePlay || !audioRef.current?.paused;
     if (shouldPlay) {
-      setPrefs((prev) => ({ ...prev, enabled: true }));
-      prefsRef.current = { ...prefsRef.current, enabled: true };
+      setPrefs((prev) => ({ ...prev, enabled: true, userSetMusic: true }));
+      prefsRef.current = { ...prefsRef.current, enabled: true, userSetMusic: true };
     }
     if (targetIndex === trackIndexRef.current) {
       const audio = audioRef.current;
@@ -270,11 +272,11 @@ export function MusicProvider({ children }) {
 
   const setVolume = useCallback((nextVol) => {
     const clamped = Math.max(0, Math.min(1, nextVol));
-    setPrefs((prev) => ({ ...prev, volume: clamped, muted: clamped <= 0 }));
+    setPrefs((prev) => ({ ...prev, volume: clamped, muted: clamped <= 0, userSetMusic: true }));
   }, []);
 
   const toggleMute = useCallback(() => {
-    setPrefs((prev) => ({ ...prev, muted: !prev.muted }));
+    setPrefs((prev) => ({ ...prev, muted: !prev.muted, userSetMusic: true }));
   }, []);
 
   const seekTo = useCallback((seconds) => {
@@ -341,7 +343,7 @@ export function MusicProvider({ children }) {
         ref={audioRef}
         src={currentTrack.src}
         data-track-id={currentTrack.id}
-        preload="auto"
+        preload={prefs.enabled ? 'auto' : 'none'}
         onPlay={() => {
           setIsPlaying(true);
           setAutoplayBlocked(false);

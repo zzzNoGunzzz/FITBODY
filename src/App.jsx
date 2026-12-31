@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, User, X, Youtube } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Dumbbell, ExternalLink, Eye, EyeOff, Flame, Globe, Home, Lock, LogOut, Mail, Minus, Monitor, Palette, Phone, Play, Plus, RotateCcw, Search, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Target, Timer, Trophy, User, X, Youtube } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import fitBodyBrandMark from './assets/images/fitbody_logo_transparent.png';
@@ -12,11 +12,13 @@ import { firebaseConfigured } from './firebase.js';
 import { getFirebaseAuthMessage } from './firebaseErrors.js';
 import Dashboard from './Dashboard.jsx';
 import { getMembershipThemeId, getMembershipTokens } from './membershipTheme.js';
-import MembershipCards from './MembershipCards.jsx';
-import { ExerciseLibraryPanel } from './ExerciseLibrary.jsx';
+import { getProgression } from './progression.js';
+const AchievementsPage = lazy(() => import('./Achievements.jsx'));
+const MembershipCards = lazy(() => import('./MembershipCards.jsx'));
+const ExerciseLibraryPanel = lazy(() => import('./ExerciseLibrary.jsx').then((module) => ({ default: module.ExerciseLibraryPanel })));
 import ErrorBoundary from './ErrorBoundary.jsx';
-import WorkoutHistory from './WorkoutHistory.jsx';
-import WorkoutPlayer from './WorkoutPlayer.jsx';
+const WorkoutHistory = lazy(() => import('./WorkoutHistory.jsx'));
+const WorkoutPlayer = lazy(() => import('./WorkoutPlayer.jsx'));
 import { TopbarMusicWidget } from './MusicPlayerBar.jsx';
 import { useGlobalMusic } from './MusicProvider.jsx';
 import { getExerciseAiSupport } from './exerciseSessions.js';
@@ -175,6 +177,7 @@ const NAV = [
   { label: 'Tổng quan', icon: Home },
   { label: 'Chọn bài tập', icon: Dumbbell },
   { label: 'Lịch sử tập', icon: BarChart3 },
+  { label: 'Thành tích', icon: Trophy },
   ...(!IS_STANDALONE_FIREBASE_APP ? [{ label: 'FitWorld', icon: Globe }] : []),
   { label: 'Cài đặt', icon: User },
 ];
@@ -250,6 +253,15 @@ function getWorkoutStats(history) {
   };
 }
 
+function readLocalJson(key, fallback, isValid = () => true) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+    return isValid(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function App({ membershipDocument = null }) {
   const [selectedId, setSelectedId] = useState('chest');
   const [currentUser, setCurrentUser] = useState(null);
@@ -276,17 +288,19 @@ function App({ membershipDocument = null }) {
   const [totpCode, setTotpCode] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState([]);
   const [sessions, setSessions] = useState([]);
-  const [exerciseConfigs, setExerciseConfigs] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(EXERCISE_CONFIGS_STORAGE_KEY) || '{}') || {};
-    } catch {
-      return {};
-    }
-  });
+  const [exerciseConfigs, setExerciseConfigs] = useState(() => readLocalJson(
+    EXERCISE_CONFIGS_STORAGE_KEY,
+    {},
+    (value) => value && typeof value === 'object' && !Array.isArray(value),
+  ));
   const [query, setQuery] = useState('');
-  const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('fitbody-workout') || '[]'));
-  const [history, setHistory] = useState(() => JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]'));
-  const [activeSession, setActiveSession] = useState(() => JSON.parse(localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY) || 'null'));
+  const [saved, setSaved] = useState(() => readLocalJson('fitbody-workout', [], Array.isArray).filter((item) => item && typeof item.name === 'string'));
+  const [history, setHistory] = useState(() => readLocalJson(HISTORY_STORAGE_KEY, [], Array.isArray).filter((item) => item && typeof item === 'object'));
+  const [activeSession, setActiveSession] = useState(() => readLocalJson(
+    ACTIVE_SESSION_STORAGE_KEY,
+    null,
+    (value) => value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.exercises),
+  ));
   const [weekPlan, setWeekPlan] = useState(() => {
     try {
       return normalizeWeekPlan(JSON.parse(localStorage.getItem(WEEK_PLAN_STORAGE_KEY) || 'null'));
@@ -308,6 +322,7 @@ function App({ membershipDocument = null }) {
   const musicController = useGlobalMusic();
   const selectedGroup = GROUPS.find((group) => group.id === selectedId) || GROUPS[0];
   const weeklyStats = useMemo(() => getWorkoutStats(history), [history]);
+  const progression = useMemo(() => getProgression(history), [history]);
   const totalExercisesCount = useMemo(() => GROUPS.reduce((sum, group) => sum + group.exercises.length, 0), []);
   const exercises = useMemo(() => selectedGroup.exercises.filter((exercise) => {
     const matchesText = `${exercise.name} ${exercise.detail} ${exercise.equipment}`.toLowerCase().includes(query.toLowerCase());
@@ -1077,7 +1092,7 @@ function App({ membershipDocument = null }) {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span><button type="button" className="collapse-btn" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'} title={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}><ArrowLeft size={16} /></button></div>
       <div className="side-caption">KHÔNG GIAN TẬP LUYỆN</div>
-      <nav className="main-nav" aria-label="Điều hướng chính">{NAV.map(({ label, icon: Icon }) => <button key={label} type="button" onClick={() => setActiveNav(label)} className={`nav-item ${activeNav === label ? 'selected' : ''}`} aria-current={activeNav === label ? 'page' : undefined} title={sidebarCollapsed ? label : undefined}><Icon size={18} aria-hidden="true" /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} aria-hidden="true" />}</button>)}</nav>
+      <nav className="main-nav" aria-label="Điều hướng chính" style={{ '--nav-item-count': NAV.length }}>{NAV.map(({ label, icon: Icon }) => <button key={label} type="button" onClick={() => setActiveNav(label)} className={`nav-item ${activeNav === label ? 'selected' : ''}`} aria-current={activeNav === label ? 'page' : undefined} title={sidebarCollapsed ? label : undefined}><Icon size={18} aria-hidden="true" /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} aria-hidden="true" />}</button>)}</nav>
       <div className="sidebar-spacer" />
       <div className="weekly-card"><div className="weekly-top"><span>Tuần này</span><span className="week-dots"><i /><i /><i /><i /><i /><i /><i /></span></div><div className="weekly-number">{weeklyStats.sessionsThisWeek}<span> / {WEEKLY_GOAL} buổi tập</span></div><div className="weekly-track"><span style={{ width: `${Math.min((weeklyStats.sessionsThisWeek / WEEKLY_GOAL) * 100, 100)}%` }} /></div><div className="weekly-note"><Flame size={13} /> {weeklyStats.sessionsThisWeek >= WEEKLY_GOAL ? 'Đã đạt mục tiêu tuần!' : `Còn ${WEEKLY_GOAL - weeklyStats.sessionsThisWeek} buổi để đạt mục tiêu`}</div></div>
       <button className="profile" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()}><div className="avatar">{currentUser ? currentUser.avatar : 'B'}</div><div><strong>{currentUser ? currentUser.name : 'Buổi tập của bạn'}</strong><small>{currentUser ? currentUser.email : 'Chế độ cá nhân'}</small></div><ChevronDown size={16} /></button>
@@ -1090,7 +1105,10 @@ function App({ membershipDocument = null }) {
         <div className="top-actions">
           <TopbarMusicWidget music={musicController} />
           <div className="today-pill"><span className="live-dot" /> HÔM NAY <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(new Date())}</strong></div>
-                    <button className="icon-button" aria-label="Thông báo"><Bell size={18} /><i /></button>
+          <button className="icon-button" onClick={() => setActiveNav('Thành tích')} aria-label={`Thành tích: ${progression.unlockedCount} đã mở khóa`} title="Thành tích">
+            <Trophy size={18} aria-hidden="true" />
+            {progression.unlockedCount > 0 && <span className="icon-button-count">{progression.unlockedCount}</span>}
+          </button>
           <button className="top-avatar" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()} aria-label={currentUser ? 'Mở cài đặt tài khoản' : 'Đăng nhập'}>{currentUser ? currentUser.avatar : 'B'}</button>
         </div>
       </header>
@@ -1104,19 +1122,29 @@ function App({ membershipDocument = null }) {
           activeSession={activeSession}
           weekPlan={weekPlan}
           todayIndex={todayIndex}
+          progression={progression}
           onStartWorkout={startWorkout}
           onResumeWorkout={() => setShowWorkoutPlayer(true)}
           onCancelWorkout={cancelWorkout}
           onChooseExercises={() => setActiveNav('Chọn bài tập')}
+          onOpenAchievements={() => setActiveNav('Thành tích')}
           onStartPlanDay={startPlanDay}
-        /> : activeNav === 'Lịch sử tập' ? <WorkoutHistory
-          history={history}
-          activeSession={activeSession}
-          groups={GROUPS.map((group) => group.label)}
-          onReplay={startWorkout}
-          onContinue={() => setActiveNav('Tổng quan')}
-          onChooseExercises={() => setActiveNav('Chọn bài tập')}
-        /> : activeNav === 'Cài đặt' && currentUser ? <section className="settings-page">
+        /> : activeNav === 'Lịch sử tập' ? <Suspense fallback={<div className="screen-loading" role="status">Đang tải lịch sử…</div>}>
+          <WorkoutHistory
+            history={history}
+            activeSession={activeSession}
+            groups={GROUPS.map((group) => group.label)}
+            onReplay={startWorkout}
+            onContinue={() => setActiveNav('Tổng quan')}
+            onChooseExercises={() => setActiveNav('Chọn bài tập')}
+          />
+        </Suspense> : activeNav === 'Thành tích' ? <Suspense fallback={<div className="screen-loading" role="status">Đang tải thành tích…</div>}>
+          <AchievementsPage
+            progression={progression}
+            userName={currentUser?.name}
+            onStartWorkout={() => setActiveNav('Chọn bài tập')}
+          />
+        </Suspense> : activeNav === 'Cài đặt' && currentUser ? <section className="settings-page">
           <div className="settings-heading">
             <div><div className="section-kicker">CÀI ĐẶT</div><h1>Tài khoản &amp; Bảo mật</h1><p>Quản lý thông tin cá nhân, quyền truy cập và gói dịch vụ.</p></div>
             <button className="settings-back" onClick={() => setActiveNav('Tổng quan')}><ArrowLeft size={15} /> Quay lại</button>
@@ -1199,7 +1227,9 @@ function App({ membershipDocument = null }) {
               </section>
 
               <section className="settings-card" id="membership-section">
-                <MembershipCards membership={activeMembership} onOpenNative={Capacitor.getPlatform() === "android" ? () => FitBodyMobileUI.openMembership({ displayTier: activeMembership?.tier }).catch(() => setToast("Không thể mở màn hình thành viên.")) : null} />
+                <Suspense fallback={<div className="screen-loading" role="status">Đang tải gói dịch vụ…</div>}>
+                  <MembershipCards membership={activeMembership} onOpenNative={Capacitor.getPlatform() === "android" ? () => FitBodyMobileUI.openMembership({ displayTier: activeMembership?.tier }).catch(() => setToast("Không thể mở màn hình thành viên.")) : null} />
+                </Suspense>
               </section>
 
               <button className="logout-button" onClick={logout}><LogOut size={16} /> Đăng xuất khỏi tài khoản</button>
@@ -1263,23 +1293,25 @@ function App({ membershipDocument = null }) {
             }
           }}>Mở thư viện Android <span aria-hidden="true">›</span></button>}
           {plannerMode === 'library' && (
-            <ExerciseLibraryPanel
-              groups={GROUPS}
-              selectedGroup={selectedGroup}
-              onSelectGroup={setSelectedId}
-              exercises={exercises}
-              totalCount={totalExercisesCount}
-              query={query}
-              onQueryChange={setQuery}
-              filter={filter}
-              onFilterChange={setFilter}
-              saved={saved}
-              exerciseConfigs={exerciseConfigs}
-              onToggleSave={toggleSave}
-              onOpenExercise={setSelectedExercise}
-              onAddToPlan={(exercise) => addExerciseToPlan(exercise, selectedDayIndex)}
-              activeDayIndex={selectedDayIndex}
-            />
+            <Suspense fallback={<div className="screen-loading" role="status">Đang tải thư viện bài tập…</div>}>
+              <ExerciseLibraryPanel
+                groups={GROUPS}
+                selectedGroup={selectedGroup}
+                onSelectGroup={setSelectedId}
+                exercises={exercises}
+                totalCount={totalExercisesCount}
+                query={query}
+                onQueryChange={setQuery}
+                filter={filter}
+                onFilterChange={setFilter}
+                saved={saved}
+                exerciseConfigs={exerciseConfigs}
+                onToggleSave={toggleSave}
+                onOpenExercise={setSelectedExercise}
+                onAddToPlan={(exercise) => addExerciseToPlan(exercise, selectedDayIndex)}
+                activeDayIndex={selectedDayIndex}
+              />
+            </Suspense>
           )}
           </ErrorBoundary>
         </div>
@@ -1443,14 +1475,16 @@ function App({ membershipDocument = null }) {
         </section>
       </div>;
     })()}
-    {showWorkoutPlayer && activeSession && <WorkoutPlayer
-      session={activeSession}
-      music={musicController}
-      onProgress={updateWorkoutProgress}
-      onComplete={completeWorkout}
-      onCancel={cancelWorkout}
-      onMinimize={() => setShowWorkoutPlayer(false)}
-    />}
+    {showWorkoutPlayer && activeSession && <Suspense fallback={<div className="screen-loading workout-loading" role="status">Đang chuẩn bị buổi tập…</div>}>
+      <WorkoutPlayer
+        session={activeSession}
+        music={musicController}
+        onProgress={updateWorkoutProgress}
+        onComplete={completeWorkout}
+        onCancel={cancelWorkout}
+        onMinimize={() => setShowWorkoutPlayer(false)}
+      />
+    </Suspense>}
     {activeNav === 'FitWorld' && !IS_STANDALONE_FIREBASE_APP && (
       <Suspense fallback={<div style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'grid', placeItems: 'center', background: '#e0f2fe', color: '#0f172a', fontWeight: 700 }}>Đang tải FitWorld 3D…</div>}>
         <FitWorldHub

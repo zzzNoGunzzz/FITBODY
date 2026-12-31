@@ -10,8 +10,7 @@ import {
   updatePassword,
   updateProfile,
 } from 'firebase/auth';
-import { doc, updateDoc } from 'firebase/firestore';
-import { auth, db, requireFirebase, signInWithGoogle, signOutEverywhereOnDevice } from './firebase.js';
+import { auth, db, requireFirebase, requireFirebaseDatabase, signInWithGoogle, signOutEverywhereOnDevice } from './firebase.js';
 import { ensureFirebaseUserDocument } from './firebaseAccount.js';
 import { validateFirebasePassword } from './firebasePassword.js';
 
@@ -40,6 +39,8 @@ export async function registerWithEmail({ email, password, name, phone = '' }) {
   }
   try {
     const userRef = await ensureFirebaseUserDocument(credential.user);
+    await requireFirebaseDatabase();
+    const { updateDoc } = await import('firebase/firestore');
     await updateDoc(userRef, { phone: phone.trim() });
   } catch (error) {
     console.warn('[FITBODY] Firebase Auth account created; Firestore profile will be retried after sign-in.', error);
@@ -87,7 +88,10 @@ export async function refreshFirebaseUser(user) {
 }
 
 export async function saveFirebaseProfile(user, { name, phone }) {
-  const { db: firestore } = requireFirebase();
+  const [{ db: firestore }, { doc, updateDoc }] = await Promise.all([
+    requireFirebaseDatabase(),
+    import('firebase/firestore'),
+  ]);
   const safeName = String(name || '').trim();
   const safePhone = String(phone || '').trim();
   if (safeName.length < 1 || safeName.length > 100 || safePhone.length > 32) {

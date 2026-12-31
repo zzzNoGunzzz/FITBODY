@@ -6,7 +6,6 @@ import {
   indexedDBLocalPersistence,
   initializeAuth,
 } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env?.VITE_FIREBASE_API_KEY || '',
@@ -20,7 +19,7 @@ export const firebaseConfigured = requiredConfig.every((key) => Boolean(firebase
 
 let firebaseApp = null;
 let firebaseAuth = null;
-let firestore = null;
+export let db = null;
 
 if (firebaseConfigured) {
   firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -34,15 +33,22 @@ if (firebaseConfigured) {
   } else {
     firebaseAuth = getAuth(firebaseApp);
   }
-  firestore = getFirestore(firebaseApp);
 }
 
 export const auth = firebaseAuth;
-export const db = firestore;
 
 export function requireFirebase() {
-  if (!firebaseConfigured || !auth || !db) {
-    throw new Error('Firebase chưa được cấu hình. Hãy thêm VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID và VITE_FIREBASE_APP_ID vào tệp .env.local.');
+  if (!firebaseConfigured || !auth) {
+    throw new Error('Firebase Authentication chưa được cấu hình. Hãy thêm VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID và VITE_FIREBASE_APP_ID vào tệp .env.local.');
+  }
+  return { auth, db };
+}
+
+export async function requireFirebaseDatabase() {
+  requireFirebase();
+  if (!db) {
+    const { getFirestore } = await import('firebase/firestore');
+    db = getFirestore(firebaseApp);
   }
   return { auth, db };
 }

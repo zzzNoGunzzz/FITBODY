@@ -1,19 +1,14 @@
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  serverTimestamp,
-  writeBatch,
-} from 'firebase/firestore';
-import { requireFirebase } from './firebase.js';
+import { requireFirebaseDatabase } from './firebase.js';
 
 const sessionCacheByUser = new Map();
 const writeQueueByUser = new Map();
 const BATCH_SIZE = 400;
 
-function accountRefs(uid) {
-  const { db } = requireFirebase();
+async function accountRefs(uid) {
+  const [{ db }, { collection, doc }] = await Promise.all([
+    requireFirebaseDatabase(),
+    import('firebase/firestore'),
+  ]);
   const accountCollection = collection(db, 'users', uid, 'accountData');
   return {
     db,
@@ -40,7 +35,10 @@ function sessionSignature(session) {
 }
 
 export async function loadFirebaseAccountData(uid) {
-  const { state, history } = accountRefs(uid);
+  const [{ state, history }, { getDoc, getDocs }] = await Promise.all([
+    accountRefs(uid),
+    import('firebase/firestore'),
+  ]);
   const [stateSnapshot, historySnapshot] = await Promise.all([
     getDoc(state),
     getDocs(history),
@@ -69,7 +67,10 @@ export async function loadFirebaseAccountData(uid) {
 export function saveFirebaseAccountData(uid, data) {
   const previousWrite = writeQueueByUser.get(uid) || Promise.resolve();
   const nextWrite = previousWrite.catch(() => {}).then(async () => {
-    const { db, state, history } = accountRefs(uid);
+    const [{ db, state, history }, { doc, serverTimestamp, writeBatch }] = await Promise.all([
+      accountRefs(uid),
+      import('firebase/firestore'),
+    ]);
     const sessions = Array.isArray(data.history) ? data.history : [];
     const nextSessionMap = new Map(sessions.map((session, index) => {
       const safeSession = sessionPayload(session);
