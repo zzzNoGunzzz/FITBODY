@@ -174,6 +174,49 @@ const GROUPS = [
   ] },
 ];
 
+const YOGA_GROUP = {
+  id: 'yoga', label: 'Yoga', en: 'YOGA', icon: '🧘', exercises: [
+    { name: 'Mèo-bò thư giãn', detail: 'Cột sống · Vai · Hơi thở', level: 'Dễ', sets: '3 hiệp × 8 lần', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Bắt đầu ở tư thế bốn điểm. Hít vào, mở ngực và hạ bụng nhẹ; thở ra, đẩy sàn và cuộn lưng. Di chuyển chậm theo nhịp thở.' },
+    { name: 'Tư thế em bé', detail: 'Lưng · Hông · Thư giãn', level: 'Dễ', sets: '3 hiệp × 30 giây', equipment: 'Thảm tập (tùy chọn)', time: '4 phút', description: 'Quỳ gối, từ từ đưa hông về gót chân và vươn tay về trước trong tầm thoải mái. Thở đều, dùng gối đỡ nếu cần.' },
+    { name: 'Chó úp mặt', detail: 'Vai · Lưng · Đùi sau', level: 'Cơ bản', sets: '3 hiệp × 20 giây', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Chống tay và chân, nâng hông lên thành chữ V ngược. Chùng gối nhẹ nếu cần, giữ lưng dài và phân bố lực đều hai tay.' },
+    { name: 'Chiến binh I', detail: 'Chân · Hông · Thăng bằng', level: 'Cơ bản', sets: '3 hiệp × 20 giây mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Bước một chân ra sau, xoay bàn chân sau chếch ra ngoài và gập gối trước trong tầm thoải mái. Nâng tay, giữ thân người cao rồi đổi bên.' },
+    { name: 'Chiến binh II', detail: 'Chân · Hông · Vai', level: 'Cơ bản', sets: '3 hiệp × 20 giây mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Đứng rộng, xoay một bàn chân ra ngoài và gập gối cùng hướng mũi chân. Dang tay ngang vai, nhìn qua tay trước rồi đổi bên.' },
+    { name: 'Tư thế cái cây', detail: 'Thăng bằng · Chân · Core', level: 'Cơ bản', sets: '3 hiệp × 20 giây mỗi bên', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Đứng vững trên một chân, đặt lòng bàn chân kia ở cổ chân hoặc bắp chân. Chọn một điểm nhìn cố định, dùng tường hỗ trợ nếu cần.' },
+    { name: 'Chùng thấp mở hông', detail: 'Hông · Đùi · Cổ chân', level: 'Dễ', sets: '3 hiệp × 20 giây mỗi bên', equipment: 'Thảm tập (tùy chọn)', time: '5 phút', description: 'Bước một chân lên trước từ tư thế quỳ thấp. Giữ gối trước ổn định, nâng ngực và dịch hông nhẹ về trước trong tầm thoải mái.' },
+    { name: 'Thư giãn nằm ngửa', detail: 'Hơi thở · Toàn thân', level: 'Dễ', sets: '1 hiệp × 120 giây', equipment: 'Thảm tập (tùy chọn)', time: '2 phút', description: 'Nằm ngửa thoải mái, thả lỏng tay và chân. Hít thở tự nhiên, thả lỏng từng vùng cơ thể và dừng nếu thấy khó chịu.' },
+  ],
+};
+
+const CARDIO_GROUP = {
+  id: 'cardio', label: 'Cardio', en: 'CARDIO', icon: '❤️', exercises: [
+    { name: 'Đi bộ nâng gối tại chỗ', detail: 'Tim mạch · Đùi · Core', level: 'Dễ', sets: '3 hiệp × 40 giây', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Đi tại chỗ, nâng gối luân phiên trong tầm thoải mái và đánh tay nhẹ. Bắt đầu chậm, giữ khoảng trống xung quanh.' },
+    { name: 'Bật tách chân tay', detail: 'Tim mạch · Toàn thân', level: 'Cơ bản', sets: '3 hiệp × 30 giây', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Bật nhẹ hai chân sang ngang đồng thời đưa tay lên, rồi trở về tư thế đứng. Có thể bước sang bên thay cho bật.' },
+    { name: 'Chạy nâng cao đùi', detail: 'Tim mạch · Đùi · Core', level: 'Trung bình', sets: '3 hiệp × 25 giây', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Chạy nhẹ tại chỗ và nâng gối luân phiên trong biên độ phù hợp. Tiếp đất êm, giữ thân người ổn định và giảm tốc khi cần.' },
+    { name: 'Gót chạm mông', detail: 'Tim mạch · Đùi sau', level: 'Cơ bản', sets: '3 hiệp × 30 giây', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Chạy nhẹ tại chỗ, lần lượt đưa gót về phía mông. Giữ nhịp vừa sức, tiếp đất nhẹ và có thể chuyển thành bước tại chỗ.' },
+    { name: 'Leo núi chậm', detail: 'Tim mạch · Vai · Core', level: 'Cơ bản', sets: '3 hiệp × 30 giây', equipment: 'Thảm tập (tùy chọn)', time: '6 phút', description: 'Vào tư thế plank cao, lần lượt đưa gối về phía ngực. Giữ lưng ổn định và chọn tốc độ cho phép duy trì tư thế.' },
+    { name: 'Squat bật nhẹ', detail: 'Tim mạch · Đùi · Mông', level: 'Trung bình', sets: '3 hiệp × 8 lần', equipment: 'Không cần dụng cụ', time: '6 phút', description: 'Thực hiện squat nông rồi bật nhẹ khỏi sàn nếu thấy thoải mái. Tiếp đất mềm bằng gối chùng; thay bằng squat đứng nếu cần.' },
+    { name: 'Bước ngang chạm tay', detail: 'Tim mạch · Chân · Vai', level: 'Dễ', sets: '3 hiệp × 40 giây', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Bước sang một bên rồi chạm tay về phía gối hoặc hông, sau đó đổi hướng. Giữ nhịp đều và không cần bật nhảy.' },
+    { name: 'Đấm gió luân phiên', detail: 'Tim mạch · Vai · Core', level: 'Cơ bản', sets: '3 hiệp × 30 giây', equipment: 'Không cần dụng cụ', time: '5 phút', description: 'Đứng vững, đấm nhẹ luân phiên trước mặt trong tầm thoải mái. Giữ cổ tay thẳng, xoay thân vừa phải và tránh khóa khuỷu tay.' },
+  ],
+};
+
+const EXERCISE_GROUPS = [...GROUPS, YOGA_GROUP, CARDIO_GROUP];
+const GYM_GROUP = {
+  id: 'gym', label: 'Gym', en: 'STRENGTH', icon: '🏋️',
+  exercises: GROUPS.flatMap((group) => group.exercises.map((exercise) => ({ ...exercise, group: group.label }))),
+};
+const ALL_GROUP = {
+  id: 'all', label: 'Tất cả', en: 'ALL WORKOUTS', icon: '✦',
+  exercises: EXERCISE_GROUPS.flatMap((group) => group.exercises.map((exercise) => ({ ...exercise, group: group.label }))),
+};
+const LIBRARY_TYPES = [
+  { id: 'all', label: 'Tất cả', description: 'Mọi loại bài tập', icon: 'all', group: ALL_GROUP },
+  { id: 'gym', label: 'Gym', description: 'Sức mạnh & nhóm cơ', icon: 'gym', group: GYM_GROUP },
+  { id: 'yoga', label: 'Yoga', description: 'Linh hoạt & thăng bằng', icon: 'yoga', group: YOGA_GROUP },
+  { id: 'cardio', label: 'Cardio', description: 'Sức bền & nhịp tim', icon: 'cardio', group: CARDIO_GROUP },
+];
+const LIBRARY_GROUP_BY_ID = new Map([...EXERCISE_GROUPS, GYM_GROUP, ALL_GROUP].map((group) => [group.id, group]));
+
 const WORKOUT_NAV = [
   { label: 'Tổng quan', icon: Home },
   { label: 'Chọn bài tập', icon: Dumbbell },
@@ -262,7 +305,8 @@ function readLocalJson(key, fallback, isValid = () => true) {
 }
 
 function App({ membershipDocument = null }) {
-  const [selectedId, setSelectedId] = useState('chest');
+  const [selectedId, setSelectedId] = useState('all');
+  const [libraryType, setLibraryType] = useState('all');
   const [currentUser, setCurrentUser] = useState(null);
   const [activeMembership, setActiveMembership] = useState(membershipDocument);
   const [authReady, setAuthReady] = useState(false);
@@ -319,10 +363,10 @@ function App({ membershipDocument = null }) {
   const cloudSyncTimerRef = useRef(null);
   const nativeBackStateRef = useRef(null);
   const musicController = useGlobalMusic();
-  const selectedGroup = GROUPS.find((group) => group.id === selectedId) || GROUPS[0];
+  const selectedGroup = LIBRARY_GROUP_BY_ID.get(selectedId) || GROUPS[0];
   const weeklyStats = useMemo(() => getWorkoutStats(history), [history]);
   const progression = useMemo(() => getProgression(history), [history]);
-  const totalExercisesCount = useMemo(() => GROUPS.reduce((sum, group) => sum + group.exercises.length, 0), []);
+  const totalExercisesCount = ALL_GROUP.exercises.length;
   const exercises = useMemo(() => selectedGroup.exercises.filter((exercise) => {
     const matchesText = `${exercise.name} ${exercise.detail} ${exercise.equipment}`.toLowerCase().includes(query.toLowerCase());
     const matchesLevel = filter === 'Tất cả' || exercise.level === filter;
@@ -602,7 +646,7 @@ function App({ membershipDocument = null }) {
   function findBaseExercise(exercise) {
     const targetName = typeof exercise === 'string' ? exercise : exercise?.name;
     if (!targetName) return null;
-    for (const group of GROUPS) {
+    for (const group of EXERCISE_GROUPS) {
       const found = group.exercises.find((item) => item.name === targetName);
       if (found) return { ...found, group: group.label };
     }
@@ -1297,7 +1341,7 @@ function App({ membershipDocument = null }) {
           <ErrorBoundary>
           {plannerMode === 'library' && Capacitor.getPlatform() === "android" && <button className="membership-open" onClick={async () => {
             try {
-              const result = await FitBodyMobileUI.openExerciseCatalog({ exercises: GROUPS.flatMap(group => group.exercises.map(exercise => ({ name: exercise.name, group: group.label, level: exercise.level }))), displayTier: activeMembership?.tier });
+              const result = await FitBodyMobileUI.openExerciseCatalog({ exercises: ALL_GROUP.exercises.map(exercise => ({ name: exercise.name, group: exercise.group, level: exercise.level })), displayTier: activeMembership?.tier });
               if (result.exerciseName) setSelectedExercise(findBaseExercise(result.exerciseName));
             } catch {
               setToast("Không thể mở thư viện Android.");
@@ -1306,11 +1350,14 @@ function App({ membershipDocument = null }) {
           {plannerMode === 'library' && (
             <Suspense fallback={<div className="screen-loading" role="status">Đang tải thư viện bài tập…</div>}>
               <ExerciseLibraryPanel
-                groups={GROUPS}
+                groups={libraryType === 'gym' ? [{ ...GYM_GROUP, label: 'Toàn thân' }, ...GROUPS] : []}
                 selectedGroup={selectedGroup}
                 onSelectGroup={setSelectedId}
+                types={LIBRARY_TYPES.map(({ id, label, description, icon, group }) => ({ id, label, description, icon, count: group.exercises.length }))}
+                activeType={libraryType}
+                onSelectType={(type) => { setLibraryType(type); setSelectedId(type); setQuery(''); setFilter('Tất cả'); }}
                 exercises={exercises}
-                totalCount={totalExercisesCount}
+                totalCount={selectedGroup.exercises.length}
                 query={query}
                 onQueryChange={setQuery}
                 filter={filter}

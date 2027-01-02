@@ -255,6 +255,16 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
   const rangeProgress = Number.isFinite(rangeTarget) && rangeTarget > 0
     ? Math.max(0, Math.min(100, (movementValue / rangeTarget) * 100))
     : 0;
+  const formScore = poseAnalysis?.confidence >= 0.5 && Number.isFinite(poseAnalysis?.formScore)
+    ? Math.max(0, Math.min(100, Math.round(poseAnalysis.formScore * 100)))
+    : null;
+  const formScoreLabel = formScore === null
+    ? 'Đang chờ tư thế'
+    : formScore >= 90
+      ? 'Rất chuẩn'
+      : formScore >= 70
+        ? 'Đạt chuẩn'
+        : 'Cần điều chỉnh';
   const currentAngle = analysisProfile?.angleMetric
     ? poseAnalysis?.metrics?.[analysisProfile.angleMetric]
     : null;
@@ -392,6 +402,21 @@ function WorkoutPlayer({ session, music, onProgress, onComplete, onCancel, onMin
               <strong className={`wcs-analysis-confidence ${poseAnalysis?.confidence >= 0.5 ? 'is-ready' : ''}`}>
                 AI {Math.round((poseAnalysis?.confidence || 0) * 100)}%
               </strong>
+            </div>
+            <div className={`wcs-form-score ${formScore === null ? 'is-pending' : ''}`}>
+              <div className="wcs-form-score-copy">
+                <span>ĐỘ CHUẨN ĐỘNG TÁC</span>
+                <small>{formScoreLabel} · điểm cập nhật trực tiếp</small>
+              </div>
+              <strong>{formScore === null ? '—' : `${formScore}%`}</strong>
+              <div
+                className="wcs-form-score-track"
+                {...(formScore === null
+                  ? { role: 'img', 'aria-label': 'Chưa có điểm độ chuẩn động tác' }
+                  : { role: 'meter', 'aria-label': 'Mức độ chuẩn động tác', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': formScore })}
+              >
+                <span style={{ width: `${formScore ?? 0}%` }} />
+              </div>
             </div>
             <div className="wcs-analysis-grid">
               <div className="wcs-analysis-item">

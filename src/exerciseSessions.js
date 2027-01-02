@@ -572,6 +572,7 @@ export function processFrame(session, rawLandmarks, timestamp) {
     stateLabel,
     event,
     confidence,
+    formScore: Number.isFinite(analysis.formScore) ? analysis.formScore : null,
     repValue: value ?? 0,
     ready: analysis.ready ?? (stage === 'ready'),
     metrics: analysis.metrics || {},

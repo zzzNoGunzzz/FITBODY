@@ -1929,7 +1929,101 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
   line-height: 1.65;
 }
 
-/* ---- Thư viện: pills nhóm cơ ---- */
+/* ---- Thư viện: loại hình tập + nhóm cơ ---- */
+.workout-type-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.workout-type-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 61px;
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 255, 255, .075);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .025);
+  color: #c9cad3;
+  text-align: left;
+  transition: background-color .2s ease, border-color .2s ease, transform .2s ease, color .2s ease;
+}
+.workout-type-card:hover { border-color: rgba(var(--accent-rgb), .3); background: rgba(var(--accent-rgb), .055); transform: translateY(-1px); }
+.workout-type-card.active {
+  border-color: rgba(var(--accent-rgb), .44);
+  background: linear-gradient(130deg, rgba(var(--accent-rgb), .16), rgba(var(--accent-rgb), .045));
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .08);
+}
+.workout-type-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .065);
+  color: #c9cad4;
+}
+.workout-type-card.active .workout-type-icon { background: var(--accent); color: #101117; }
+.workout-type-copy { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.workout-type-copy strong { font-size: 11px; font-weight: 750; }
+.workout-type-copy small { overflow: hidden; color: #8f919c; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.workout-type-card em {
+  display: grid;
+  place-items: center;
+  min-width: 23px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .06);
+  color: #a4a5af;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 750;
+}
+.workout-type-card.active em { background: rgba(var(--accent-rgb), .17); color: var(--accent); }
+
+.library-form-quality {
+  margin: 0 0 13px;
+  padding: 12px 14px 10px;
+  border: 1px solid rgba(var(--accent-rgb), .18);
+  border-radius: 13px;
+  background: linear-gradient(115deg, rgba(var(--accent-rgb), .075), rgba(255, 255, 255, .018) 58%);
+}
+.library-form-quality-heading { display: flex; align-items: center; gap: 9px; }
+.library-form-quality-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 9px;
+  background: rgba(var(--accent-rgb), .14);
+  color: var(--accent);
+}
+.library-form-quality-heading > div { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.library-form-quality-heading > div > span { color: #a5a6b1; font-size: 8px; font-weight: 800; letter-spacing: 1px; }
+.library-form-quality-heading strong { color: #f4f4f6; font-size: 11px; }
+.library-form-quality-pending {
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .035);
+  color: #aaaab4;
+  font-size: 9px;
+  font-weight: 700;
+}
+.library-form-quality > p { margin: 8px 0 9px 39px; color: #92939f; font-size: 10px; line-height: 1.5; }
+.library-form-quality-scale { display: flex; align-items: center; gap: 6px; margin-left: 39px; color: #92939f; font-size: 8px; }
+.library-form-quality-scale i { width: 7px; height: 7px; border: 1px solid rgba(var(--accent-rgb), .4); border-radius: 50%; background: rgba(var(--accent-rgb), .08); }
+.library-form-quality-scale i:nth-of-type(3) { background: rgba(var(--accent-rgb), .28); }
+.library-form-quality-scale span:first-child { margin-right: 2px; }
+.library-form-quality-scale span:last-child { margin-left: 2px; color: var(--accent); font-weight: 700; }
+
+/* ---- Pills nhóm cơ ---- */
 .group-pills {
   display: flex;
   gap: 8px;
@@ -2751,6 +2845,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
   .planner-day-chip { flex: 1; min-width: 0; }
   .planner-panel { padding: 15px; border-radius: 16px; }
   .planner-panel-head h2 { font-size: 17px; }
+  .workout-type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workout-type-card { min-height: 56px; padding: 8px; gap: 7px; }
+  .workout-type-copy small { font-size: 8px; }
+  .library-form-quality { padding: 11px; }
+  .library-form-quality > p, .library-form-quality-scale { margin-left: 0; }
   .library-panel .exercise-list { grid-template-columns: minmax(0, 1fr); max-height: 58vh; }
   .combo-grid { grid-template-columns: minmax(0, 1fr); }
   .week-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -3809,6 +3908,37 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
   background: rgba(34, 197, 94, 0.1);
   color: #86efac;
 }
+.wcs-form-score {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  border-radius: 9px;
+  background: linear-gradient(110deg, rgba(34, 197, 94, 0.09), rgba(2, 6, 23, 0.35));
+}
+.wcs-form-score-copy { display: grid; gap: 3px; min-width: 0; }
+.wcs-form-score-copy > span { color: #a7f3d0; font-size: 9px; font-weight: 800; letter-spacing: .09em; }
+.wcs-form-score-copy small { color: #94a3b8; font-size: 9px; }
+.wcs-form-score > strong { color: #86efac; font-size: 18px; line-height: 1; }
+.wcs-form-score.is-pending > strong { color: #94a3b8; }
+.wcs-form-score-track {
+  grid-column: 1 / -1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+}
+.wcs-form-score-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #facc15, #34d399);
+  transition: width 0.2s ease-out;
+}
+.wcs-form-score.is-pending .wcs-form-score-track span { background: rgba(148, 163, 184, 0.45); }
 .wcs-analysis-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr);

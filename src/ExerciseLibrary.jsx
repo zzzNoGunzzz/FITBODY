@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   CalendarPlus,
   Check,
   Clock3,
   Dumbbell,
+  Flower2,
   Layers,
   Search,
   SlidersHorizontal,
@@ -34,6 +36,9 @@ export function ExerciseLibraryPanel({
   groups,
   selectedGroup,
   onSelectGroup,
+  types,
+  activeType,
+  onSelectType,
   exercises,
   totalCount,
   query,
@@ -48,6 +53,7 @@ export function ExerciseLibraryPanel({
   activeDayIndex,
 }) {
   const savedNames = useMemo(() => new Set(saved.map((item) => item.name)), [saved]);
+  const typeIcons = { all: Layers, gym: Dumbbell, yoga: Flower2, cardio: Activity };
 
   return (
     <section className="planner-panel library-panel">
@@ -58,9 +64,30 @@ export function ExerciseLibraryPanel({
         </div>
         <div className="target-icon"><Target size={19} /></div>
       </div>
-      <p className="planner-subtitle">Bài tập tại nhà · Không cần phòng gym · Chọn bài, thêm vào lịch tuần hoặc lưu để tập ngay.</p>
+      <p className="planner-subtitle">Khám phá Gym, Yoga, Cardio và mọi loại bài tập · Chọn bài, thêm vào lịch tuần hoặc lưu để tập ngay.</p>
 
-      <div className="group-pills" role="tablist" aria-label="Chọn nhóm cơ">
+      <div className="workout-type-grid" role="tablist" aria-label="Chọn loại hình tập luyện">
+        {types.map((type) => {
+          const Icon = typeIcons[type.icon] || Layers;
+          const isActive = activeType === type.id;
+          return (
+            <button
+              key={type.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`workout-type-card ${isActive ? 'active' : ''} type-${type.id}`}
+              onClick={() => onSelectType(type.id)}
+            >
+              <span className="workout-type-icon"><Icon size={17} /></span>
+              <span className="workout-type-copy"><strong>{type.label}</strong><small>{type.description}</small></span>
+              <em>{type.count}</em>
+            </button>
+          );
+        })}
+      </div>
+
+      {groups.length > 0 && <div className="group-pills" role="tablist" aria-label="Chọn nhóm cơ trong Gym">
         {groups.map((group) => (
           <button
             key={group.id}
@@ -75,7 +102,19 @@ export function ExerciseLibraryPanel({
             <small>{group.exercises.length}</small>
           </button>
         ))}
-      </div>
+      </div>}
+
+      <section className="library-form-quality" aria-label="Mức độ hoàn thiện động tác">
+        <div className="library-form-quality-heading">
+          <span className="library-form-quality-icon"><Target size={16} /></span>
+          <div><span>ĐỘ HOÀN THIỆN ĐỘNG TÁC</span><strong>Chấm độ chuẩn theo thời gian thực</strong></div>
+          <span className="library-form-quality-pending">Chưa đo</span>
+        </div>
+        <p>Điểm tư thế chỉ xuất hiện khi bạn tập bài có hỗ trợ AI; hệ thống theo dõi độ ổn định và biên độ chuyển động qua camera.</p>
+        <div className="library-form-quality-scale" aria-hidden="true">
+          <span>Cần chỉnh</span><i /><i /><i /><i /><span>Rất chuẩn</span>
+        </div>
+      </section>
 
       <div className="library-controls">
         <label className="search-box">
@@ -111,7 +150,7 @@ export function ExerciseLibraryPanel({
               <div className="exercise-index">{String(index + 1).padStart(2, '0')}</div>
               <button
                 className="exercise-details-button"
-                onClick={() => onOpenExercise({ ...exercise, group: selectedGroup.label })}
+                onClick={() => onOpenExercise({ ...exercise, group: exercise.group || selectedGroup.label })}
                 aria-label={`Xem chi tiết bài ${exercise.name}`}
               >
                 <div className="exercise-body">
@@ -131,7 +170,7 @@ export function ExerciseLibraryPanel({
               <div className="exercise-card-actions">
                 <button
                   className="config-exercise"
-                  onClick={() => onOpenExercise({ ...exercise, group: selectedGroup.label })}
+                  onClick={() => onOpenExercise({ ...exercise, group: exercise.group || selectedGroup.label })}
                   title="Xem chi tiết & chọn số rep, số hiệp"
                   aria-label={`Cấu hình số rep cho ${exercise.name}`}
                 >

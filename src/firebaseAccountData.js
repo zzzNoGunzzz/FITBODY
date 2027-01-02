@@ -10,10 +10,11 @@ async function accountRefs(uid) {
     import('firebase/firestore'),
   ]);
   const accountCollection = collection(db, 'users', uid, 'accountData');
+  const historyRoot = doc(accountCollection, 'workoutHistory');
   return {
     db,
     state: doc(accountCollection, 'state'),
-    history: collection(accountCollection, 'workoutHistory'),
+    history: collection(historyRoot, 'sessions'),
   };
 }
 
