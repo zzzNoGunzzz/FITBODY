@@ -47,6 +47,9 @@ public class MembershipActivity extends AppCompatActivity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         palette = MembershipPalette.forDisplay(getIntent().getStringExtra("displayTier"));
+        getWindow().setStatusBarColor(palette.background);
+        getWindow().setNavigationBarColor(palette.surface);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         int ink = palette.text;
         int muted = palette.muted;
         ScrollView scroll = new ScrollView(this);
@@ -62,21 +65,34 @@ public class MembershipActivity extends AppCompatActivity {
         content.setPadding(dp(20), dp(16), dp(20), dp(24));
         scroll.addView(content);
         Button back = new Button(this);
-        back.setText("‹  Quay lại");
+        back.setText("←  Quay lại");
         back.setAllCaps(false);
         back.setTextColor(ink);
         back.setBackgroundTintList(ColorStateList.valueOf(palette.surface));
         back.setOnClickListener(view -> finish());
         content.addView(back, new LinearLayout.LayoutParams(-2, dp(48)));
-        addGap(content, 24);
-        content.addView(text("FITBODY MEMBERSHIP", 12, palette.secondary, true));
-        addGap(content, 6);
-        content.addView(text("Gói thành viên", 30, ink, true));
-        addGap(content, 8);
+        addGap(content, 14);
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(20), dp(20), dp(20), dp(20));
+        GradientDrawable heroShape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[] { palette.primary, palette.secondary });
+        heroShape.setCornerRadius(dp(24));
+        hero.setBackground(heroShape);
+        hero.addView(text("FITBODY · MEMBERSHIP", 10, Color.WHITE, true));
+        TextView heroTitle = text("Gói thành viên", 26, Color.WHITE, true);
+        LinearLayout.LayoutParams heroTitleParams = new LinearLayout.LayoutParams(-1, -2);
+        heroTitleParams.topMargin = dp(7);
+        hero.addView(heroTitle, heroTitleParams);
         String tier = getIntent().getStringExtra("displayTier");
         if (tier != null) tier = tier.toUpperCase(Locale.ROOT);
         boolean known = "REGULAR".equals(tier) || "PRO".equals(tier) || "ULTRA".equals(tier);
-        content.addView(text(known ? "Gói hiện tại · " + tier : "Chưa có thông tin gói được đồng bộ.", 15, muted, false));
+        TextView status = text(known ? "Gói hiện tại · " + tier : "Chưa có thông tin gói được đồng bộ.", 13,
+            Color.argb(235, 255, 255, 255), false);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(5);
+        hero.addView(status, statusParams);
+        content.addView(hero);
         addGap(content, 20);
         addPlan(content, "Regular", "Gói miễn phí với giao diện xanh sáng.", "●", "#1677E8", known && "REGULAR".equals(tier));
         addPlan(content, "Pro", "Gói cao cấp với bảng màu tím.", "◆", "#7545D8", known && "PRO".equals(tier));

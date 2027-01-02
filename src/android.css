@@ -1,0 +1,357 @@
+/* Android WebView direction: bright sky, warm training cards, large touch targets. */
+.android-app {
+  --android-ink: #302d45;
+  --android-muted: #77758b;
+  --android-line: #e9e8f0;
+  --android-surface: #fff;
+  --android-orange: #ff941c;
+  --android-orange-deep: #e96c10;
+  --android-blue: #4e80f5;
+  --android-shadow: 0 10px 28px rgba(58, 72, 124, .09), 0 2px 5px rgba(58, 72, 124, .04);
+  min-height: 100dvh;
+  color: var(--android-ink);
+  background: linear-gradient(180deg, #8dc9ff 0, #c4e4ff 174px, #eff7ff 348px, #fffaf5 100%);
+  font-family: Manrope, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.android-app[data-membership="pro"] {
+  --theme-background: #f4f1ff;
+  --theme-surface: #fff;
+  --theme-card: #fff;
+  --theme-text: #302d45;
+  --theme-border: #e5dffc;
+}
+.android-app[data-membership="ultra"] {
+  --theme-background: #fff8e9;
+  --theme-surface: #fff;
+  --theme-card: #fff;
+  --theme-text: #302d45;
+  --theme-border: #f1e2c0;
+}
+
+.android-app :is(button, a, input, select, textarea) { touch-action: manipulation; }
+.android-app :is(button, a, input, select, textarea):focus-visible { outline-color: #e96c10; }
+.android-app .sidebar { display: none; }
+.android-app .main-area { min-width: 0; padding-bottom: calc(83px + env(safe-area-inset-bottom)); background: transparent; }
+.android-app .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  height: calc(62px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 16px 0;
+  border: 0;
+  background: rgba(141, 201, 255, .93);
+  box-shadow: 0 5px 14px rgba(52, 107, 170, .08);
+  backdrop-filter: blur(14px);
+}
+.android-app .breadcrumbs { gap: 7px; color: #2e496b; font-size: 12px; font-weight: 800; letter-spacing: .01em; }
+.android-app .breadcrumbs span { color: #253651; }
+.android-app .breadcrumbs svg { color: #477eaf; }
+.android-app .top-actions { gap: 8px; }
+.android-app .top-actions > :first-child,
+.android-app .today-pill,
+.android-app .mobile-workout-nav { display: none; }
+.android-app :is(.icon-button, .top-avatar) { width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.8); background: #fff; color: #5545a8; box-shadow: 0 4px 12px rgba(35, 75, 128, .12); }
+.android-app .top-avatar { font-size: 15px; font-weight: 850; }
+.android-app .page-content { width: 100%; max-width: 760px; margin: 0 auto; padding: 16px 16px 28px; }
+.android-app .page-footer { display: none; }
+.android-app :is(.panel, .anatomy-panel, .suggestions-panel, .settings-nav, .settings-card, .history-chart-panel, .history-list-panel, .saved-panel, .planner-panel, .achievement-card) {
+  border: 1px solid var(--android-line);
+  border-radius: 22px;
+  background: var(--android-surface);
+  color: var(--android-ink);
+  box-shadow: var(--android-shadow);
+  backdrop-filter: none;
+}
+.android-app :is(h1, h2, h3, strong) { text-wrap: pretty; }
+.android-app :is(input, select, textarea) { min-height: 48px; font-size: 16px; }
+
+/* Signed-out entry screen */
+.android-app:has(.prelogin-screen) { min-height: 100dvh; height: 100dvh; overflow: hidden; }
+.android-app:has(.prelogin-screen) > .main-area,
+.android-app:has(.prelogin-screen) > .android-bottom-nav { display: none; }
+.android-app .prelogin-screen {
+  inset: 0;
+  overflow-y: auto;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: linear-gradient(180deg, #8dc9ff 0, #d9efff 34%, #f5f8ff 67%, #fff8ef 100%);
+  color: var(--android-ink);
+  -webkit-overflow-scrolling: touch;
+}
+.android-app .prelogin-screen::before {
+  background-image: radial-gradient(rgba(52, 118, 186, .12) .7px, transparent .7px);
+  background-size: 19px 19px;
+  mask-image: linear-gradient(140deg, transparent, #000 76%);
+  opacity: .24;
+}
+.android-app .prelogin-glow { opacity: .36; filter: blur(12px); }
+.android-app .prelogin-glow-one { background: #ffd46e; }
+.android-app .prelogin-glow-two { background: #96bdff; }
+.android-app .prelogin-header {
+  position: sticky;
+  top: 0;
+  height: calc(62px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 16px 0;
+  border: 0;
+  background: rgba(130, 193, 249, .91);
+  backdrop-filter: blur(14px);
+}
+.android-app .prelogin-brand { gap: 8px; color: #fff; font-size: 13px; letter-spacing: .12em; text-shadow: 0 1px 3px rgba(32, 75, 123, .16); }
+.android-app .prelogin-brand .brand-mark.brand-logo { width: 34px; height: 34px; border-radius: 12px; }
+.android-app .prelogin-header-actions { gap: 0; }
+.android-app .prelogin-world-label { display: none; }
+.android-app .prelogin-login-small { min-height: 42px; padding: 0 15px; border-color: rgba(255,255,255,.75); border-radius: 14px; background: #fff; color: #4f5d89; font-size: 12px; box-shadow: 0 4px 12px rgba(38, 83, 138, .1); }
+.android-app .prelogin-content { width: 100%; min-height: 0; padding: 22px 16px 28px; }
+.android-app .prelogin-copy { max-width: 560px; margin: 0 auto; padding: 0; }
+.android-app .prelogin-copy > .section-kicker { justify-content: flex-start; color: #4e6c96; font-size: 9px; letter-spacing: .1em; }
+.android-app .prelogin-copy h1 { max-width: 390px; margin: 12px 0 8px; color: #302d45; text-align: left; font-size: clamp(30px, 8.3vw, 38px); line-height: 1.12; letter-spacing: -.045em; }
+.android-app .prelogin-copy h1 span { background: linear-gradient(100deg, #e77a12, #ffae21); background-clip: text; color: transparent; }
+.android-app .prelogin-copy > p { max-width: 390px; margin: 0; color: #666a82; text-align: left; font-size: 13px; line-height: 1.58; }
+.android-app .prelogin-mode-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 19px; }
+.android-app .prelogin-mode-card { min-height: 218px; padding: 17px; border: 1px solid rgba(255,255,255,.82); border-radius: 25px; box-shadow: 0 14px 28px rgba(49, 75, 127, .14), inset 0 1px 0 rgba(255,255,255,.65); backdrop-filter: none; }
+.android-app .prelogin-mode-card::before { top: -105px; right: -65px; width: 250px; height: 250px; background: radial-gradient(circle at 34% 34%, rgba(255,255,255,.58), rgba(255,255,255,.14) 35%, transparent 69%); }
+.android-app .prelogin-mode-card::after { right: 16px; bottom: -138px; width: 210px; height: 210px; border-color: rgba(255,255,255,.48); box-shadow: 0 0 0 20px rgba(255,255,255,.12), 0 0 0 42px rgba(255,255,255,.08); }
+.android-app .prelogin-mode-training { background: linear-gradient(132deg, #ffbd31, #ff941b 66%, #ff7d18); color: #fff; box-shadow: 0 14px 28px rgba(236, 134, 18, .22), inset 0 1px 0 rgba(255,255,255,.55); }
+.android-app .prelogin-mode-world { background: linear-gradient(132deg, #72b9ff, #5084f6 65%, #685ce7); color: #fff; box-shadow: 0 14px 28px rgba(71, 115, 224, .2), inset 0 1px 0 rgba(255,255,255,.38); }
+.android-app .prelogin-mode-card-head { margin-bottom: 13px; }
+.android-app .prelogin-mode-icon { width: 43px; height: 43px; border-radius: 15px; color: #d86711; box-shadow: 0 6px 14px rgba(165, 83, 5, .13), inset 0 1px 0 #fff; }
+.android-app .prelogin-mode-world .prelogin-mode-icon { color: #426de1; }
+.android-app .prelogin-mode-index { color: rgba(93, 55, 18, .62); font-size: 11px; }
+.android-app .prelogin-mode-world .prelogin-mode-index { color: rgba(255,255,255,.75); }
+.android-app .prelogin-mode-kicker { color: #713e16; font-size: 9px; }
+.android-app .prelogin-mode-world .prelogin-mode-kicker { color: #e6f2ff; }
+.android-app .prelogin-mode-card h2 { margin: 5px 0; color: #fff; font-size: 23px; letter-spacing: -.03em; }
+.android-app .prelogin-mode-card p { max-width: 300px; color: rgba(255,255,255,.9); font-size: 12px; line-height: 1.5; }
+.android-app .prelogin-mode-action { min-height: 44px; margin-top: 15px; padding: 0 13px; border: 1px solid rgba(255,255,255,.8); border-radius: 14px; background: #fff; color: #a94e13; font-size: 11px; box-shadow: 0 5px 14px rgba(91, 53, 16, .12); }
+.android-app .prelogin-mode-world .prelogin-mode-action { color: #3d62c9; }
+.android-app .prelogin-trust { justify-content: flex-start; gap: 7px; margin-top: 14px; color: #68728b; font-size: 10px; }
+.android-app .prelogin-trust svg { color: #4b8ee2; }
+
+/* Main dashboard */
+.android-app .home-welcome { align-items: flex-start; gap: 10px; margin: 2px 0 16px; }
+.android-app .home-eyebrow { color: #536f9a; font-size: 9px; }
+.android-app .home-eyebrow svg { color: #f19a23; }
+.android-app .home-welcome h1 { max-width: 290px; margin: 7px 0 5px; color: #302d45; font-size: clamp(26px, 7.2vw, 33px); line-height: 1.14; letter-spacing: -.045em; }
+.android-app .home-welcome h1 span { background: linear-gradient(100deg, #e77a12, #ffad21); background-clip: text; color: transparent; }
+.android-app .home-welcome p { color: #77758b; font-size: 12px; line-height: 1.5; }
+.android-app .home-streak-pill { flex: 0 0 auto; gap: 5px; padding: 6px 9px 6px 6px; border-color: #f5dfb7; background: #fff; box-shadow: 0 5px 13px rgba(112, 89, 43, .07); }
+.android-app .home-streak-pill > span { width: 27px; height: 27px; background: #fff0d2; color: #ec7d14; }
+.android-app .home-streak-pill strong { color: #3a3446; font-size: 14px; }
+.android-app .home-streak-pill small { max-width: 60px; color: #746f7e; font-size: 9px; line-height: 1.15; }
+.android-app .home-mode-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.android-app .home-mode-card { min-height: 242px; padding: 18px; border-radius: 25px; background: linear-gradient(132deg, #ffbd31, #ff941b 64%, #ff7d18); box-shadow: 0 15px 29px rgba(236, 134, 18, .21), inset 0 1px 0 rgba(255,255,255,.5); }
+.android-app .home-mode-card-world { min-height: 220px; background: radial-gradient(circle at 88% 12%, rgba(255,255,255,.32), transparent 28%), linear-gradient(132deg, #72b9ff, #5084f6 64%, #685ce7); box-shadow: 0 15px 28px rgba(71, 115, 224, .2), inset 0 1px 0 rgba(255,255,255,.36); }
+.android-app .home-mode-orbit { top: -117px; right: -74px; width: 248px; height: 248px; border-color: rgba(255,255,255,.34); box-shadow: 0 0 0 19px rgba(255,255,255,.12), 0 0 0 40px rgba(255,255,255,.07); }
+.android-app .home-mode-card-world .home-mode-orbit { top: auto; right: -82px; bottom: -152px; width: 272px; height: 272px; border-color: rgba(255,255,255,.34); }
+.android-app .home-mode-card-world::after { right: 43px; bottom: 33px; width: 58px; height: 58px; border-radius: 20px; }
+.android-app .home-mode-top { margin-bottom: 13px; }
+.android-app .home-mode-icon { width: 42px; height: 42px; border-radius: 15px; color: #d9680c; box-shadow: 0 6px 13px rgba(120, 65, 15, .14), inset 0 1px 0 #fff; }
+.android-app .home-mode-card-world .home-mode-icon { color: #4673dc; }
+.android-app .home-mode-number { color: rgba(86, 51, 18, .65); }
+.android-app .home-mode-card-world .home-mode-number { color: rgba(255,255,255,.76); }
+.android-app .home-mode-kicker { color: #713e16; font-size: 9px; }
+.android-app .home-mode-card-world .home-mode-kicker { color: #e3f1ff; }
+.android-app .home-mode-copy h2 { margin: 5px 0; color: #fff; font-size: 25px; }
+.android-app .home-mode-copy p { max-width: 310px; color: rgba(255,255,255,.9); font-size: 12px; line-height: 1.52; }
+.android-app .home-mode-meta { gap: 7px; margin-top: 11px; }
+.android-app .home-mode-meta span { min-height: 30px; padding: 5px 8px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; background: rgba(255,255,255,.16); color: #fff; font-size: 9px; }
+.android-app .home-mode-meta svg { color: #fff4d8; }
+.android-app .home-mode-actions { gap: 8px; margin-top: 14px; }
+.android-app .home-mode-button { min-height: 46px; padding: 0 14px; border: 1px solid rgba(255,255,255,.78); border-radius: 15px; background: #fff; color: #ae4d0c; font-size: 12px; box-shadow: 0 6px 14px rgba(103, 61, 17, .14); }
+.android-app .home-mode-card-world .home-mode-button { color: #3f63c8; }
+.android-app .home-mode-cancel { min-height: 44px; border-radius: 14px; }
+.android-app .home-progress-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+.android-app .home-progress-card { padding: 14px; border: 1px solid var(--android-line); border-radius: 19px; background: #fff; box-shadow: var(--android-shadow); }
+.android-app .home-progress-icon-goal { background: #fff0d5; color: #e87c14; }
+.android-app .home-progress-icon-level { background: #e9f0ff; color: #536ee1; }
+.android-app .home-progress-heading > div > span { color: #77758b; font-size: 9px; }
+.android-app .home-progress-heading strong { color: #302d45; font-size: 17px; }
+.android-app .home-progress-track { height: 8px; background: #f2e9dc; }
+.android-app .home-progress-track > span { background: linear-gradient(90deg, #ffb326, #ff7b18); }
+.android-app .home-level-card .home-progress-track > span { background: linear-gradient(90deg, #6fc0ff, #6078f4); }
+.android-app .home-progress-card > p, .android-app .home-level-bottom > small { color: #77758b; font-size: 10px; }
+.android-app .home-level-bottom { flex-direction: row; align-items: center; }
+.android-app .home-level-bottom button { min-height: 38px; padding: 0 10px; border-color: #e4e8f8; border-radius: 12px; background: #f3f5ff; color: #515eb8; font-size: 10px; }
+.android-app .home-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
+.android-app .home-stat-card { min-height: 76px; gap: 8px; padding: 11px; border: 1px solid var(--android-line); border-radius: 17px; background: #fff; box-shadow: var(--android-shadow); }
+.android-app .home-stat-card:last-child { grid-column: 1 / -1; }
+.android-app .home-stat-icon { flex-basis: 34px; width: 34px; height: 34px; }
+.android-app .home-stat-icon.is-blue { background: #fff0d5; color: #e87c14; }
+.android-app .home-stat-icon.is-violet { background: #e9f0ff; color: #536ee1; }
+.android-app .home-stat-icon.is-amber { background: #fff0d5; color: #e87c14; }
+.android-app .home-stat-card > div > span { color: #77758b; font-size: 8px; }
+.android-app .home-stat-card strong { color: #302d45; font-size: 17px; }
+.android-app .home-detail-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+.android-app .home-panel { padding: 14px; border-radius: 20px; }
+.android-app .home-panel-heading h2 { color: #302d45; font-size: 15px; }
+.android-app .home-panel-heading > div > span { color: #73768a; font-size: 9px; }
+.android-app .home-count { background: #fff1d7; color: #a35316; }
+.android-app .home-panel-action { min-height: 44px; border-radius: 13px; background: #fff4df; color: #a35316; font-size: 11px; }
+.android-app .home-exercise-number { background: #fff0d5; color: #b85c13; }
+
+/* Workout library, plan, history, achievements, settings */
+.android-app .welcome-row, .android-app .history-intro, .android-app .settings-heading { align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.android-app :is(.welcome-row h1, .dashboard-intro h1, .history-intro h1, .settings-heading h1) { color: #302d45; font-size: clamp(25px, 7vw, 32px); line-height: 1.16; letter-spacing: -.04em; }
+.android-app :is(.welcome-row p, .dashboard-intro p, .history-intro p, .settings-heading p) { color: #77758b; font-size: 12px; line-height: 1.55; }
+.android-app .eyebrow, .android-app .section-kicker { color: #b76821; font-weight: 850; }
+.android-app .workout-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.android-app :is(.anatomy-panel, .suggestions-panel, .planner-panel, .history-chart-panel, .history-list-panel, .settings-card, .settings-nav) { padding: 15px; }
+.android-app .anatomy-panel, .android-app .suggestions-panel { min-height: 0; }
+.android-app .body-hotspot { min-height: 40px; }
+.android-app .search-box { min-height: 48px; border-color: #e8e5ed; border-radius: 15px; background: #fff; }
+.android-app .suggestion-controls select { min-height: 48px; border-radius: 14px; background-color: #fff; }
+.android-app .exercise-list { max-height: none; overflow: visible; }
+.android-app .exercise-card { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 9px; padding: 12px 10px; border-color: #eceaf0; border-radius: 17px; background: #fff; box-shadow: 0 5px 14px rgba(54, 64, 105, .05); }
+.android-app .exercise-index { width: 30px; height: 30px; border-radius: 10px; background: #fff1d7; color: #ad5716; }
+.android-app .exercise-title-row { align-items: flex-start; gap: 7px; }
+.android-app .exercise-title-row h3 { color: #302d45; font-size: 13px; line-height: 1.35; }
+.android-app .exercise-title-row .level { flex: 0 0 auto; }
+.android-app .exercise-body > p, .android-app .exercise-meta, .android-app .equipment-label { color: #77758b; }
+.android-app .exercise-card-actions { gap: 4px; }
+.android-app .exercise-card-actions button { width: 38px; height: 40px; border-radius: 12px; }
+.android-app .add-exercise, .android-app .see-all, .android-app .dashboard-primary-button, .android-app .dashboard-panel-action, .android-app .modal-save-button, .android-app .workout-camera-start {
+  min-height: 44px;
+  border-color: transparent;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ffad27, #f57d17);
+  color: #fff;
+  box-shadow: 0 7px 15px rgba(232, 125, 20, .18);
+}
+.android-app .add-exercise.added { background: #e9f7eb; color: #30804c; box-shadow: none; }
+.android-app .planner-topbar { display: grid; gap: 11px; padding: 12px; border-radius: 20px; background: #fff; box-shadow: var(--android-shadow); }
+.android-app .planner-mode-tabs { min-width: 0; }
+.android-app .planner-mode-tab { min-height: 54px; border-radius: 15px; }
+.android-app .planner-day-target { display: grid; gap: 7px; }
+.android-app .planner-day-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.android-app .planner-day-chip { min-width: 0; min-height: 40px; padding: 0; border-radius: 13px; font-size: 11px; }
+.android-app .planner-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.android-app .planner-dock { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.android-app .saved-panel { padding: 14px; }
+.android-app .session-card { flex-wrap: wrap; gap: 10px; padding: 14px; border-radius: 20px; }
+.android-app .session-card > button { flex: 1 1 100%; min-height: 46px; justify-content: center; border-radius: 14px; }
+.android-app .week-strip { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; overflow-x: auto; }
+.android-app .week-day-pill { min-width: 44px; padding: 8px 4px; border-radius: 14px; }
+.android-app .settings-heading { display: flex; }
+.android-app .settings-back { min-height: 42px; padding: 0 11px; border-radius: 13px; }
+.android-app .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.android-app .settings-nav { display: flex; gap: 7px; overflow-x: auto; padding: 8px; }
+.android-app .settings-nav button { flex: 0 0 auto; min-height: 42px; padding: 0 12px; border-radius: 13px; white-space: nowrap; }
+.android-app .settings-content { min-width: 0; }
+.android-app .settings-card { overflow: hidden; }
+.android-app .settings-card-heading { min-height: 66px; padding: 13px; }
+.android-app .settings-card-heading h2 { color: #302d45; font-size: 14px; }
+.android-app .settings-card-heading p { color: #77758b; font-size: 10px; }
+.android-app .settings-card-icon { width: 38px; height: 38px; border-radius: 13px; background: #fff1d7; color: #dd7515; }
+.android-app .profile-editor { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; }
+.android-app .profile-photo { flex-direction: row; justify-content: flex-start; }
+.android-app .profile-photo-avatar { width: 58px; height: 58px; }
+.android-app .profile-fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.android-app .settings-input, .android-app .auth-input { min-height: 48px; border-color: #e8e5ed; border-radius: 14px; background: #fff; color: #76758a; }
+.android-app .settings-input input, .android-app .auth-input input { min-width: 0; color: #302d45; }
+.android-app .settings-card-actions { padding: 12px 14px; }
+.android-app :is(.primary-settings-button, .security-action-button, .logout-button) { min-height: 44px; border-radius: 13px; }
+.android-app .security-row { min-height: 68px; gap: 10px; padding: 11px; border-radius: 15px; }
+.android-app .membership-cards { grid-template-columns: minmax(0, 1fr); }
+.android-app .membership-card { padding: 15px; border-radius: 18px; }
+.android-app .history-chart-panel, .android-app .history-list-panel { padding: 14px; }
+.android-app .history-panel-heading h2 { color: #302d45; font-size: 15px; }
+.android-app .history-filters { align-items: stretch; flex-direction: column; }
+.android-app .history-period-filters { min-height: 44px; }
+.android-app .history-period-filters button { min-height: 38px; flex: 1; }
+.android-app .history-session-row { grid-template-columns: minmax(0, 1fr) auto; gap: 9px; padding: 12px; border-radius: 16px; }
+.android-app .achievement-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.android-app .achievement-card { padding: 12px; }
+.android-app .achievement-empty { grid-template-columns: auto minmax(0, 1fr); }
+.android-app .achievement-empty button { grid-column: 2; }
+
+/* Android navigation stays within thumb reach and honors edge-to-edge insets. */
+.android-app .android-bottom-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 55;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  min-height: calc(69px + env(safe-area-inset-bottom));
+  padding: 6px 7px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(218, 222, 238, .85);
+  border-radius: 20px 20px 0 0;
+  background: rgba(255, 255, 255, .97);
+  box-shadow: 0 -9px 25px rgba(48, 61, 101, .11);
+}
+.android-app .android-tab {
+  display: flex;
+  min-width: 0;
+  min-height: 54px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 1px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: #87869a;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.android-app .android-tab-icon { display: grid; width: 28px; height: 26px; place-items: center; border-radius: 10px; }
+.android-app .android-tab.active { color: #bd5a12; }
+.android-app .android-tab.active .android-tab-icon { background: #fff0d7; color: #e57a16; }
+.android-app.mode-world .android-bottom-nav { display: none; }
+.android-app:has(.exercise-modal-backdrop) .android-bottom-nav,
+.android-app:has(.workout-player-backdrop) .android-bottom-nav,
+.android-app:has(.workout-camera-screen-backdrop) .android-bottom-nav { display: none; }
+
+/* Dialogs become reachable bottom sheets; the workout itself stays immersive. */
+.android-app .exercise-modal-backdrop { align-items: flex-end; padding: 0; }
+.android-app .exercise-modal { width: 100%; max-width: none; max-height: 91dvh; padding: 25px 18px calc(22px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; border-bottom: 0; background: #fff; color: var(--android-ink); }
+.android-app .exercise-modal-close { top: 14px; right: 14px; width: 42px; height: 42px; border-radius: 14px; }
+.android-app .exercise-modal > h2 { padding-right: 42px; color: #302d45; font-size: 22px; line-height: 1.22; }
+.android-app .exercise-modal-section { border-color: #efedf2; }
+.android-app .exercise-modal-section h3 { color: #403a51; font-size: 13px; }
+.android-app .exercise-modal-section p { color: #77758b; font-size: 12px; }
+.android-app .exercise-modal-actions { position: sticky; bottom: calc(-22px - env(safe-area-inset-bottom)); display: grid; gap: 8px; margin: 12px -18px calc(-22px - env(safe-area-inset-bottom)); padding: 12px 18px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid #efedf2; background: rgba(255,255,255,.98); }
+.android-app .exercise-modal-actions button { min-height: 46px; border-radius: 14px; }
+.android-app .auth-modal-backdrop { align-items: flex-end; padding: 0; }
+.android-app .auth-modal { width: 100%; max-width: none; max-height: 92dvh; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); overflow-y: auto; border-radius: 26px 26px 0 0; border-bottom: 0; background: #fff; color: var(--android-ink); }
+.android-app .auth-modal-login { min-height: 0; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); }
+.android-app .auth-intro { display: none; }
+.android-app .auth-heading h2 { color: #302d45; font-size: 23px; }
+.android-app :is(.auth-heading p, .auth-form label, .auth-options, .auth-switch) { color: #77758b; }
+.android-app .google-button { min-height: 46px; border-radius: 14px; }
+.android-app .auth-submit { min-height: 48px; border-radius: 14px; background: linear-gradient(135deg, #ffad27, #f57d17); color: #fff; }
+.android-app .toast { right: 12px; bottom: calc(82px + env(safe-area-inset-bottom)); left: 12px; width: auto; min-height: 48px; border-radius: 15px; }
+.android-app .workout-player-backdrop { align-items: stretch; padding: 0; }
+.android-app .workout-player { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+.android-app .workout-player-content { grid-template-columns: minmax(0, 1fr); gap: 15px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); }
+.android-app .workout-player-model { min-height: min(36dvh, 320px); }
+.android-app .workout-player-header { padding: calc(10px + env(safe-area-inset-top)) 14px 10px; }
+.android-app .workout-player-actions { gap: 7px; }
+.android-app .workout-player-main-action { min-height: 50px; border-radius: 15px; }
+.android-app .workout-camera-screen-backdrop { padding: 0; }
+.android-app .workout-camera-screen { width: 100%; min-height: 100dvh; border-radius: 0; }
+.android-app .screen-loading { min-height: 150px; border-radius: 20px; }
+
+/* FitWorld retains its own scene, with safe edge spacing for Android controls. */
+.android-app .fw-root { min-height: 100dvh; }
+.android-app .fw-topbar { padding-top: max(10px, env(safe-area-inset-top)); }
+.android-app .fw-mobile-controls { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+.android-app .fw-modal-backdrop { padding: 12px; }
+.android-app .fw-room-modal { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 22px; }
+.android-app .fw-room-modal input, .android-app .fw-room-modal select, .android-app .fw-chat-form input { min-height: 46px; font-size: 16px; }
+
+@media (max-width: 360px) {
+  .android-app .page-content { padding-inline: 12px; }
+  .android-app .home-streak-pill { max-width: 90px; }
+  .android-app .home-streak-pill small { max-width: 42px; }
+  .android-app .android-bottom-nav { padding-right: 4px; padding-left: 4px; }
+  .android-app .android-tab { font-size: 8px; }
+  .android-app .exercise-card { grid-template-columns: 30px minmax(0, 1fr); }
+  .android-app .exercise-card-actions { grid-column: 2; justify-content: flex-end; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .android-app *, .android-app *::before, .android-app *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

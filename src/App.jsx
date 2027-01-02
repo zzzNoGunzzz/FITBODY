@@ -27,6 +27,7 @@ import { DAY_LABELS, DAY_FULL_LABELS, WORKOUT_COMBOS, addToWeekPlan, buildComboE
 
 const FitBodyMobileUI = registerPlugin("FitBodyMobileUI");
 const IS_STANDALONE_FIREBASE_APP = Capacitor.isNativePlatform();
+const IS_ANDROID_APP = Capacitor.getPlatform() === 'android';
 
 const UI_THEMES = [
   { id: 'vice', label: 'Neon hồng', colors: ['#ff6eaa', '#56d9d2'] },
@@ -1058,7 +1059,7 @@ function App({ membershipDocument = null }) {
 
   return <>
     <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
-    <div className={`app-shell redesign-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${activeNav === 'FitWorld' ? 'mode-world' : 'mode-training'}`} data-theme={uiTheme} data-membership={getMembershipThemeId(activeMembership)} style={getMembershipTokens(getMembershipThemeId(activeMembership))}>
+    <div className={`app-shell redesign-shell ${IS_ANDROID_APP ? 'android-app' : ''} ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${activeNav === 'FitWorld' ? 'mode-world' : 'mode-training'}`} data-platform={Capacitor.getPlatform()} data-theme={uiTheme} data-membership={getMembershipThemeId(activeMembership)} style={getMembershipTokens(getMembershipThemeId(activeMembership))}>
     {authReady && !currentUser && <main className="prelogin-screen">
       <div className="prelogin-glow prelogin-glow-one" />
       <div className="prelogin-glow prelogin-glow-two" />
@@ -1069,8 +1070,8 @@ function App({ membershipDocument = null }) {
       <div className="prelogin-content">
         <div className="prelogin-copy">
           <div className="section-kicker"><Sparkles size={14} aria-hidden="true" /> HAI KHÔNG GIAN · MỘT HÀNH TRÌNH</div>
-          <h1>Chọn cách bạn muốn <span>bắt đầu.</span></h1>
-          <p>Tập luyện để tiến bộ mỗi ngày hoặc vào FitWorld để gặp gỡ, chơi và khám phá thế giới 3D.</p>
+          <h1>Xin chào! Bạn muốn làm gì <span>hôm nay?</span></h1>
+          <p>Chọn một chế độ để bắt đầu hành trình khỏe mạnh và vui hơn cùng FitBody nhé.</p>
           <div className="prelogin-mode-grid" aria-label="Hai khu vực chính">
             <article className="prelogin-mode-card prelogin-mode-training">
               <div className="prelogin-mode-card-head"><span className="prelogin-mode-icon"><Dumbbell size={23} aria-hidden="true" /></span><span className="prelogin-mode-index">01</span></div>
@@ -1360,6 +1361,23 @@ function App({ membershipDocument = null }) {
         </>}
       </div>
     </main>
+    {IS_ANDROID_APP && activeNav !== 'FitWorld' && <nav className="android-bottom-nav" aria-label="Điều hướng chính">
+      <button type="button" className={`android-tab ${activeNav === 'Tổng quan' ? 'active' : ''}`} onClick={() => setActiveNav('Tổng quan')} aria-current={activeNav === 'Tổng quan' ? 'page' : undefined}>
+        <span className="android-tab-icon"><Home size={20} aria-hidden="true" /></span><span>Trang chủ</span>
+      </button>
+      <button type="button" className={`android-tab ${activeNav === 'Chọn bài tập' ? 'active' : ''}`} onClick={() => setActiveNav('Chọn bài tập')} aria-current={activeNav === 'Chọn bài tập' ? 'page' : undefined}>
+        <span className="android-tab-icon"><Dumbbell size={20} aria-hidden="true" /></span><span>Bài tập</span>
+      </button>
+      <button type="button" className={`android-tab ${activeNav === 'Lịch sử tập' ? 'active' : ''}`} onClick={() => setActiveNav('Lịch sử tập')} aria-current={activeNav === 'Lịch sử tập' ? 'page' : undefined}>
+        <span className="android-tab-icon"><BarChart3 size={20} aria-hidden="true" /></span><span>Lịch sử</span>
+      </button>
+      <button type="button" className={`android-tab ${activeNav === 'FitWorld' ? 'active' : ''}`} onClick={() => currentUser ? setActiveNav('FitWorld') : openAuth('login')} aria-current={activeNav === 'FitWorld' ? 'page' : undefined}>
+        <span className="android-tab-icon"><Globe size={20} aria-hidden="true" /></span><span>FitWorld</span>
+      </button>
+      <button type="button" className={`android-tab ${activeNav === 'Cài đặt' ? 'active' : ''}`} onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth('login')} aria-current={activeNav === 'Cài đặt' ? 'page' : undefined}>
+        <span className="android-tab-icon"><User size={20} aria-hidden="true" /></span><span>Tài khoản</span>
+      </button>
+    </nav>}
     {authModal && <div className="exercise-modal-backdrop auth-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthModal(false); }}>
       <section className={`auth-modal ${authMode === 'login' ? 'auth-modal-login' : ''}`} role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
         <button className="exercise-modal-close" onClick={() => setAuthModal(false)} aria-label="Đóng cửa sổ"><X size={19} /></button>

@@ -29,14 +29,14 @@ public final class MembershipPalette {
     public static MembershipPalette forDisplay(String tier) {
         String id = tier == null ? "" : tier.toUpperCase(Locale.ROOT);
         if ("PRO".equals(id)) {
-            return new MembershipPalette("#7545D8", "#B15DFF", "#D5A6FF", "#171329",
-                "#221C38", "#F7F2FF", "#403451", "#C9BCD9");
+            return new MembershipPalette("#7657E8", "#A58BFF", "#7657E8", "#F3F0FF",
+                "#FFFFFF", "#302D45", "#E5DFFC", "#77758B");
         }
         if ("ULTRA".equals(id)) {
-            return new MembershipPalette("#D6AD58", "#F2E5C3", "#A77B32", "#121212",
-                "#1C1C1C", "#F7F1E5", "#40382B", "#C9BEA8");
+            return new MembershipPalette("#D59A2B", "#FFD574", "#B87919", "#FFF8E9",
+                "#FFFFFF", "#302D45", "#F1E2C0", "#77758B");
         }
-        return new MembershipPalette("#1677E8", "#20C6D7", "#64D6C5", "#F3F7FC",
-            "#FFFFFF", "#172B45", "#D8E3EF", "#52657B");
+        return new MembershipPalette("#F28A1D", "#FFC044", "#D76E12", "#EFF7FF",
+            "#FFFFFF", "#302D45", "#DCE9F6", "#77758B");
     }
 }

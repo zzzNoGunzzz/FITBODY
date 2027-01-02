@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.EditText;
@@ -56,6 +57,9 @@ public class ExerciseCatalogActivity extends AppCompatActivity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         palette = MembershipPalette.forDisplay(getIntent().getStringExtra("displayTier"));
+        getWindow().setStatusBarColor(palette.background);
+        getWindow().setNavigationBarColor(palette.surface);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         try {
             exercises = new JSONArray(getIntent().getStringExtra("exercises"));
         } catch (JSONException | NullPointerException ignored) {
@@ -71,20 +75,40 @@ public class ExerciseCatalogActivity extends AppCompatActivity {
         });
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(20), dp(16), dp(20), dp(12));
+        header.setPadding(dp(18), dp(14), dp(18), dp(12));
         root.addView(header);
-        TextView back = text("‹  Quay lại", 16, palette.text, true);
+        TextView back = text("←  Quay lại", 14, palette.text, true);
         back.setMinHeight(dp(48));
         back.setGravity(android.view.Gravity.CENTER_VERTICAL);
         back.setOnClickListener(view -> finish());
         header.addView(back);
-        header.addView(text("Thư viện bài tập", 28, palette.text, true));
-        TextView count = text(exercises.length() + " bài tập", 14, palette.muted, false);
-        header.addView(count);
+        LinearLayout titleCard = new LinearLayout(this);
+        titleCard.setOrientation(LinearLayout.VERTICAL);
+        titleCard.setPadding(dp(18), dp(17), dp(18), dp(17));
+        GradientDrawable hero = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[] { palette.primary, palette.secondary });
+        hero.setCornerRadius(dp(22));
+        titleCard.setBackground(hero);
+        TextView kicker = text("FITBODY · TẬP LUYỆN", 10, Color.WHITE, true);
+        kicker.setLetterSpacing(.08f);
+        titleCard.addView(kicker);
+        TextView title = text("Thư viện bài tập", 25, Color.WHITE, true);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+        titleParams.topMargin = dp(5);
+        titleCard.addView(title, titleParams);
+        TextView count = text(exercises.length() + " bài tập · Chọn bài phù hợp với bạn", 13,
+            Color.argb(235, 255, 255, 255), false);
+        LinearLayout.LayoutParams countParams = new LinearLayout.LayoutParams(-1, -2);
+        countParams.topMargin = dp(4);
+        titleCard.addView(count, countParams);
+        LinearLayout.LayoutParams titleCardParams = new LinearLayout.LayoutParams(-1, -2);
+        titleCardParams.topMargin = dp(6);
+        header.addView(titleCard, titleCardParams);
         EditText search = new EditText(this);
         search.setSingleLine(true);
         search.setHint("Tìm bài tập hoặc nhóm cơ");
         search.setTextSize(16);
+        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         search.setTextColor(palette.text);
         search.setHintTextColor(palette.muted);
         search.setBackground(rounded(palette.surface, 12));
@@ -97,7 +121,7 @@ public class ExerciseCatalogActivity extends AppCompatActivity {
         ScrollView scroll = new ScrollView(this);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(20), dp(4), dp(20), dp(20));
+        list.setPadding(dp(18), dp(4), dp(18), dp(22));
         scroll.addView(list);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         search.addTextChangedListener(new TextWatcher() {
@@ -121,20 +145,40 @@ public class ExerciseCatalogActivity extends AppCompatActivity {
             if (!searchable(name + " " + group).contains(needle)) continue;
             visible++;
             LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(16), dp(14), dp(16), dp(14));
-            card.setBackground(rounded(palette.surface, 16));
-            card.setMinimumHeight(dp(70));
-            card.addView(text(name, 18, palette.text, true));
-            card.addView(text(group + " · " + item.optString("level"), 14, palette.muted, false));
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(14), dp(13), dp(14), dp(13));
+            GradientDrawable cardShape = rounded(palette.surface, 17);
+            cardShape.setStroke(dp(1), palette.border);
+            card.setBackground(cardShape);
+            card.setMinimumHeight(dp(76));
+            TextView number = text(String.format(Locale.ROOT, "%02d", visible), 11, palette.primary, true);
+            number.setGravity(android.view.Gravity.CENTER);
+            number.setBackground(rounded(Color.argb(25, Color.red(palette.primary), Color.green(palette.primary), Color.blue(palette.primary)), 11));
+            card.addView(number, new LinearLayout.LayoutParams(dp(36), dp(36)));
+            LinearLayout copy = new LinearLayout(this);
+            copy.setOrientation(LinearLayout.VERTICAL);
+            copy.setPadding(dp(11), 0, 0, 0);
+            copy.addView(text(name, 16, palette.text, true));
+            TextView details = text(group + " · " + item.optString("level"), 12, palette.muted, false);
+            LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(-1, -2);
+            detailsParams.topMargin = dp(4);
+            copy.addView(details, detailsParams);
+            card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
             card.setOnClickListener(view -> {
                 setResult(Activity.RESULT_OK, new Intent().putExtra("exerciseName", name));
                 finish();
             });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.bottomMargin = dp(10);
+            params.bottomMargin = dp(9);
             list.addView(card, params);
         }
-        if (visible == 0) list.addView(text("Không tìm thấy bài tập phù hợp.", 16, palette.muted, false));
+        if (visible == 0) {
+            TextView empty = text("Không tìm thấy bài tập phù hợp.\nThử từ khóa khác nhé.", 15, palette.muted, false);
+            empty.setGravity(android.view.Gravity.CENTER);
+            empty.setPadding(dp(16), dp(30), dp(16), dp(30));
+            empty.setBackground(rounded(palette.surface, 18));
+            list.addView(empty);
+        }
     }
 }
