@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-  <title>FITBODY Avatar</title>
+  <title>FITBODY FitWorld</title>
   <style>
     html, body, #unity-container, #unity-canvas {
       width: 100%;
@@ -78,14 +78,14 @@
     <canvas id="unity-canvas" tabindex="-1" aria-label="Mô hình vận động viên FITBODY 3D"></canvas>
   </div>
   <div id="loading" role="status">
-    <span>ĐANG TẢI NHÂN VẬT 3D</span>
+    <span>ĐANG TẢI FITWORLD UNITY</span>
     <span id="loading-mark" aria-hidden="true"></span>
   </div>
   <script src="Build/WebGLBuild.loader.js"></script>
   <script>
     const canvas = document.querySelector("#unity-canvas");
     const loading = document.querySelector("#loading");
-    const buildVersion = "1.0.4";
+    const buildVersion = "1.0.5";
     const buildAsset = (filename) => `Build/${filename}?v=${encodeURIComponent(buildVersion)}`;
     const config = {
       dataUrl: buildAsset("WebGLBuild.data"),
@@ -93,8 +93,8 @@
       codeUrl: buildAsset("WebGLBuild.wasm"),
       streamingAssetsUrl: "StreamingAssets",
       companyName: "FITBODY",
-      productName: "FITBODYAvatar",
-      productVersion: "1.0.4",
+      productName: "FITBODYFitWorld",
+      productVersion: "1.0.5",
       matchWebGLToCanvasSize: true,
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5)
     };

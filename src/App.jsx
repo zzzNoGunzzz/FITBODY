@@ -3,7 +3,6 @@ import { Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, CalendarDays, Ch
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import fitBodyBrandMark from './assets/images/fitbody_logo_transparent.png';
-const FitWorldHub = lazy(() => import('./fitworld/FitWorldHub.jsx'));
 import { apiRequest } from './api.js';
 import { loadFirebaseUserProfile } from './firebaseAccount.js';
 import { loadFirebaseAccountData, saveFirebaseAccountData } from './firebaseAccountData.js';
@@ -371,6 +370,9 @@ function App({ membershipDocument = null }) {
       if (showUnityFitWorld) FitBodyMobileUI.setOrientation({ orientation: 'portrait' }).catch(() => {});
     };
   }, [showUnityFitWorld]);
+  useEffect(() => {
+    if (activeNav === 'FitWorld' && currentUser) setShowUnityFitWorld(true);
+  }, [activeNav, currentUser]);
   const selectedGroup = LIBRARY_GROUP_BY_ID.get(selectedId) || GROUPS[0];
   const weeklyStats = useMemo(() => getWorkoutStats(history), [history]);
   const progression = useMemo(() => getProgression(history), [history]);
@@ -599,6 +601,7 @@ function App({ membershipDocument = null }) {
         setAuthChallenge(null);
       } else if (state?.showUnityFitWorld) {
         setShowUnityFitWorld(false);
+        setActiveNav('Tổng quan');
       } else if (state?.selectedExercise) {
         setSelectedExercise(null);
       } else if (state?.showWorkoutPlayer) {
@@ -1571,18 +1574,8 @@ function App({ membershipDocument = null }) {
         onMinimize={() => setShowWorkoutPlayer(false)}
       />
     </Suspense>}
-    {activeNav === 'FitWorld' && currentUser && (
-      <Suspense fallback={<div style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'grid', placeItems: 'center', background: '#e0f2fe', color: '#0f172a', fontWeight: 700 }}>Đang tải FitWorld 3D…</div>}>
-        <FitWorldHub
-          currentUser={currentUser}
-          onOpenAuth={() => openAuth('login')}
-          onLaunchUnity={() => setShowUnityFitWorld(true)}
-          onExit={() => { setShowUnityFitWorld(false); setActiveNav('Tổng quan'); }}
-        />
-      </Suspense>
-    )}
     {activeNav === 'FitWorld' && showUnityFitWorld && <div className="fitworld-unity-overlay" role="dialog" aria-label="FitWorld Unity">
-      <button type="button" className="fitworld-unity-exit" onClick={() => setShowUnityFitWorld(false)} aria-label="Thoát FitWorld">Thoát FitWorld</button>
+      <button type="button" className="fitworld-unity-exit" onClick={() => { setShowUnityFitWorld(false); setActiveNav('Tổng quan'); }} aria-label="Thoát FitWorld">Thoát FitWorld</button>
       <iframe title="FitWorld Unity gameplay" src="/fitworld/unity/index.html?mode=fitworld-gameplay" allow="autoplay; fullscreen; gamepad; gyroscope; accelerometer" />
     </div>}
     {toast && <div className="toast" role="status" aria-live="polite"><Check size={16} />{toast}</div>}

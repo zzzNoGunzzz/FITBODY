@@ -5,10 +5,22 @@ public sealed class FitBodyAvatar : MonoBehaviour
 {
     private const int MeshSides = 32;
     private Transform avatar;
+    private Camera worldCamera;
     private Texture2D wovenTexture;
     private Texture2D skinTexture;
-    private float dragX;
-    private bool dragging;
+    private Vector3 movementVelocity;
+    private Vector3 movementVelocityRef;
+    private float cameraYaw;
+    private bool isFemale;
+    private string outfit = "training-set";
+    private bool characterMenuOpen = true;
+    private bool touchMoveActive;
+    private int touchMoveFinger = -1;
+    private Vector2 touchMoveOrigin;
+    private Vector2 touchMoveValue;
+    private bool touchLookActive;
+    private int touchLookFinger = -1;
+    private Vector2 touchLookPrevious;
 
     public Shader surfaceShader;
 
@@ -35,57 +47,112 @@ public sealed class FitBodyAvatar : MonoBehaviour
         RenderSettings.fogColor = new Color(0.075f, 0.083f, 0.105f);
         RenderSettings.fogDensity = 0.018f;
 
-        var isFemale = string.Equals(ReadQueryValue("gender"), "female", StringComparison.OrdinalIgnoreCase);
+        isFemale = string.Equals(ReadQueryValue("gender"), "female", StringComparison.OrdinalIgnoreCase);
+        var requestedOutfit = ReadQueryValue("outfit");
+        if (!string.IsNullOrEmpty(requestedOutfit)) outfit = requestedOutfit;
         wovenTexture = BuildDetailTexture(true);
         skinTexture = BuildDetailTexture(false);
         CreateStage();
         CreateLighting();
         CreateCamera();
-        CreateAvatar(isFemale, ReadQueryValue("outfit"));
+        CreateAvatar(isFemale, outfit);
     }
 
     private void Update()
     {
-        if (Input.touchCount > 0)
+        var move = new Vector3(Input.GetAxisRaw("Horizontal"), 0f, Input.GetAxisRaw("Vertical"));
+        var touchMove = Vector2.zero;
+
+        if (Input.GetMouseButton(1))
         {
-            var touch = Input.GetTouch(0);
-            if (touch.phase == TouchPhase.Began)
-            {
-                dragX = touch.position.x;
-                dragging = true;
-            }
-            else if (dragging && touch.phase == TouchPhase.Moved)
-            {
-                RotateFromDelta(touch.position.x - dragX);
-                dragX = touch.position.x;
-            }
-            else if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
-            {
-                dragging = false;
-            }
-            return;
+            cameraYaw -= Input.GetAxis("Mouse X") * 2.4f;
         }
 
-        if (Input.GetMouseButtonDown(0))
+        for (var i = 0; i < Input.touchCount; i++)
         {
-            dragX = Input.mousePosition.x;
-            dragging = true;
+            var touch = Input.GetTouch(i);
+            var isLeftSide = touch.position.x < Screen.width * 0.48f;
+            if (touch.phase == TouchPhase.Began)
+            {
+                if (isLeftSide && !touchMoveActive)
+                {
+                    touchMoveActive = true;
+                    touchMoveFinger = touch.fingerId;
+                    touchMoveOrigin = touch.position;
+                    touchMoveValue = Vector2.zero;
+                }
+                else if (!isLeftSide && !touchLookActive)
+                {
+                    touchLookActive = true;
+                    touchLookFinger = touch.fingerId;
+                    touchLookPrevious = touch.position;
+                }
+            }
+            else if (touch.fingerId == touchMoveFinger)
+            {
+                touchMoveValue = Vector2.ClampMagnitude((touch.position - touchMoveOrigin) / 88f, 1f);
+                if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                {
+                    touchMoveActive = false;
+                    touchMoveFinger = -1;
+                    touchMoveValue = Vector2.zero;
+                }
+            }
+            else if (touch.fingerId == touchLookFinger)
+            {
+                var delta = touch.position - touchLookPrevious;
+                touchLookPrevious = touch.position;
+                cameraYaw -= delta.x * 0.18f;
+                if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                {
+                    touchLookActive = false;
+                    touchLookFinger = -1;
+                }
+            }
         }
-        else if (dragging && Input.GetMouseButton(0))
+
+        if (touchMoveActive) touchMove = touchMoveValue;
+        move.x += touchMove.x;
+        move.z += touchMove.y;
+        move = Vector3.ClampMagnitude(move, 1f);
+
+        if (move.sqrMagnitude > 0.001f)
         {
-            var pointerX = Input.mousePosition.x;
-            RotateFromDelta(pointerX - dragX);
-            dragX = pointerX;
+            var forward = Quaternion.Euler(0f, cameraYaw, 0f) * Vector3.forward;
+            var right = Quaternion.Euler(0f, cameraYaw, 0f) * Vector3.right;
+            var worldMove = forward * move.z + right * move.x;
+            var targetVelocity = worldMove.normalized * 2.55f;
+            movementVelocity = Vector3.SmoothDamp(movementVelocity, targetVelocity, ref movementVelocityRef, 0.12f);
         }
-        else if (Input.GetMouseButtonUp(0))
+        else
         {
-            dragging = false;
+            movementVelocity = Vector3.SmoothDamp(movementVelocity, Vector3.zero, ref movementVelocityRef, 0.16f);
+        }
+
+        if (avatar != null)
+        {
+            var nextPosition = avatar.position + movementVelocity * Time.deltaTime;
+            nextPosition.x = Mathf.Clamp(nextPosition.x, -16.5f, 16.5f);
+            nextPosition.z = Mathf.Clamp(nextPosition.z, -15.5f, 15.5f);
+            nextPosition.y = 0f;
+            avatar.position = nextPosition;
+
+            if (movementVelocity.sqrMagnitude > 0.04f)
+            {
+                var face = Quaternion.LookRotation(movementVelocity.normalized, Vector3.up);
+                avatar.rotation = Quaternion.Slerp(avatar.rotation, face, 1f - Mathf.Exp(-10f * Time.deltaTime));
+            }
         }
     }
 
-    private void RotateFromDelta(float delta)
+    private void LateUpdate()
     {
-        if (avatar != null) avatar.Rotate(Vector3.up, -delta * 0.32f, Space.World);
+        if (worldCamera == null || avatar == null) return;
+        var yawRotation = Quaternion.Euler(0f, cameraYaw, 0f);
+        var cameraOffset = yawRotation * new Vector3(0f, 2.65f, 4.9f);
+        var targetPosition = avatar.position + cameraOffset;
+        worldCamera.transform.position = Vector3.Lerp(worldCamera.transform.position, targetPosition, 1f - Mathf.Exp(-8f * Time.deltaTime));
+        worldCamera.transform.LookAt(avatar.position + new Vector3(0f, 1.05f, 0f));
     }
 
     private static string ReadQueryValue(string key)
@@ -114,6 +181,8 @@ public sealed class FitBodyAvatar : MonoBehaviour
         floor.transform.position = new Vector3(0f, -0.035f, 0f);
         SetMaterial(floor, CreateMaterial(new Color(0.09f, 0.105f, 0.13f), 0.72f));
 
+        CreateWorldPlaza();
+
         var plinth = AddEllipsoid("Avatar plinth", transform, new Vector3(0f, 0.025f, 0f), new Vector3(0.79f, 0.045f, 0.79f), CreateMaterial(new Color(0.13f, 0.15f, 0.18f), 0.36f));
         plinth.name = "Avatar plinth";
         var trim = new GameObject("Plinth accent");
@@ -126,6 +195,46 @@ public sealed class FitBodyAvatar : MonoBehaviour
         trimMaterial.EnableKeyword("_EMISSION");
         trimMaterial.SetColor("_EmissionColor", new Color(0.08f, 0.35f, 0.28f));
         SetMaterial(trim, trimMaterial);
+    }
+
+    private void CreateWorldPlaza()
+    {
+        var plaza = new GameObject("FitWorld plaza");
+        for (var ring = 0; ring < 3; ring++)
+        {
+            var radius = 9f + ring * 5f;
+            var ringObject = new GameObject($"Plaza ring {ring + 1}");
+            ringObject.transform.SetParent(plaza.transform, false);
+            var filter = ringObject.AddComponent<MeshFilter>();
+            filter.sharedMesh = BuildTorus(radius, 0.035f, 72, 6);
+            ringObject.AddComponent<MeshRenderer>();
+            var material = CreateMaterial(ring == 1 ? new Color(0.28f, 0.72f, 0.66f) : new Color(0.16f, 0.58f, 0.56f), 0.38f);
+            SetMaterial(ringObject, material);
+            ringObject.transform.position = new Vector3(0f, 0.04f, 0f);
+        }
+
+        var fountain = new GameObject("FitWorld fountain");
+        fountain.transform.SetParent(plaza.transform, false);
+        var fountainBase = AddEllipsoid("Fountain base", fountain.transform, new Vector3(0f, 0.12f, 0f), new Vector3(2.1f, 0.12f, 2.1f), CreateMaterial(new Color(0.72f, 0.82f, 0.86f), 0.25f));
+        fountainBase.transform.position = Vector3.zero;
+        var water = AddEllipsoid("Fountain water", fountain.transform, new Vector3(0f, 0.22f, 0f), new Vector3(1.72f, 0.035f, 1.72f), CreateMaterial(new Color(0.18f, 0.68f, 0.82f), 0.12f));
+        water.name = "Fountain water";
+
+        var zones = new[]
+        {
+            new { name = "SQUARE", position = new Vector3(-9f, 0f, -8f), color = new Color(0.95f, 0.55f, 0.28f) },
+            new { name = "ARENA", position = new Vector3(9f, 0f, -8f), color = new Color(0.82f, 0.38f, 0.72f) },
+            new { name = "GYM", position = new Vector3(-9f, 0f, 8f), color = new Color(0.35f, 0.72f, 0.92f) },
+            new { name = "LOUNGE", position = new Vector3(9f, 0f, 8f), color = new Color(0.55f, 0.82f, 0.44f) },
+        };
+        foreach (var zone in zones)
+        {
+            var zoneRoot = new GameObject($"Zone {zone.name}");
+            zoneRoot.transform.SetParent(plaza.transform, false);
+            zoneRoot.transform.position = zone.position;
+            var marker = AddEllipsoid($"{zone.name} marker", zoneRoot.transform, new Vector3(0f, 0.16f, 0f), new Vector3(1.4f, 0.16f, 1.4f), CreateMaterial(zone.color, 0.32f));
+            marker.name = $"{zone.name} marker";
+        }
     }
 
     private static Mesh BuildFloor()
@@ -233,7 +342,7 @@ public sealed class FitBodyAvatar : MonoBehaviour
         lightObject.transform.rotation = Quaternion.LookRotation(-position.normalized);
     }
 
-    private static void CreateCamera()
+    private void CreateCamera()
     {
         var cameraObject = new GameObject("Avatar camera");
         var camera = cameraObject.AddComponent<Camera>();
@@ -245,10 +354,76 @@ public sealed class FitBodyAvatar : MonoBehaviour
         cameraObject.transform.position = new Vector3(0f, 1.02f, 4.15f);
         cameraObject.transform.LookAt(new Vector3(0f, 0.98f, 0f));
         cameraObject.AddComponent<AudioListener>();
+        worldCamera = camera;
+    }
+
+    private void OnGUI()
+    {
+        var safe = Screen.safeArea;
+        var panelWidth = Mathf.Min(280f, Screen.width - 24f);
+        var panelX = Mathf.Max(safe.xMin + 12f, 12f);
+        var panelY = Mathf.Max(safe.yMin + 64f, 64f);
+
+        if (characterMenuOpen)
+        {
+            GUI.Box(new Rect(panelX, panelY, panelWidth, 154f), "NHÂN VẬT");
+            GUI.Label(new Rect(panelX + 12f, panelY + 34f, 88f, 28f), "Giới tính");
+
+            if (GUI.Button(new Rect(panelX + 104f, panelY + 28f, 74f, 38f), "Nam"))
+            {
+                isFemale = false;
+                CreateAvatar(isFemale, outfit);
+            }
+            if (GUI.Button(new Rect(panelX + 184f, panelY + 28f, 74f, 38f), "Nữ"))
+            {
+                isFemale = true;
+                CreateAvatar(isFemale, outfit);
+            }
+
+            GUI.Label(new Rect(panelX + 12f, panelY + 78f, 88f, 28f), "Trang phục");
+            var outfitButtonWidth = 78f;
+            if (GUI.Button(new Rect(panelX + 104f, panelY + 72f, outfitButtonWidth, 38f), "Set"))
+            {
+                outfit = "training-set";
+                CreateAvatar(isFemale, outfit);
+            }
+            if (GUI.Button(new Rect(panelX + 188f, panelY + 72f, outfitButtonWidth, 38f), "Joggers"))
+            {
+                outfit = "sport-joggers";
+                CreateAvatar(isFemale, outfit);
+            }
+            if (GUI.Button(new Rect(panelX + 104f, panelY + 112f, outfitButtonWidth, 38f), "Tank"))
+            {
+                outfit = "tank-shorts";
+                CreateAvatar(isFemale, outfit);
+            }
+        }
+
+        if (GUI.Button(new Rect(Screen.width - panelWidth - 12f, panelY, panelWidth, 42f), characterMenuOpen ? "Ẩn nhân vật" : "Chọn nhân vật"))
+        {
+            characterMenuOpen = !characterMenuOpen;
+        }
+
+        if (Application.isMobilePlatform)
+        {
+            var joystickSize = 118f;
+            var joystickCenter = new Vector2(joystickSize * 0.68f, Screen.height - joystickSize * 0.68f);
+            var previousColor = GUI.color;
+            GUI.color = new Color(0.9f, 0.96f, 1f, 0.22f);
+            GUI.DrawTexture(new Rect(joystickCenter.x - joystickSize * 0.5f, joystickCenter.y - joystickSize * 0.5f, joystickSize, joystickSize), Texture2D.whiteTexture);
+            var thumb = joystickCenter + touchMoveValue * 34f;
+            GUI.color = new Color(0.98f, 0.98f, 1f, 0.72f);
+            GUI.DrawTexture(new Rect(thumb.x - 25f, thumb.y - 25f, 50f, 50f), Texture2D.whiteTexture);
+            GUI.color = previousColor;
+        }
     }
 
     private void CreateAvatar(bool isFemale, string outfit)
     {
+        if (avatar != null)
+        {
+            Destroy(avatar.gameObject);
+        }
         avatar = new GameObject(isFemale ? "FITBODY Athlete Female" : "FITBODY Athlete Male").transform;
         var skin = CreateMaterial(new Color(0.62f, 0.4f, 0.31f), 0.32f, skinTexture);
         var skinLight = CreateMaterial(new Color(0.72f, 0.49f, 0.38f), 0.3f, skinTexture);

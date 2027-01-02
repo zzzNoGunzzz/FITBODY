@@ -8,35 +8,12 @@ import mockApiPlugin from './vite.mock-plugin.mjs';
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const wasmSource = resolve(projectRoot, 'node_modules/@mediapipe/tasks-vision/wasm');
 const wasmTarget = resolve(projectRoot, 'public/mediapipe-wasm');
-const glbSource = resolve(projectRoot, 'artifacts/FitWorld/FitWorld_World.glb');
-const glbTarget = resolve(projectRoot, 'public/fitworld/FitWorld_World.glb');
 const unitySource = resolve(projectRoot, 'artifacts/FitWorld/WebGLBuild');
 const unityTarget = resolve(projectRoot, 'public/fitworld/unity');
 
 async function copyMediaPipeWasm() {
   await mkdir(wasmTarget, { recursive: true });
   await cp(wasmSource, wasmTarget, { recursive: true });
-}
-
-async function copyFitWorldGlb() {
-  try {
-    const srcStat = await stat(glbSource);
-    await mkdir(resolve(projectRoot, 'public/fitworld'), { recursive: true });
-    let needsCopy = true;
-    try {
-      const dstStat = await stat(glbTarget);
-      if (dstStat.size === srcStat.size && dstStat.mtimeMs >= srcStat.mtimeMs) {
-        needsCopy = false;
-      }
-    } catch {
-      needsCopy = true;
-    }
-    if (needsCopy) {
-      await cp(glbSource, glbTarget);
-    }
-  } catch {
-    /* optional if GLB not present */
-  }
 }
 
 async function copyFitWorldUnityBuild() {
@@ -50,25 +27,23 @@ async function copyFitWorldUnityBuild() {
 }
 
 // The build output directory is `public/`, so Vite cannot use it as `publicDir`.
-// This plugin copies the MediaPipe WASM runtime and FitWorld GLB both for dev and after build.
+// This plugin copies the MediaPipe WASM runtime and Unity WebGL build for dev and after build.
 function mediapipeWasmPlugin() {
   return {
     name: 'fitbody-mediapipe-wasm',
     async buildStart() {
-      await Promise.all([copyMediaPipeWasm(), copyFitWorldGlb()]);
+      await Promise.all([copyMediaPipeWasm(), copyFitWorldUnityBuild()]);
     },
     configureServer(server) {
       server.middlewares.use(async (request, response, next) => {
         if (request.url?.startsWith('/mediapipe-wasm/')) {
           await copyMediaPipeWasm();
-        } else if (request.url?.startsWith('/fitworld/')) {
-          await copyFitWorldGlb();
         }
         next();
       });
     },
     async closeBundle() {
-      await Promise.all([copyMediaPipeWasm(), copyFitWorldGlb(), copyFitWorldUnityBuild()]);
+      await Promise.all([copyMediaPipeWasm(), copyFitWorldUnityBuild()]);
     },
   };
 }

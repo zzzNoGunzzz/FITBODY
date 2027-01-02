@@ -21,8 +21,8 @@ public static class FitBodyWebBuild
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(scenePath, true) };
 
         PlayerSettings.companyName = "FITBODY";
-        PlayerSettings.productName = "FITBODYAvatar";
-        PlayerSettings.bundleVersion = "1.0.4";
+        PlayerSettings.productName = "FITBODYFitWorld";
+        PlayerSettings.bundleVersion = "1.0.5";
         PlayerSettings.defaultScreenWidth = 960;
         PlayerSettings.defaultScreenHeight = 600;
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
