@@ -70,7 +70,7 @@ const QUALITY_OPTIONS = [
   { id: 'high', label: 'Cao' },
 ];
 
-export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
+export default function FitWorldHub({ currentUser, onOpenAuth, onExit, onLaunchUnity }) {
   const music = useGlobalMusic();
   const clientRef = useRef(null);
   const activeRoomRef = useRef(null);
@@ -531,6 +531,9 @@ export default function FitWorldHub({ currentUser, onOpenAuth, onExit }) {
         </nav>
 
         <div className="fw-topbar-right">
+          <button type="button" className="fw-unity-launch" onClick={onLaunchUnity} title="Mở gameplay Unity FitWorld">
+            <Gamepad2 size={16} /> <span>Chơi FitWorld</span>
+          </button>
           <div className="fw-music-control">
             <button
               type="button"

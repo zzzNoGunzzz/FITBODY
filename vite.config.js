@@ -10,6 +10,8 @@ const wasmSource = resolve(projectRoot, 'node_modules/@mediapipe/tasks-vision/wa
 const wasmTarget = resolve(projectRoot, 'public/mediapipe-wasm');
 const glbSource = resolve(projectRoot, 'artifacts/FitWorld/FitWorld_World.glb');
 const glbTarget = resolve(projectRoot, 'public/fitworld/FitWorld_World.glb');
+const unitySource = resolve(projectRoot, 'artifacts/FitWorld/WebGLBuild');
+const unityTarget = resolve(projectRoot, 'public/fitworld/unity');
 
 async function copyMediaPipeWasm() {
   await mkdir(wasmTarget, { recursive: true });
@@ -37,6 +39,16 @@ async function copyFitWorldGlb() {
   }
 }
 
+async function copyFitWorldUnityBuild() {
+  try {
+    await stat(resolve(unitySource, 'index.html'));
+    await mkdir(resolve(projectRoot, 'public/fitworld'), { recursive: true });
+    await cp(unitySource, unityTarget, { recursive: true, force: true });
+  } catch (error) {
+    console.warn('[fitworld-unity] WebGL build missing; Unity gameplay will not be bundled:', error.message);
+  }
+}
+
 // The build output directory is `public/`, so Vite cannot use it as `publicDir`.
 // This plugin copies the MediaPipe WASM runtime and FitWorld GLB both for dev and after build.
 function mediapipeWasmPlugin() {
@@ -56,7 +68,7 @@ function mediapipeWasmPlugin() {
       });
     },
     async closeBundle() {
-      await Promise.all([copyMediaPipeWasm(), copyFitWorldGlb()]);
+      await Promise.all([copyMediaPipeWasm(), copyFitWorldGlb(), copyFitWorldUnityBuild()]);
     },
   };
 }

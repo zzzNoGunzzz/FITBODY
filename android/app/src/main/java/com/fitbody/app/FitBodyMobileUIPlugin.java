@@ -2,6 +2,7 @@ package com.fitbody.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -13,6 +14,19 @@ import org.json.JSONArray;
 
 @CapacitorPlugin(name = "FitBodyMobileUI")
 public class FitBodyMobileUIPlugin extends Plugin {
+    @PluginMethod
+    public void setOrientation(PluginCall call) {
+        String orientation = call.getString("orientation", "portrait");
+        int requested;
+        if ("landscape".equalsIgnoreCase(orientation)) requested = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        else if ("portrait".equalsIgnoreCase(orientation)) requested = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+        else { call.reject("Orientation must be portrait or landscape"); return; }
+        getActivity().runOnUiThread(() -> {
+            getActivity().setRequestedOrientation(requested);
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void openMembership(PluginCall call) {
         getActivity().runOnUiThread(() -> {
