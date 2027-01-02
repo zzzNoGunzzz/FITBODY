@@ -173,13 +173,11 @@ const GROUPS = [
   ] },
 ];
 
-const NAV = [
+const WORKOUT_NAV = [
   { label: 'Tổng quan', icon: Home },
   { label: 'Chọn bài tập', icon: Dumbbell },
   { label: 'Lịch sử tập', icon: BarChart3 },
   { label: 'Thành tích', icon: Trophy },
-  ...(!IS_STANDALONE_FIREBASE_APP ? [{ label: 'FitWorld', icon: Globe }] : []),
-  { label: 'Cài đặt', icon: User },
 ];
 
 const EXERCISE_DESCRIPTIONS = {
@@ -1060,40 +1058,51 @@ function App({ membershipDocument = null }) {
 
   return <>
     <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
-    <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`} data-theme={uiTheme} data-membership={getMembershipThemeId(activeMembership)} style={getMembershipTokens(getMembershipThemeId(activeMembership))}>
+    <div className={`app-shell redesign-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${activeNav === 'FitWorld' ? 'mode-world' : 'mode-training'}`} data-theme={uiTheme} data-membership={getMembershipThemeId(activeMembership)} style={getMembershipTokens(getMembershipThemeId(activeMembership))}>
     {authReady && !currentUser && <main className="prelogin-screen">
       <div className="prelogin-glow prelogin-glow-one" />
       <div className="prelogin-glow prelogin-glow-two" />
       <header className="prelogin-header">
         <div className="prelogin-brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span></div>
-        <div className="prelogin-header-actions">
-                    <button type="button" className="prelogin-login-small" onClick={() => openAuth('login')}>Đăng nhập</button>
-        </div>
+        <div className="prelogin-header-actions"><span className="prelogin-world-label"><Globe size={15} aria-hidden="true" /> FITBODY × FITWORLD</span><button type="button" className="prelogin-login-small" onClick={() => openAuth('login')}>Đăng nhập</button></div>
       </header>
       <div className="prelogin-content">
         <div className="prelogin-copy">
-          <div className="section-kicker"><Sparkles size={14} /> CHUYỂN ĐỘNG MỖI NGÀY</div>
-          <h1>Sẵn sàng thay đổi <span>từ hôm nay?</span></h1>
-          <p>Hệ thống bài tập cá nhân hóa, theo dõi buổi tập và giúp bạn duy trì thói quen khỏe mạnh.</p>
-          <div className="prelogin-actions">
-            <button type="button" className="prelogin-primary" onClick={() => openAuth('register')}>Bắt đầu tập luyện <ArrowRight size={17} /></button>
-            <button type="button" className="prelogin-secondary" onClick={() => openAuth('login')}>Tôi đã có tài khoản</button>
+          <div className="section-kicker"><Sparkles size={14} aria-hidden="true" /> HAI KHÔNG GIAN · MỘT HÀNH TRÌNH</div>
+          <h1>Chọn cách bạn muốn <span>bắt đầu.</span></h1>
+          <p>Tập luyện để tiến bộ mỗi ngày hoặc vào FitWorld để gặp gỡ, chơi và khám phá thế giới 3D.</p>
+          <div className="prelogin-mode-grid" aria-label="Hai khu vực chính">
+            <article className="prelogin-mode-card prelogin-mode-training">
+              <div className="prelogin-mode-card-head"><span className="prelogin-mode-icon"><Dumbbell size={23} aria-hidden="true" /></span><span className="prelogin-mode-index">01</span></div>
+              <span className="prelogin-mode-kicker">FITBODY TRAINING</span>
+              <h2>Tập luyện</h2>
+              <p>Chọn bài tập, theo dõi buổi tập và xây dựng thói quen của riêng bạn.</p>
+              <button type="button" className="prelogin-mode-action" onClick={() => { setActiveNav('Tổng quan'); openAuth('register'); }}>Bắt đầu tập luyện<ArrowRight size={17} aria-hidden="true" /></button>
+            </article>
+            <article className="prelogin-mode-card prelogin-mode-world">
+              <div className="prelogin-mode-card-head"><span className="prelogin-mode-icon"><Globe size={23} aria-hidden="true" /></span><span className="prelogin-mode-index">02</span></div>
+              <span className="prelogin-mode-kicker">FITWORLD · SOCIAL WORLD</span>
+              <h2>Khám phá FitWorld</h2>
+              <p>Tạo nhân vật, kết nối bạn bè và tham gia hoạt động trong thế giới 3D.</p>
+              <button type="button" className="prelogin-mode-action" onClick={() => { setActiveNav('FitWorld'); openAuth('register'); }}>Vào FitWorld<ArrowRight size={17} aria-hidden="true" /></button>
+            </article>
           </div>
-          <div className="prelogin-trust"><Shield size={15} /> Tài khoản được bảo vệ · Dữ liệu đồng bộ an toàn</div>
-        </div>
-        <div className="prelogin-preview" aria-hidden="true">
-          <div className="preview-ring preview-ring-one" />
-          <div className="preview-ring preview-ring-two" />
-          <div className="preview-model"><Dumbbell size={74} strokeWidth={1.25} /></div>
-
+          <div className="prelogin-trust"><Shield size={15} aria-hidden="true" /> Một tài khoản FitBody dùng cho cả hai khu vực</div>
         </div>
       </div>
-    </main>}
-    <aside className="sidebar">
+    </main>}    <aside className="sidebar">
       <div className="brand"><div className="brand-mark brand-logo"><img src={fitBodyBrandMark} alt="" aria-hidden="true" /></div><span>FITBODY</span><button type="button" className="collapse-btn" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'} title={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}><ArrowLeft size={16} /></button></div>
-      <div className="side-caption">KHÔNG GIAN TẬP LUYỆN</div>
-      <nav className="main-nav" aria-label="Điều hướng chính" style={{ '--nav-item-count': NAV.length }}>{NAV.map(({ label, icon: Icon }) => <button key={label} type="button" onClick={() => setActiveNav(label)} className={`nav-item ${activeNav === label ? 'selected' : ''}`} aria-current={activeNav === label ? 'page' : undefined} title={sidebarCollapsed ? label : undefined}><Icon size={18} aria-hidden="true" /><span>{label}</span>{label === 'Chọn bài tập' && <ChevronRight className="nav-arrow" size={17} aria-hidden="true" />}</button>)}</nav>
-      <div className="sidebar-spacer" />
+      <div className="side-caption">CHỌN KHU VỰC</div>
+      <nav className="primary-mode-nav" aria-label="Khu vực chính">
+        <button type="button" className={`primary-mode-button ${activeNav !== 'FitWorld' ? 'active' : ''}`} onClick={() => setActiveNav('Tổng quan')} aria-current={activeNav !== 'FitWorld' ? 'page' : undefined}>
+          <span className="primary-mode-icon"><Dumbbell size={19} aria-hidden="true" /></span><span className="primary-mode-copy"><strong>Tập luyện</strong><small>Bài tập & tiến độ</small></span><ChevronRight size={16} aria-hidden="true" />
+        </button>
+        <button type="button" className={`primary-mode-button primary-mode-world ${activeNav === 'FitWorld' ? 'active' : ''}`} onClick={() => currentUser ? setActiveNav('FitWorld') : openAuth('login')} aria-current={activeNav === 'FitWorld' ? 'page' : undefined}>
+          <span className="primary-mode-icon"><Globe size={19} aria-hidden="true" /></span><span className="primary-mode-copy"><strong>FitWorld</strong><small>Thế giới 3D & bạn bè</small></span><ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </nav>
+      <div className="workout-nav-heading">TRONG KHU TẬP LUYỆN</div>
+      <nav className="workout-nav" aria-label="Các trang tập luyện">{WORKOUT_NAV.map(({ label, icon: Icon }) => <button key={label} type="button" onClick={() => setActiveNav(label)} className={`workout-nav-item ${activeNav === label ? 'selected' : ''}`} aria-current={activeNav === label ? 'page' : undefined}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}</nav>      <div className="sidebar-spacer" />
       <div className="weekly-card"><div className="weekly-top"><span>Tuần này</span><span className="week-dots"><i /><i /><i /><i /><i /><i /><i /></span></div><div className="weekly-number">{weeklyStats.sessionsThisWeek}<span> / {WEEKLY_GOAL} buổi tập</span></div><div className="weekly-track"><span style={{ width: `${Math.min((weeklyStats.sessionsThisWeek / WEEKLY_GOAL) * 100, 100)}%` }} /></div><div className="weekly-note"><Flame size={13} /> {weeklyStats.sessionsThisWeek >= WEEKLY_GOAL ? 'Đã đạt mục tiêu tuần!' : `Còn ${WEEKLY_GOAL - weeklyStats.sessionsThisWeek} buổi để đạt mục tiêu`}</div></div>
       <button className="profile" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()}><div className="avatar">{currentUser ? currentUser.avatar : 'B'}</div><div><strong>{currentUser ? currentUser.name : 'Buổi tập của bạn'}</strong><small>{currentUser ? currentUser.email : 'Chế độ cá nhân'}</small></div><ChevronDown size={16} /></button>
       <button className="settings-link" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()}><Settings size={16} /> Cài đặt</button>
@@ -1112,11 +1121,12 @@ function App({ membershipDocument = null }) {
           <button className="top-avatar" onClick={() => currentUser ? setActiveNav('Cài đặt') : openAuth()} aria-label={currentUser ? 'Mở cài đặt tài khoản' : 'Đăng nhập'}>{currentUser ? currentUser.avatar : 'B'}</button>
         </div>
       </header>
+      {activeNav !== 'FitWorld' && <nav className="mobile-workout-nav" aria-label="Các trang tập luyện">{WORKOUT_NAV.map(({ label, icon: Icon }) => <button key={label} type="button" onClick={() => setActiveNav(label)} className={`mobile-workout-item ${activeNav === label ? 'selected' : ''}`} aria-current={activeNav === label ? 'page' : undefined}><Icon size={15} aria-hidden="true" /><span>{label === 'Tổng quan' ? 'Tổng quan' : label === 'Chọn bài tập' ? 'Bài tập' : label === 'Lịch sử tập' ? 'Lịch sử' : label}</span></button>)}</nav>}
       <div className="page-content">
         {activeNav === 'Tổng quan' ? <Dashboard
           userName={currentUser?.name}
-          showFitWorld={!IS_STANDALONE_FIREBASE_APP}
-          onOpenFitWorld={() => setActiveNav("FitWorld")}
+          showFitWorld
+          onOpenFitWorld={() => currentUser ? setActiveNav("FitWorld") : openAuth("login")}
           saved={saved}
           stats={weeklyStats}
           activeSession={activeSession}
@@ -1485,7 +1495,7 @@ function App({ membershipDocument = null }) {
         onMinimize={() => setShowWorkoutPlayer(false)}
       />
     </Suspense>}
-    {activeNav === 'FitWorld' && !IS_STANDALONE_FIREBASE_APP && (
+    {activeNav === 'FitWorld' && currentUser && (
       <Suspense fallback={<div style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'grid', placeItems: 'center', background: '#e0f2fe', color: '#0f172a', fontWeight: 700 }}>Đang tải FitWorld 3D…</div>}>
         <FitWorldHub
           currentUser={currentUser}
